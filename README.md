@@ -1,16 +1,76 @@
-# Weft
+<p align="center">
+  <img src="docs/images/hero.png" alt="Weft: server-driven UI for Kotlin Multiplatform, on Android, iOS, desktop and web" width="100%">
+</p>
 
-Server-driven UI for Kotlin Multiplatform: Android, iOS, desktop and web (JS and Wasm).
+<p align="center">
+  <a href="https://github.com/KhubaibKhan4/weft/actions/workflows/ci.yml"><img src="https://github.com/KhubaibKhan4/weft/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
+  <img src="https://img.shields.io/badge/version-0.1.0-0B6E4F" alt="Version 0.1.0">
+  <img src="https://img.shields.io/badge/Kotlin-2.4-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin 2.4">
+  <img src="https://img.shields.io/badge/Compose%20Multiplatform-1.12-4285F4" alt="Compose Multiplatform 1.12">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue" alt="Apache 2.0 license"></a>
+</p>
 
-Your server sends a document. Weft renders it as native Compose UI, runs its logic safely, and keeps working when the
-network, the payload or the app version lets you down.
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="docs/guide.md">Guide</a> ·
+  <a href="docs/components.md">Components</a> ·
+  <a href="docs/protocol.md">Document format</a> ·
+  <a href="docs/research.md">Comparison</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
 
-> **Status: 0.1.0, early.** The API and the wire format may change before 1.0, and nobody runs it in production yet.
-> 0.1.0 may not be on Maven Central yet; until it is, run `./gradlew publishToMavenLocal` and add `mavenLocal()`.
+Weft lets your server decide what your app shows. The server sends a screen as JSON, and Weft draws it with Compose on Android, iOS,
+desktop and web, runs its logic safely, and keeps it working when the network or the payload lets you down.
+
+<p align="center">
+  <img src="docs/images/live.gif" alt="A command on the server starts a sale, and the open shop screen shows a banner and new prices at once" width="820">
+</p>
+
+> [!NOTE]
+> Weft is new. The API and the wire format may change before 1.0, and nobody runs it in production yet.
+
+## Why Weft
+
+- **Safe to receive.** Screens and live updates can be signed, so a changed, expired or rolled-back one is refused. Private fields are
+  masked in logs.
+- **Works offline.** Actions show their result at once, wait in a queue, and are sent when the network returns. A broken payload never
+  replaces a working screen.
+- **Live.** Each client receives only the difference from the version it has, and keeps what the user typed.
+- **Logic without a release.** Expressions, state machines, validation, timers, experiments and undo, all in the document.
+- **Checked before it ships.** The linter finds broken expressions, low contrast, missing labels and missing translations.
+- **Ready for AI agents.** Runs the A2UI 1.0 basic catalog, and draws a screen while a model is still writing it.
+
+## Screens
+
+Everything below is JSON from a server.
+
+| Shop | Inputs | Display |
+|:---:|:---:|:---:|
+| <img src="docs/images/shop.png" alt="Shop with quantities, likes and an order button" width="250"> | <img src="docs/images/inputs.png" alt="Calendar, drag to reorder and a poll" width="250"> | <img src="docs/images/display.png" alt="QR code, chat bubbles, flip card and quote" width="250"> |
+| **Charts, dark theme** | **Forms** | **AI agent form (A2UI)** |
+| <img src="docs/images/charts.png" alt="Heatmap, radar, candlestick and scatter charts" width="250"> | <img src="docs/images/signup.png" alt="Sign-up form with steps and validation" width="250"> | <img src="docs/images/agent.png" alt="Trip booking form sent by an agent" width="250"> |
+
+There are [107 components](docs/components.md), 53 actions and 78 expression functions. You can add your own.
+
+## Quick start
+
+> [!IMPORTANT]
+> 0.1.0 may not be on Maven Central yet. Until it is, clone this repository, run `./gradlew publishToMavenLocal`, and add
+> `mavenLocal()` to your repositories.
 
 ```kotlin
+// App, in commonMain
+implementation("io.github.khubaibkhan4:weft-compose:0.1.0")
+implementation("io.github.khubaibkhan4:weft-ktor:0.1.0")
+
 // Server
-val screen = document("shop", revision = 7) {
+implementation("io.github.khubaibkhan4:weft-server:0.1.0")
+```
+
+**1. Describe a screen on the server**
+
+```kotlin
+val home = document("home") {
     state("likes", 128)
     content {
         column(spacing = 12) {
@@ -27,210 +87,93 @@ val screen = document("shop", revision = 7) {
         }
     }
 }
-call.respondText(screen.encode())
+
+get("/ui/home") { call.respondText(home.encode()) }
 ```
+
+**2. Show it in the app**
 
 ```kotlin
-// Client
-val config = WeftConfig(transport = KtorTransport(client), baseUrl = "https://api.example.com")
-WeftView(rememberWeftSession(Document.decode(json), config))
+@Composable
+fun App(client: HttpClient) {
+    val config = remember { WeftConfig(transport = KtorTransport(client), baseUrl = "https://api.example.com") }
+    val router = rememberRouter { scope, saved ->
+        val screens = KtorDocumentLoader(client, "https://api.example.com/ui")
+        Router(DocumentRepository(screens, config.storage), "home", scope, config, restored = saved)
+    }
+    WeftHost(router)
+}
 ```
 
-## Install
+`WeftHost` handles loading, errors and the back button. The [guide](docs/guide.md) adds disk storage, signing, live updates, images and
+your own components.
 
-```kotlin
-// build.gradle.kts, in commonMain
-implementation("io.github.khubaibkhan4:weft-compose:0.1.0")
-implementation("io.github.khubaibkhan4:weft-ktor:0.1.0")
-implementation("io.github.khubaibkhan4:weft-coil:0.1.0") // optional
+## How it works
 
-// on your server
-implementation("io.github.khubaibkhan4:weft-server:0.1.0")
+```mermaid
+flowchart LR
+    DSL["Kotlin DSL or any JSON"] --> Live["LiveDocuments<br/>versions and differences"]
+    Live -->|"sign"| Net(("HTTP and<br/>event stream"))
+    Net --> Verify["Verify and check<br/>what this app supports"]
+    Verify --> Session["Session<br/>state, logic, undo"]
+    Session --> UI["Compose UI"]
+    UI -->|"actions"| Queue["Offline queue"]
+    Queue --> Net
+    Verify -.->|"last good copy"| Cache[("Cache")]
+    Cache -.-> Session
 ```
 
-Needs Kotlin 2.4 and Compose Multiplatform 1.12.
-
-## Modules
-
-| Module | Use it for |
+| Module | What it does |
 |---|---|
-| `weft-core` | Documents, expressions, state, actions, diffs, signing, linting. No UI. |
-| `weft-compose` | The Compose Multiplatform renderer and the inspector. |
-| `weft-server` | The Kotlin DSL, live documents and the HTML renderer. |
-| `weft-ktor` | HTTP, document loading, live updates over server-sent events. |
-| `weft-coil` | Image loading with Coil 3. Optional. |
+| `weft-core` | Documents, expressions, state, actions, patches, signature checks and the linter. No UI. |
+| `weft-compose` | Draws screens with Compose. Includes an inspector with time travel. |
+| `weft-server` | The Kotlin DSL, `LiveDocuments`, and HTML output for search engines. |
+| `weft-ktor` | HTTP, screen loading and live updates. |
+| `weft-coil` | Optional image loading with Coil 3. |
 
-## Features
+## Platforms
 
-**Trust**
-- `DocumentVerifier` checks Ed25519 signatures on every target, and rejects expired, swapped and rolled-back documents. Live patches are signed too.
-- `Policy` limits hosts, link schemes and actions. Expressions have a step budget and no access to your code.
-- `sensitive` paths are masked in logs, analytics, the inspector and the offline queue, and are never persisted.
-- Limits on size, depth, nodes and repeats. A bad node shows its `fallback` or disappears; the rest of the screen stays.
+| | Android | iOS | Desktop | Web (JS) | Web (Wasm) |
+|---|:---:|:---:|:---:|:---:|:---:|
+| Rendering | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Disk storage | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Network monitoring | ✅ | ✅ | Local network only | ✅ | ✅ |
+| Share sheet | ✅ | ✅ | Copies the text | Where the browser has one | Where the browser has one |
 
-**Resilience**
-- Optimistic updates with precise rollback, even if a live update lands in between.
-- Offline mutations persist, replay in order, carry an `Idempotency-Key`, and send themselves when the network returns.
-- Stale-while-revalidate cache with a bundled copy for first launch. A broken payload never replaces a working one.
-- `Capabilities` lets the server see what each app version can render.
+Android needs `minSdk` 24 and, because of Compose 1.12, `compileSdk` 37. iOS builds cover arm64 devices and Apple silicon simulators.
+Weft has no video or audio player of its own; you can plug one in.
 
-**Logic without releases**
-- 78 expression functions, pipes and lambdas: `items |> filter(it.price > 10) |> sum(it.price)`.
-- State machines with guards and timeouts, computed values, watchers, timers, data sources, validation rules.
-- 53 actions with `then`, `catch` and `finally`, plus your own.
-- Undo and redo, persisted state, plural-aware translations, deterministic experiments.
+## Try the sample
 
-**UI**
-- [107 components](docs/components.md), including charts, calendar, QR codes, drag to reorder, chat, tables and markdown.
-- Templates with slots, per-width overrides, enter, exit and loop animation, document theming with dark mode, RTL.
-- Visibility tracking with a threshold and dwell time. Accessibility fields on every node.
-- System back and iOS swipe back, deep links, and a back stack that survives process death.
-- Fine-grained updates: changing one row recomposes one row.
+The sample works on its own, with a pretend server inside the app.
 
-**Live and AI**
-- `LiveDocuments` sends each client the difference from the version it has, including after an outage or a server restart.
-- `Diff.between(old, new)` computes a patch; `session.apply(patch)` keeps what the user typed.
-- `WeftStream` renders a model's reply as it arrives. `Catalog.prompt()` and `jsonSchema()` tell the model what it may use.
-- `A2uiAdapter` and `A2uiSurface` run the full A2UI 1.0 basic catalog and send the user's actions back to the agent.
-- `WeftBinary` is a compact binary form of the same document.
+| | |
+|---|---|
+| Desktop | `./gradlew :sample:run` |
+| Web | `./gradlew :sample:wasmJsBrowserDevelopmentRun` |
+| Android | `./gradlew :sample-android:installDebug` |
+| iOS | Open `sample-ios/Weft.xcodeproj` |
 
-**Tooling**
-- `Linter` finds broken expressions, unknown components, dead machine states, duplicate ids, low contrast, missing labels and
-  missing translations. Run it in CI or in your CMS.
-- `WeftInspector` shows the timeline, state and lint results, and can jump back to any earlier state.
-- `HtmlRenderer` turns a document into static, script-free HTML for search and link previews.
+To use a real server, start [sample-server](sample-server/src/main/kotlin/sample/server/Main.kt) and press **Local server** in the app:
 
-## Run the sample
-
-Each sample starts on a pretend server inside the app. Switch it offline and like something to see the queue work.
-
-```bash
-./gradlew :sample:run
-```
-```bash
-./gradlew :sample:wasmJsBrowserDevelopmentRun
-```
-```bash
-./gradlew :sample-android:installDebug
-```
-
-For iOS, open `sample-ios/Weft.xcodeproj`. You need JDK 21, and the Android SDK path in `local.properties`.
-Android apps that use `weft-compose` need `compileSdk` 37, because Compose 1.12 does.
-
-### With a real server
-
-Start [sample-server](sample-server/src/main/kotlin/sample/server/Main.kt), then press **Local server** in any of the apps:
 ```bash
 ./gradlew :sample-server:run
 ```
-Open the shop in two apps, then start a sale while you watch:
+
+Open the shop, then start a sale and watch the screen change:
+
 ```bash
 curl -X POST http://127.0.0.1:8787/admin/sale/20
 ```
-It listens on this computer only, and signs with a public demo key unless you set `WEFT_SIGNING_KEY`. Android emulators reach it;
-for a physical phone, run `adb reverse tcp:8787 tcp:8787` and point the app at `localhost`. Data is kept in memory.
 
-## Run the tests
+The server listens on your computer only and signs with a public demo key. On a physical Android phone, run
+`adb reverse tcp:8787 tcp:8787` and point the app at `localhost`.
 
-```bash
-./gradlew jvmTest :sample-server:test :weft-core:testAndroidHostTest jsTest wasmJsTest iosSimulatorArm64Test
-```
-With an Android device or emulator connected:
-```bash
-./gradlew :weft-compose:connectedAndroidDeviceTest
-```
-That uses every connected device. Set `ANDROID_SERIAL` to pick one.
+## Contributing
 
-The web UI tests need Chrome. If a dependency change alters the npm lock files, run
-`./gradlew kotlinUpgradeYarnLock kotlinWasmUpgradeYarnLock` and commit the result.
+Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to build and test.
 
-## Recipes
+## License
 
-**Your own component**
-```kotlin
-val registry = RendererRegistry.Default.with("map") {
-    MapView(props.number("lat", 0.0, -90.0..90.0), props.number("lng", 0.0, -180.0..180.0), modifier)
-}
-WeftView(session, registry = registry)
-```
-
-**Storage and network.** Persistence, the cache and the offline queue need a `Storage`; the default keeps everything in memory.
-
-| | Storage | Connectivity |
-|---|---|---|
-| Android | `androidStorage(context)` | `AndroidConnectivity(context)` |
-| iOS | `AppleStorage()` | `AppleConnectivity()` |
-| Desktop | `desktopStorage("MyApp")` | `desktopConnectivity()` |
-| Web | `LocalStorage()` | `BrowserConnectivity()` |
-
-```kotlin
-val config = WeftConfig(transport = transport, storage = androidStorage(context), host = rememberPlatformHost())
-LaunchedEffect(Unit) { config.queue.autoFlush(this, AndroidConnectivity(context)) }
-```
-`rememberPlatformHost` opens links, copies, shares and vibrates. On desktop, sharing copies the text.
-
-**Images.** `weft-coil` loads `https` images. Pass `allow` to narrow or widen that.
-```kotlin
-WeftView(session, images = coilImages())
-```
-
-**Video and audio.** Weft has no player. Pass one, or the component opens the link instead:
-```kotlin
-WeftView(session, media = { url, kind, title, poster, modifier -> MyPlayer(url, modifier) })
-```
-
-**Signed documents.** Sign the exact bytes on the server, for example with the JDK:
-```kotlin
-val payload = screen.encode()
-val signature = Signature.getInstance("Ed25519").run { initSign(privateKey); update(payload.toByteArray()); sign() }
-val body = SignedEnvelope(payload, "2026-key", Base64.getEncoder().encodeToString(signature)).encode()
-```
-```kotlin
-DocumentRepository(loader, storage, verifier = DocumentVerifier(mapOf("2026-key" to publicKeyBytes), storage))
-```
-
-**Live updates.** On the server, publish a screen whenever its data changes. `push` lists the values the server owns; other state
-only reaches users who have not changed it.
-```kotlin
-val live = LiveDocuments()
-live.publish(shopScreen(items), push = setOf("items"))
-
-get("/ui/{id}") { call.respondText(signer.sign(live.current(id)!!.encode())) }
-sse("/live/{id}") { live.changes(id, revision).collect { send(data = signer.sign(it.encode())) } }
-```
-In the app, give the router a `LiveSource`. It follows the top screen and catches up after a lost connection.
-```kotlin
-Router(repository, "home", scope, config, live = KtorLiveSource(client, "https://api.example.com/live", verifier))
-```
-Send a comment line at least once a minute, or the client treats the connection as dead and opens another.
-
-**Navigation.** `WeftHost` shows the top screen and handles system back.
-```kotlin
-val router = rememberRouter { scope, saved -> Router(repository, "home", scope, config, restored = saved) }
-WeftHost(router)
-router.openLink(url, DeepLinks(mapOf("https://shop.example/item/{id}" to "item")))
-```
-
-**Agents.** You provide the transport.
-```kotlin
-val adapter = A2uiAdapter({ message, dataModel -> socket.send(message.toString()) })
-adapter.accept(messageFromAgent)
-A2uiSurface(adapter, "trip")
-```
-
-## Good to know
-
-- Revisions must keep rising, also across server restarts, or signed clients refuse the screen. `LiveDocuments` uses the clock.
-- Queued actions run later, against newer data. Your server should check that a price or stock level still holds.
-- Numbers are doubles. Send 64-bit ids as strings.
-- Built-in storage is not encrypted. Mark private paths as `sensitive`, which are never stored, or pass your own `Storage`.
-- `desktopConnectivity()` sees whether a network is up, not whether the internet is reachable.
-- Weft catches errors while resolving a node. An exception thrown inside your own custom renderer is still yours.
-- Apple allows server-driven layout, but review guideline 2.5.2 before you ship behaviour that changes what the app is.
-
-See [docs/research.md](docs/research.md) for how Weft compares with other libraries, and
-[docs/protocol.md](docs/protocol.md) for the document format.
-
-To publish a version, see [docs/releasing.md](docs/releasing.md).
-
-Apache License 2.0. The icon shapes come from Material Icons (Apache 2.0), and the signature check follows TweetNaCl (public domain).
+[Apache License 2.0](LICENSE). The icon shapes come from Material Icons (Apache 2.0), and the signature check follows TweetNaCl (public
+domain).

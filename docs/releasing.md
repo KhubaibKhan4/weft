@@ -14,7 +14,7 @@ signing.gnupg.keyName=<your GPG key id>
 ```
 
 1. Set `VERSION_NAME` in `gradle.properties` and add the version to `CHANGELOG.md`.
-2. Run the tests, listed in the README.
+2. Run the tests, listed in [CONTRIBUTING.md](../CONTRIBUTING.md).
 3. Upload. GPG asks for your passphrase.
    ```bash
    ./gradlew publishToMavenCentral
