@@ -1,0 +1,44 @@
+@file:OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
+
+plugins {
+    alias(libs.plugins.kotlinMultiplatform)
+    alias(libs.plugins.androidKmpLibrary)
+    alias(libs.plugins.kotlinSerialization)
+    alias(libs.plugins.mavenPublish)
+}
+
+description = "Server-driven UI for Kotlin Multiplatform: documents, expressions, state, actions, patches and signing"
+
+kotlin {
+    androidLibrary {
+        namespace = "dev.weft.core"
+        compileSdk = libs.versions.androidCompileSdk.get().toInt()
+        minSdk = libs.versions.androidMinSdk.get().toInt()
+        withHostTest { }
+    }
+    jvm()
+    iosArm64()
+    iosSimulatorArm64()
+    js { browser(); nodejs() }
+    wasmJs { browser(); nodejs() }
+
+    compilerOptions { freeCompilerArgs.add("-Xexpect-actual-classes") }
+
+    applyDefaultHierarchyTemplate()
+    sourceSets {
+        // The same java.io code runs on Android and the desktop.
+        androidMain { kotlin.srcDir("src/jvmCommon/kotlin") }
+        jvmMain { kotlin.srcDir("src/jvmCommon/kotlin") }
+        commonMain.dependencies {
+            api(libs.serialization.json)
+            api(libs.coroutines.core)
+        }
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+            implementation(libs.coroutines.test)
+        }
+    }
+}
+
+// DocsTest compares the docs with the code.
+tasks.named<Test>("jvmTest") { inputs.dir(rootProject.file("docs")) }

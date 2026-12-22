@@ -1,0 +1,15 @@
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = "weft"
+include(":weft-core", ":weft-server", ":weft-ktor", ":weft-compose", ":weft-coil", ":sample-screens", ":sample-server", ":sample", ":sample-android")
