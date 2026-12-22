@@ -89,6 +89,36 @@ adapter.accept(messageFromAgent)
 A2uiSurface(adapter, "trip")
 ```
 
+## Testing
+
+```kotlin
+commonTest.dependencies { implementation("io.github.khubaibkhan4:weft-test:0.2.0") }
+```
+
+`weftTest` takes a `Document`, built with the DSL or read with `Document.decode(json)`, or a list of screens to move between. Return its
+result from the test function; on the web the test is not finished before that.
+
+| | |
+|---|---|
+| `tap`, `longPress`, `type`, `fill`, `scrollTo` | Use the screen. Name a target by its text, its screen reader label, or `#id`. |
+| `see`, `dontSee` | Check what is shown. A failure lists what was on the screen instead. |
+| `this["cart.tea"]`, `session` | Read the state. |
+| `network.on("POST /orders", json)` | Set a reply. `network.requests` has what was sent. |
+| `goOffline()`, `goOnline()` | Lose the connection, then reconnect and send the queue. |
+| `advance(1_000)` | Let time pass. Timers and retries wait for this. |
+| `effects`, `events`, `problems` | What the screen asked the app to do, tracked and reported. |
+| `publish(document)` | Send a new version of the open screen. |
+| `ui` | The Compose test underneath. |
+
+Every test also fails on a linter error, a reported problem or an unexpected request. Call `clearProblems()` after a step that is meant to
+go wrong, or pass `strict = false`.
+
+On the desktop, `assertImage("shop")` compares the screen with `src/jvmTest/images/shop.png`. Run the test once with `WEFT_RECORD=1` to
+create the picture. Text is drawn differently on each operating system, so record and compare on the same one.
+
+The web tests need `binaries.executable()` on the `js` and `wasmJs` targets, and Android device tests need
+`androidx.compose.ui:ui-test-manifest`.
+
 ## Good to know
 
 - Revisions must keep rising, also across server restarts, or signed clients refuse the screen. `LiveDocuments` uses the clock.

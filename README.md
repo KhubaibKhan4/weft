@@ -132,6 +132,38 @@ flowchart TB
 | `weft-server` | The Kotlin DSL, `LiveDocuments`, and HTML output for search engines. |
 | `weft-ktor` | HTTP, screen loading and live updates. |
 | `weft-coil` | Optional image loading with Coil 3. |
+| `weft-test` | Tests for your screens: tap, type, fake the server, compare pictures. From 0.2.0. |
+
+## Test your screens
+
+`weft-test` opens a screen as an app would and lets a test use it. It runs on every platform, and the network and the clock are yours.
+
+```kotlin
+@Test fun likeWorksOffline() = weftTest(shop) {
+    network.on("POST /like/{id}", """{"ok":true}""")
+    goOffline()
+    tap("128 likes")
+    see("129 likes")
+    goOnline()
+    assertEquals(1, network.requestsTo("POST /like/{id}").size)
+}
+```
+
+A test also fails when the linter finds an error, the screen reports a problem, or a request was not expected. The
+[guide](docs/guide.md#testing) has the rest.
+
+## Playground
+
+Edit a screen as JSON and see it drawn as you type, with problems marked on their line. A share link holds the whole screen, so nothing is
+stored on a server.
+
+<p align="center">
+  <img src="docs/images/playground.jpg" alt="The playground: a screen as JSON on the left, drawn on the right, with its state below" width="820">
+</p>
+
+```bash
+./gradlew :playground:wasmJsBrowserDevelopmentRun
+```
 
 ## Platforms
 

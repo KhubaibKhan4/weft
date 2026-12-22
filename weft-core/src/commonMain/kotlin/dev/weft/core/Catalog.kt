@@ -260,6 +260,7 @@ public class Usage private constructor(
     public companion object {
         /** Fields that hold a bare expression, without `{{ }}`. */
         private val BARE = setOf("if", "items", "key", "where", "test", "expr")
+        private val CONDITIONS = setOf("if", "where", "test", "expr")
 
         public fun of(document: Document): Usage {
             val actions = linkedSetOf<String>(); val expressions = linkedSetOf<String>(); val invalid = linkedMapOf<String, String>()
@@ -268,12 +269,17 @@ public class Usage private constructor(
                 when (e) {
                     is JsonObject -> {
                         (e["do"] as? JsonPrimitive)?.takeIf { it.isString && !data }?.let { actions += it.content }
-                        e.forEach { (k, v) -> scan(v, k, data) }
+                        // Outside `repeat`, a key is a name, such as the column of a table.
+                        e.forEach { (k, v) -> scan(v, k.takeIf { it != "key" || key == "repeat" }, data) }
                     }
                     is JsonArray -> e.forEach { scan(it, null, data) }
                     is JsonPrimitive -> if (e.isString && !data) {
                         if ("{{" in e.content) {
-                            try { Expressions.template(e.content).filter { it.isExpression }.forEach { add(it.text) } } catch (x: ExpressionException) { invalid[e.content] = x.message.orEmpty() }
+                            try {
+                                val parts = Expressions.template(e.content.trim())
+                                parts.filter { it.isExpression }.forEach { add(it.text) }
+                                if (key in CONDITIONS && parts.size > 1) invalid[e.content] = MIXED_CONDITION
+                            } catch (x: ExpressionException) { invalid[e.content] = x.message.orEmpty() }
                         } else if (key in BARE) add(e.content)
                     }
                 }

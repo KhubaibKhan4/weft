@@ -349,5 +349,11 @@ public fun Scope.resolve(value: Any?): Any? = when (value) {
 }
 
 /** Evaluates a condition written either as `count > 3` or as `{{count > 3}}`. */
-public fun Scope.test(condition: String): Boolean =
-    if ("{{" in condition) resolve(condition).asBool() else eval(condition).asBool()
+public fun Scope.test(condition: String): Boolean {
+    val parts = Expressions.template(condition.trim())
+    // `id == {{x}}` would become a text, and a text counts as true whatever it says.
+    if (parts.any { it.isExpression } && parts.size > 1) throw ExpressionException(MIXED_CONDITION)
+    return eval(parts.firstOrNull()?.text ?: "").asBool()
+}
+
+internal const val MIXED_CONDITION = "A condition is one expression, so leave out the inner {{ }}"
