@@ -39,4 +39,4 @@ jobs:
         with:
           api-level: 35
           arch: x86_64
-          script: ./gradlew :weft-compose:connectedAndroidDeviceTest
+          script: ./gradlew :weft-compose:connectedAndroidDeviceTest :weft-test:connectedAndroidDeviceTest --continue

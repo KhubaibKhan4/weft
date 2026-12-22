@@ -59,6 +59,13 @@ class ExpressionTest {
         // Once spent, a budget stays spent.
         Budget(10).let { b -> assertFailsWith<ExpressionException> { b.spend(Int.MAX_VALUE) }; assertFailsWith<ExpressionException> { b.spend() } }
     }
+    @Test fun conditionsAreOneExpression() {
+        val scope = MapScope(mapOf("n" to 2.0))
+        assertTrue(scope.test("n == 2")); assertTrue(scope.test(" {{n == 2}} ")); assertFalse(scope.test("{{n == 3}}"))
+        assertFailsWith<ExpressionException> { scope.test("n == {{n}}") }
+        val broken = Document("a", Node("text", props = kotlinx.serialization.json.JsonObject(mapOf("text" to "x".toJson()) as Map<String, kotlinx.serialization.json.JsonElement>), condition = "n == {{n}}"))
+        assertTrue("n == {{n}}" in Usage.of(broken).invalid)
+    }
     @Test fun pathsParseTheSame() {
         val p = StatePath(listOf("a", "0", "b"))
         listOf("a[0].b", "a.0.b", "/a/0/b", "a['0'].b").forEach { assertEquals(p, StatePath.parse(it)) }

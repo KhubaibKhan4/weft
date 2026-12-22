@@ -1,0 +1,10 @@
+package dev.weft.test
+
+import kotlinx.coroutines.test.TestResult
+import org.jetbrains.skiko.wasm.onWasmReady
+import kotlin.js.Promise
+
+// Kotlin/JS loads Skia in the background. Apps wait for it in ComposeViewport; tests have to do it themselves.
+@Suppress("UNCHECKED_CAST")
+internal actual fun whenReady(test: () -> TestResult): TestResult =
+    Promise<Unit> { resolve, _ -> onWasmReady { resolve(Unit) } }.then { test() } as TestResult
