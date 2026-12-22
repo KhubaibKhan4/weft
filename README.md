@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/KhubaibKhan4/weft/actions/workflows/ci.yml"><img src="https://github.com/KhubaibKhan4/weft/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
-  <img src="https://img.shields.io/badge/version-0.1.0-0B6E4F" alt="Version 0.1.0">
+  <img src="https://img.shields.io/badge/version-0.2.0-0B6E4F" alt="Version 0.2.0">
   <img src="https://img.shields.io/badge/Kotlin-2.4-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin 2.4">
   <img src="https://img.shields.io/badge/Compose%20Multiplatform-1.12-4285F4" alt="Compose Multiplatform 1.12">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue" alt="Apache 2.0 license"></a>
@@ -55,16 +55,16 @@ There are [107 components](docs/components.md), 53 actions and 78 expression fun
 ## Quick start
 
 > [!IMPORTANT]
-> 0.1.0 may not be on Maven Central yet. Until it is, clone this repository, run `./gradlew publishToMavenLocal`, and add
+> 0.2.0 may not be on Maven Central yet. Until it is, clone this repository, run `./gradlew publishToMavenLocal`, and add
 > `mavenLocal()` to your repositories.
 
 ```kotlin
 // App, in commonMain
-implementation("io.github.khubaibkhan4:weft-compose:0.1.0")
-implementation("io.github.khubaibkhan4:weft-ktor:0.1.0")
+implementation("io.github.khubaibkhan4:weft-compose:0.2.0")
+implementation("io.github.khubaibkhan4:weft-ktor:0.2.0")
 
 // Server
-implementation("io.github.khubaibkhan4:weft-server:0.1.0")
+implementation("io.github.khubaibkhan4:weft-server:0.2.0")
 ```
 
 **1. Describe a screen on the server**
@@ -132,7 +132,7 @@ flowchart TB
 | `weft-server` | The Kotlin DSL, `LiveDocuments`, and HTML output for search engines. |
 | `weft-ktor` | HTTP, screen loading and live updates. |
 | `weft-coil` | Optional image loading with Coil 3. |
-| `weft-test` | Tests for your screens: tap, type, fake the server, compare pictures. From 0.2.0. |
+| `weft-test` | Tests for your screens: tap, type, fake the server, compare pictures. |
 
 ## Test your screens
 
@@ -154,12 +154,16 @@ A test also fails when the linter finds an error, the screen reports a problem, 
 
 ## Playground
 
+**[Open the playground](https://khubaibkhan4.github.io/weft/)**, with nothing to install.
+
 Edit a screen as JSON and see it drawn as you type, with problems marked on their line. A share link holds the whole screen, so nothing is
 stored on a server.
 
 <p align="center">
   <img src="docs/images/playground.jpg" alt="The playground: a screen as JSON on the left, drawn on the right, with its state below" width="820">
 </p>
+
+To run it yourself:
 
 ```bash
 ./gradlew :playground:wasmJsBrowserDevelopmentRun
