@@ -20,6 +20,16 @@ class MoreComponentsTest {
         waitForIdle(); return session
     }
 
+    @Test fun themeCornersShapeBuiltInParts() = uiTest {
+        var shapes: androidx.compose.material3.Shapes? = null; var app: androidx.compose.material3.Shapes? = null
+        setContent {
+            app = androidx.compose.material3.MaterialTheme.shapes
+            WeftTheme(ThemeSpec(radius = mapOf("medium" to 30f, "large" to Float.NaN, "small" to -5f)), dark = false, chosen = false) { shapes = androidx.compose.material3.MaterialTheme.shapes }
+        }
+        waitForIdle()
+        fun round(n: Int) = androidx.compose.foundation.shape.RoundedCornerShape(n.dp)
+        assertEquals(round(30), shapes!!.medium); assertEquals(round(0), shapes!!.small); assertEquals(app!!.large, shapes!!.large); assertEquals(app!!.extraLarge, shapes!!.extraLarge)
+    }
     @Test fun choicesBindTheRightShapes() = uiTest {
         val s = show(state = mapOf("one" to emptyList<Any>(), "many" to listOf("b"), "grid" to emptyMap<String, Any>(), "poll" to null)) { column(scroll = true) {
             node("choiceList", "bind" to "one", "options" to listOf("a", "bee")); node("choiceList", "bind" to "many", "multiple" to true, "style" to "chips", "options" to listOf(mapOf("label" to "Bee", "value" to "b"), mapOf("label" to "Sea", "value" to "c")))

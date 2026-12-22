@@ -156,11 +156,12 @@ A test also fails when the linter finds an error, the screen reports a problem, 
 
 **[Open the playground](https://khubaibkhan4.github.io/weft/)**, with nothing to install.
 
-Edit a screen as JSON and see it drawn as you type, with problems marked on their line. A share link holds the whole screen, so nothing is
+Edit a screen as JSON and see it drawn as you type, with problems marked on their line. Change its colors, try it on a phone, tablet or
+desktop, and press **Watch it live** to see a server update arrive. A share link holds the whole screen, so nothing is
 stored on a server.
 
 <p align="center">
-  <img src="docs/images/playground.jpg" alt="The playground: a screen as JSON on the left, drawn on the right, with its state below" width="820">
+  <img src="docs/images/playground.jpg" alt="The playground during a live update: samples on the left, the JSON with changed lines marked, and the shop on a phone" width="820">
 </p>
 
 To run it yourself:

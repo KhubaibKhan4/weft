@@ -18,6 +18,7 @@ kotlin {
             implementation(project(":weft-compose"))
             implementation(project(":sample-screens"))
         }
+        jvmMain.dependencies { implementation(compose.desktop.currentOs) }
         commonTest.dependencies { implementation(kotlin("test")) }
         jvmTest.dependencies {
             implementation(project(":weft-test"))
@@ -27,3 +28,11 @@ kotlin {
 }
 
 tasks.matching { it.name.startsWith("checkComposeUiTestConfigurationFor") }.configureEach { enabled = false }
+
+tasks.register<JavaExec>("thumbnails") {
+    description = "Draws the gallery pictures from the samples."
+    val main = kotlin.jvm().compilations.getByName("main")
+    classpath(main.output.allOutputs, main.runtimeDependencyFiles)
+    mainClass = "playground.ThumbnailsKt"
+    args(layout.projectDirectory.dir("src/wasmJsMain/resources/samples").asFile.path)
+}

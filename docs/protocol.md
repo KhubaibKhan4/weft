@@ -25,6 +25,9 @@ Components are listed in [components.md](components.md).
 `experiments`, `templates`, `strings`, `theme`, `icons`, `persist`, `undoable`, `sensitive`, `onLoad`, `meta`.
 Unknown fields are ignored. `Document.kt` documents each one.
 
+`theme` holds `light` and `dark` colors, `spacing` and `radius` sizes you can use by name, and `fontScale`. A `radius` named `small`,
+`medium` or `large` also shapes the built-in parts, such as cards.
+
 ## Node fields
 
 | Field | Meaning |

@@ -1,9 +1,12 @@
 package playground
 
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import dev.weft.compose.*
 import dev.weft.core.*
 import kotlinx.coroutines.delay
@@ -14,6 +17,8 @@ class Playground(private val log: (kind: String, text: String) -> Unit) {
     var document by mutableStateOf<Document?>(null)
         private set
     var dark by mutableStateOf(false)
+    /** Room for the clock and the camera of the phone frame. */
+    var statusBar by mutableStateOf(false)
     private var run by mutableStateOf(0)
 
     /** Checks [text]. A broken text keeps the last working screen. */
@@ -60,10 +65,19 @@ class Playground(private val log: (kind: String, text: String) -> Unit) {
                     val session = rememberWeftSession(current, remember { config() })
                     val state by session.state.collectAsState()
                     LaunchedEffect(state.data, state.machines) { log("state", show(session.redact(state.data).toJson(), state.machines)) }
-                    WeftView(session, Modifier.fillMaxSize(), dark = dark)
+                    Column(Modifier.fillMaxSize().background(top(current))) {
+                        if (statusBar) Spacer(Modifier.height(44.dp))
+                        WeftView(session, Modifier.weight(1f).fillMaxWidth(), images = pictureLoader, dark = dark)
+                    }
                 }
             }
         }
+    }
+
+    @Composable
+    private fun top(document: Document): Color {
+        val colors = document.theme?.let { if (dark) it.dark.ifEmpty { it.light } else it.light }
+        return colors?.get("surface")?.let(::parseColor)?.let { Color(it) } ?: MaterialTheme.colorScheme.surface
     }
 
     private fun show(data: JsonElement, machines: Map<String, String>) =
