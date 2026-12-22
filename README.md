@@ -42,7 +42,7 @@ desktop and web, runs its logic safely, and keeps it working when the network or
 
 ## Screens
 
-Everything below is JSON from a server.
+Each of these is drawn from JSON, using the sample in this repository.
 
 | Shop | Inputs | Display |
 |:---:|:---:|:---:|
@@ -111,16 +111,18 @@ your own components.
 ## How it works
 
 ```mermaid
-flowchart LR
-    DSL["Kotlin DSL or any JSON"] --> Live["LiveDocuments<br/>versions and differences"]
-    Live -->|"sign"| Net(("HTTP and<br/>event stream"))
-    Net --> Verify["Verify and check<br/>what this app supports"]
-    Verify --> Session["Session<br/>state, logic, undo"]
-    Session --> UI["Compose UI"]
-    UI -->|"actions"| Queue["Offline queue"]
-    Queue --> Net
-    Verify -.->|"last good copy"| Cache[("Cache")]
-    Cache -.-> Session
+flowchart TB
+    subgraph Server
+        DSL["Kotlin DSL or any JSON"] --> Live["LiveDocuments: versions and differences"] --> Sign["Sign"]
+    end
+    subgraph App
+        Verify["Verify, and check what this app supports"] --> Session["Session: state, logic, undo"]
+        Session --> UI["Compose UI"]
+        Verify <-->|"last good copy"| Cache[("Cache")]
+        UI -->|"actions"| Queue["Offline queue"]
+    end
+    Sign -->|"HTTP and event stream"| Verify
+    Queue -->|"when online"| Server
 ```
 
 | Module | What it does |

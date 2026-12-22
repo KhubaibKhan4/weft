@@ -263,8 +263,9 @@ private class LocalScope(val parent: Scope, val locals: Map<String, Any?>) : Sco
 public class Budget(private val max: Int = 50_000) {
     private var used = 0
     public fun spend(cost: Int = 1) {
+        // Compared this way round because a huge cost must not overflow into a negative total.
+        if (cost > max - used) { used = max; throw ExpressionException("Expression exceeded its budget of $max steps") }
         used += cost
-        if (used > max) throw ExpressionException("Expression exceeded its budget of $max steps")
     }
 }
 

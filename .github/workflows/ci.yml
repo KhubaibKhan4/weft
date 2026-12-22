@@ -2,6 +2,8 @@ name: CI
 on:
   push: { branches: [main] }
   pull_request:
+# A newer push replaces a run that has not finished.
+concurrency: { group: "ci-${{ github.ref }}", cancel-in-progress: true }
 permissions:
   contents: read
 jobs:

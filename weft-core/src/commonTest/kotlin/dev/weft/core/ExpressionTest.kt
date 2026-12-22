@@ -48,6 +48,16 @@ class ExpressionTest {
     @Test fun budgetStopsRunawayWork() {
         assertFailsWith<ExpressionException> { eval("range(1000) |> map(range(1000) |> map(range(1000)))") }
         assertFailsWith<ExpressionException> { eval("range(100000000)") }
+        // Work that grows inside a function counts too, before it is done.
+        val big = "x".repeat(200_000)
+        fun scope() = MapScope(mapOf("big" to big, "rows" to List(1000) { List(1000) { 1.0 } }, "many" to List(20_000) { it.toDouble() }))
+        assertFailsWith<ExpressionException> { scope().eval("replace(big, 'x', big)") }
+        assertFailsWith<ExpressionException> { scope().eval("join(many, big)") }
+        assertFailsWith<ExpressionException> { scope().eval("flatten(rows)") }
+        assertEquals(0.0, scope().eval("size(without(many, many))"))
+        assertEquals("a-b-c", eval("replace('a b c', ' ', '-')")); assertEquals(listOf(1.0, 3.0), eval("without([1, 2, 3], 2)"))
+        // Once spent, a budget stays spent.
+        Budget(10).let { b -> assertFailsWith<ExpressionException> { b.spend(Int.MAX_VALUE) }; assertFailsWith<ExpressionException> { b.spend() } }
     }
     @Test fun pathsParseTheSame() {
         val p = StatePath(listOf("a", "0", "b"))
