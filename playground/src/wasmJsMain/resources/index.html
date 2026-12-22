@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- A shared link can hold anyone's screen, so the page may only talk to itself. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="Write a server-driven screen as JSON and watch Weft draw it, in your browser.">
+  <title>Weft playground</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Weft <span>playground</span></h1>
+    <label>Sample <select id="sample"></select></label>
+    <button id="format" type="button">Format</button>
+    <button id="share" type="button" class="primary">Share link</button>
+    <span id="status" role="status"></span>
+    <a href="https://github.com/KhubaibKhan4/weft">GitHub</a>
+  </header>
+  <main>
+    <section class="left" aria-label="Editor">
+      <div id="editor">
+        <pre id="paint" aria-hidden="true"></pre>
+        <textarea id="source" aria-label="Screen as JSON" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off"></textarea>
+      </div>
+      <div class="tabs" role="tablist" aria-label="Details">
+        <button id="tab-problems" role="tab" aria-controls="problems" aria-selected="true">Problems</button>
+        <button id="tab-activity" role="tab" aria-controls="activity" aria-selected="false" tabindex="-1">Activity</button>
+        <button id="tab-state" role="tab" aria-controls="state" aria-selected="false" tabindex="-1">State</button>
+      </div>
+      <div id="problems" class="panel" role="tabpanel" aria-labelledby="tab-problems"></div>
+      <div id="activity" class="panel" role="tabpanel" aria-labelledby="tab-activity" hidden></div>
+      <pre id="state" class="panel" role="tabpanel" aria-labelledby="tab-state" tabindex="0" hidden></pre>
+    </section>
+    <section class="right" aria-label="Preview">
+      <div class="controls">
+        <label>Size <select id="size"><option value="390">Phone</option><option value="720">Tablet</option><option value="">Full width</option></select></label>
+        <label><input type="checkbox" id="dark"> Dark</label>
+        <button id="restart" type="button">Restart</button>
+      </div>
+      <div id="stage"><div id="frame"><p id="loading">Loading the preview…</p><div id="preview"></div></div></div>
+    </section>
+  </main>
+  <noscript>The playground needs JavaScript.</noscript>
+  <script src="app.js"></script>
+  <script src="playground.js"></script>
+</body>
+</html>

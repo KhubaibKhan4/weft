@@ -12,4 +12,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "weft"
-include(":weft-core", ":weft-server", ":weft-ktor", ":weft-compose", ":weft-coil", ":sample-screens", ":sample-server", ":sample", ":sample-android")
+include(":weft-core", ":weft-server", ":weft-ktor", ":weft-compose", ":weft-coil", ":weft-test", ":sample-screens", ":sample-server", ":sample", ":sample-android", ":playground")

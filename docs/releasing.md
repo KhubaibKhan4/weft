@@ -1,6 +1,6 @@
 # Releasing to Maven Central
 
-Published as `io.github.khubaibkhan4:weft-core`, `weft-compose`, `weft-server`, `weft-ktor` and `weft-coil`. The samples are not
+Published as `io.github.khubaibkhan4:weft-core`, `weft-compose`, `weft-server`, `weft-ktor`, `weft-coil` and `weft-test`. The samples are not
 published. **A released version can never be changed or deleted.**
 
 ## From your computer
