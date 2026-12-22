@@ -86,10 +86,10 @@ class ComposeTest {
         show(document("a") { content { column {
             iconButton("back", "Back") { }; icon("star") { id = "plain" }; node("icon", "name" to "star", "size" to 48) { id = "big" }
             node("sparkline", "values" to listOf(1, 2)) { id = "spark" }; node("canvas", "width" to 40, "height" to 20, "ops" to emptyList<Any>()) { id = "canvas" }
-        } } })
+        } } }, modifier = Modifier.size(300.dp, 500.dp)) // narrower than any phone
         onNodeWithContentDescription("Back", useUnmergedTree = true).assertWidthIsEqualTo(24.dp)
         onNodeWithTag("plain").assertWidthIsEqualTo(24.dp); onNodeWithTag("big").assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(48.dp)
-        onNodeWithTag("spark").assertWidthIsEqualTo(96.dp); onNodeWithTag("canvas").assertWidthIsEqualTo(400.dp).assertHeightIsEqualTo(200.dp) // fills the width, keeps 40:20
+        onNodeWithTag("spark").assertWidthIsEqualTo(96.dp); onNodeWithTag("canvas").assertWidthIsEqualTo(300.dp).assertHeightIsEqualTo(150.dp) // fills the width, keeps 40:20
     }
     @Test fun squeezedSegmentsSettle() = uiTest {
         show(document("a") { state("v", "a"); content { node("segmented", "bind" to "v", "options" to listOf("a", "b", "c")) { modifier("maxWidth" to 1) } } }); waitForIdle()
