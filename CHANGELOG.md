@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased (0.2.0)
+## 0.2.0
+
+The first version on Maven Central.
 
 - **`weft-test`:** test a screen the way a user meets it. Tap, type, fake the server, go offline, move the clock, and compare pictures on
   the desktop.
@@ -11,5 +13,5 @@
 
 ## 0.1.0
 
-First release: server-driven UI for Android, iOS, desktop and web, with signed screens, live updates, an offline queue, a payload linter
+Not published to Maven Central. First version: server-driven UI for Android, iOS, desktop and web, with signed screens, live updates, an offline queue, a payload linter
 and A2UI 1.0 support. The API and the wire format may still change before 1.0.
