@@ -29,7 +29,15 @@ private fun builtIns(): Map<String, WeftFunction> = buildMap {
     fun fn(name: String, body: (List<Any?>) -> Any?) {
         put(name, WeftFunction { s, a ->
             val values = a.map { s.eval(it) }
-            values.forEach { if (it is List<*>) s.budget.spend(it.size) }
+            values.forEach { if (it is List<*>) s.budget.spend(it.size) else if (it is String) s.budget.spend(it.length / 64) }
+            body(values).also { if (it is List<*>) s.budget.spend(it.size) }
+        })
+    }
+    /** For functions whose result can be far larger than their input. [cost] is charged before any of it is built. */
+    fun growing(name: String, cost: (List<Any?>) -> Long, body: (List<Any?>) -> Any?) {
+        put(name, WeftFunction { s, a ->
+            val values = a.map { s.eval(it) }
+            s.budget.spend(cost(values).coerceIn(0, Int.MAX_VALUE.toLong()).toInt())
             body(values)
         })
     }
@@ -85,7 +93,10 @@ private fun builtIns(): Map<String, WeftFunction> = buildMap {
     text("string") { s, _ -> s }
     text("startsWith") { s, a -> s.startsWith(a.getOrNull(0).asText()) }
     text("endsWith") { s, a -> s.endsWith(a.getOrNull(0).asText()) }
-    text("replace") { s, a -> a.getOrNull(0).asText().let { if (it.isEmpty()) s else s.replace(it, a.getOrNull(1).asText()) } }
+    growing("replace", { a ->
+        val from = a.getOrNull(1).asText().length; val length = a.getOrNull(0).asText().length.toLong()
+        if (from == 0) 0 else (length + length / from * a.getOrNull(2).asText().length) / 64
+    }) { a -> val s = a.getOrNull(0).asText(); a.getOrNull(1).asText().let { if (it.isEmpty()) s else s.replace(it, a.getOrNull(2).asText()) } }
     text("split") { s, a -> s.split((a.getOrNull(0) ?: ",").asText()) }
     text("truncate") { s, a -> (a.getOrNull(0).asNumber()?.toInt() ?: 80).coerceAtLeast(0).let { if (s.length <= it) s else s.take(it).trimEnd() + "…" } }
     text("initials") { s, _ -> s.split(' ').filter { it.isNotBlank() }.take(2).joinToString("") { it.first().uppercase() } }
@@ -108,11 +119,11 @@ private fun builtIns(): Map<String, WeftFunction> = buildMap {
     })
 
     // Collections
-    fn("flatten") { a -> a.getOrNull(0).asList().flatMap { it as? List<*> ?: listOf(it) } }
+    growing("flatten", { a -> a.getOrNull(0).asList().sumOf { (it as? List<*>)?.size?.toLong() ?: 1L } }) { a -> a.getOrNull(0).asList().flatMap { it as? List<*> ?: listOf(it) } }
     fn("slice") { a -> a.getOrNull(0).asList().let { l -> val from = (a.getOrNull(1).asNumber() ?: 0.0).toInt().coerceIn(0, l.size); l.subList(from, (a.getOrNull(2).asNumber()?.toInt() ?: l.size).coerceIn(from, l.size)) } }
     fn("zip") { a -> a.getOrNull(0).asList().zip(a.getOrNull(1).asList()) { x, y -> listOf(x, y) } }
     fn("union") { a -> (a.getOrNull(0).asList() + a.getOrNull(1).asList()).distinct() }
-    fn("without") { a -> val drop = a.getOrNull(1); a.getOrNull(0).asList().filter { if (drop is List<*>) it !in drop else it != drop } }
+    fn("without") { a -> val drop = (a.getOrNull(1) as? List<*> ?: listOf(a.getOrNull(1))).toSet(); a.getOrNull(0).asList().filter { it !in drop } }
     fn("entries") { a -> a.getOrNull(0).asMap().map { (k, v) -> mapOf("key" to k, "value" to v) } }
     fn("median") { a -> a.getOrNull(0).asList().mapNotNull { it.asNumber() }.sorted().let { l -> if (l.isEmpty()) null else (l[(l.size - 1) / 2] + l[l.size / 2]) / 2 } }
     fn("size") { a -> when (val v = a.getOrNull(0)) { is String -> v.length; is List<*> -> v.size; is Map<*, *> -> v.size; else -> 0 }.toDouble() }
@@ -124,7 +135,7 @@ private fun builtIns(): Map<String, WeftFunction> = buildMap {
     fn("drop") { a -> a[0].asList().drop(max(0, a.getOrNull(1).asNumber()?.toInt() ?: 0)) }
     fn("reverse") { a -> a[0].asList().reversed() }
     fn("distinct") { a -> a[0].asList().distinct() }
-    fn("join") { a -> a[0].asList().joinToString((a.getOrNull(1) ?: ", ").asText()) { it.asText() } }
+    growing("join", { a -> a[0].asList().let { l -> l.size + l.size.toLong() * (a.getOrNull(1) ?: ", ").asText().length / 64 } }) { a -> a[0].asList().joinToString((a.getOrNull(1) ?: ", ").asText()) { it.asText() } }
     fn("keys") { a -> a[0].asMap().keys.toList() }
     fn("values") { a -> a[0].asMap().values.toList() }
     fn("get") { a -> a[0].getPath(StatePath.parse(a.getOrNull(1).asText())) ?: a.getOrNull(2) }

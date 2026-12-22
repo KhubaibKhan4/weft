@@ -19,7 +19,11 @@ kotlin {
     jvm()
     iosArm64()
     iosSimulatorArm64()
-    js { browser(); nodejs() }
+    js {
+        browser()
+        // The randomized and signature tests take seconds on a slow machine. The default limit is two.
+        nodejs { testTask { useMocha { timeout = "60s" } } }
+    }
     wasmJs { browser(); nodejs() }
 
     compilerOptions { freeCompilerArgs.add("-Xexpect-actual-classes") }
