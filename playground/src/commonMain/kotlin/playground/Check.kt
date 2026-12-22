@@ -7,8 +7,10 @@ import kotlinx.serialization.json.*
 data class Issue(val severity: String, val message: String, val line: Int)
 
 class Checked(val document: Document?, val issues: List<Issue>) {
+    /** What the page needs, including the current look for the theme controls. */
     fun toJson(): String = JsonObject(mapOf(
         "ok" to JsonPrimitive(document != null),
+        "look" to (document?.let(::lookOf)?.let { JsonObject(mapOf("color" to JsonPrimitive(it.color), "radius" to JsonPrimitive(it.radius), "scale" to JsonPrimitive(it.fontScale))) } ?: JsonNull),
         "issues" to JsonArray(issues.map { JsonObject(mapOf("severity" to JsonPrimitive(it.severity), "message" to JsonPrimitive(it.message), "line" to JsonPrimitive(it.line))) }),
     )).toString()
 }

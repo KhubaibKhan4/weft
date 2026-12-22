@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Playground:** a new design with a gallery, device frames, theme controls and a live demo of a server update.
+- **Themes:** a `radius` named `small`, `medium` or `large` also shapes cards and other built-in parts.
+
 ## 0.2.0
 
 The first version on Maven Central.

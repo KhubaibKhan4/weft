@@ -23,7 +23,7 @@ class CheckTest {
               "topBar": { "type": "hologram" } } } }"""))
     }
     @Test fun survivesAnything() {
-        val text = samples.getValue("Start here")
+        val text = samples.getValue("Hello")
         for (cut in 0..text.length step 7) check(text.take(cut))
         listOf("", "[]", "null", "\"", "{\"id\":", "\\", "[".repeat(100_000), "{\"a\":".repeat(5_000)).forEach { assertNull(check(it).document); positions(it) }
     }

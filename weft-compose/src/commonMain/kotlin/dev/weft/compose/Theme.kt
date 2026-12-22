@@ -38,7 +38,14 @@ internal fun WeftTheme(spec: ThemeSpec?, dark: Boolean, chosen: Boolean, content
     val scheme = remember(custom, base) { if (custom.isEmpty()) base else (if (dark && hasDark) darkColorScheme() else if (dark) base else lightColorScheme()).override(custom) }
     val density = LocalDensity.current
     val scaled = remember(density, spec.fontScale) { Density(density.density, density.fontScale * spec.fontScale.coerceIn(0.5f, 3f)) }
-    CompositionLocalProvider(LocalPalette provides custom, LocalDensity provides scaled) { MaterialTheme(scheme, content = content) }
+    CompositionLocalProvider(LocalPalette provides custom, LocalDensity provides scaled) { MaterialTheme(scheme, corners(spec.radius, MaterialTheme.shapes), content = content) }
+}
+
+/** `small`, `medium` and `large` in the theme's `radius` also shape cards, menus and the other built-in parts. */
+@Composable
+private fun corners(radius: Map<String, Float>, base: Shapes): Shapes = remember(radius, base) {
+    fun of(name: String) = radius[name]?.takeIf { it.isFinite() }?.let { RoundedCornerShape(it.coerceIn(0f, MAX_DP.toFloat()).dp) }
+    base.copy(small = of("small") ?: base.small, medium = of("medium") ?: base.medium, large = of("large") ?: base.large)
 }
 
 private fun ColorScheme.override(c: Map<String, Color>): ColorScheme {

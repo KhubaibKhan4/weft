@@ -7,6 +7,7 @@ import kotlinx.serialization.json.*
 private val pretty = Json(WeftJson) { prettyPrint = true; @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class) run { prettyPrintIndent = "  " } }
 
 private val starter = document("hello") {
+    theme = themeFrom("#7A3FA0", 12f)
     state("name", ""); state("likes", 128)
     content {
         column(spacing = 16, scroll = true) {
@@ -27,6 +28,7 @@ private val starter = document("hello") {
 }
 
 private val server = document("server") {
+    theme = themeFrom("#B4481E", 14f)
     source("tasks", "/tasks")
     content {
         column(spacing = 12, scroll = true) {
@@ -49,9 +51,16 @@ private val server = document("server") {
     "POST /done" to mapOf("ok" to true),
 )).toJson() as JsonObject)
 
-/** What the sample menu offers, as formatted JSON. */
+/** What the gallery offers, as formatted JSON. Each needs a picture; run `./gradlew :playground:thumbnails` after a change. */
 val samples: Map<String, String> by lazy {
     val screens = sample.screens().associateBy { it.id }
-    linkedMapOf("Start here" to starter, "Data from a server" to server, "Shop" to screens.getValue("shop"), "Sign-up form" to screens.getValue("signup"), "Dashboard" to screens.getValue("dashboard"), "Component gallery" to screens.getValue("gallery"))
-        .mapValues { it.value.encode(pretty) }
+    linkedMapOf("Tea shop" to shop(), "Trip" to trip(), "Dashboard" to screens.getValue("dashboard").tinted("#3451B2"), "Sign-up form" to screens.getValue("signup").tinted("#0F7285"), "Components" to screens.getValue("gallery").tinted("#B0305C"), "Data from a server" to server, "Hello" to starter)
+        .mapValues { json(it.value) }
 }
+
+private fun Document.tinted(color: String): Document = themeFrom(color, 14f).let { new -> copy(theme = new.copy(light = theme?.light.orEmpty() + new.light, dark = theme?.dark.orEmpty() + new.dark)) }
+
+internal fun json(document: Document): String = document.encode(pretty)
+
+/** The file name of a sample's picture. */
+internal fun thumbnail(name: String): String = name.lowercase().replace(' ', '-') + ".webp"

@@ -163,9 +163,10 @@ private fun dashboard() = document("dashboard", 1) {
                 modifier("padding" to 16, "fillWidth" to true)
                 node("segmented", "bind" to "range", "options" to listOf(mapOf("label" to "Week", "value" to "week"), mapOf("label" to "Month", "value" to "month"))) { modifier("maxWidth" to 320) }
                 node("grid", "minCell" to 150, "spacing" to 12) {
-                    card { node("stat", "label" to "Orders", "value" to "{{sum(data[range])}}", "delta" to 0.124) }
-                    card { node("stat", "label" to "Average", "value" to "{{round(avg(data[range]), 1)}}", "delta" to -0.031) }
-                    card { node("gauge", "value" to 72, "label" to "Goal", "size" to 110) }
+                    card { modifier("fillWidth" to true); node("stat", "label" to "Orders", "value" to "{{sum(data[range])}}", "delta" to 0.124) }
+                    card { modifier("fillWidth" to true); node("stat", "label" to "Average", "value" to "{{round(avg(data[range]), 1)}}", "delta" to -0.031) }
+                    card { modifier("fillWidth" to true); node("gauge", "value" to 72, "label" to "Goal", "size" to 110) }
+                    card { modifier("fillWidth" to true); node("stat", "label" to "Best", "value" to "{{max(data[range])}}", "caption" to "So far this {{range}}") }
                 }
                 card("outlined", 8) { modifier("fillWidth" to true); text("Orders", "titleMedium"); node("chart", "kind" to "area", "series" to listOf(mapOf("name" to "Orders", "values" to "{{data[range]}}", "color" to "primary")), "labels" to "{{range == 'week' ? ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] : ['W1','W2','W3','W4']}}", "height" to 180) }
                 card("outlined", 8) { modifier("fillWidth" to true); text("Share by city", "titleMedium"); node("chart", "kind" to "donut", "values" to "{{map(rows, it.sales)}}", "labels" to "{{map(rows, it.city)}}", "height" to 160) }
