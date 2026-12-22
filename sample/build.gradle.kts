@@ -37,3 +37,11 @@ kotlin {
 }
 
 compose.desktop { application { mainClass = "sample.MainKt" } }
+
+tasks.register<JavaExec>("screenshots") {
+    description = "Renders the README pictures from the sample screens."
+    val main = kotlin.jvm().compilations.getByName("main")
+    classpath(main.output.allOutputs, main.runtimeDependencyFiles)
+    mainClass = "sample.ScreenshotsKt"
+    args(rootProject.file("docs/images").path, layout.buildDirectory.dir("live").get().asFile.path)
+}
