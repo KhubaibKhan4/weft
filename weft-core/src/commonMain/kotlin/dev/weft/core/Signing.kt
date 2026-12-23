@@ -48,16 +48,24 @@ public class DocumentVerifier(
         return patch
     }
 
-    public suspend fun open(envelope: String, expectedId: String, allowExpired: Boolean = false): Document {
+    public suspend fun open(envelope: String, expectedId: String, allowExpired: Boolean = false): Document =
+        check(envelope, expectedId, allowExpired).also { accept(it) }
+
+    /** [open] without recording the revision. Call [accept] once the document is really in use. */
+    internal suspend fun check(envelope: String, expectedId: String, allowExpired: Boolean): Document {
         val document = Document.decode(verified(envelope), limits)
         if (document.id != expectedId) throw SignatureException("Expected document '$expectedId' but received '${document.id}'")
         if (!allowExpired && document.expiresAt != null && document.expiresAt < clock()) throw SignatureException("The document has expired")
-        val seenKey = "weft.revision.${document.id}"
-        val newest = storage.read(seenKey)?.toLongOrNull() ?: Long.MIN_VALUE
+        val newest = newest(document.id)
         if (document.revision < newest) throw SignatureException("Revision ${document.revision} is older than $newest")
-        if (document.revision > newest) storage.write(seenKey, document.revision.toString())
         return document
     }
+
+    internal suspend fun accept(document: Document) {
+        if (document.revision > newest(document.id)) storage.write("weft.revision.${document.id}", document.revision.toString())
+    }
+
+    private suspend fun newest(id: String): Long = storage.read("weft.revision.$id")?.toLongOrNull() ?: Long.MIN_VALUE
 }
 
 /**

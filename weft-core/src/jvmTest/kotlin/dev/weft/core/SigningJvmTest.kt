@@ -52,4 +52,18 @@ val at = r.nextInt(64)
         rejects("Unknown signing key") { v.open(envelope(doc(9), "k2"), "home") }
         rejects("not signed") { v.open(doc(9), "home") }
     }
+    @Test fun aRefusedScreenDoesNotCostTheSavedOne() = runBlocking {
+        fun doc(revision: Int, type: String) = envelope("""{"id":"home","revision":$revision,"root":{"type":"$type"}}""")
+        val storage = MemoryStorage(); var reply = doc(5, "text")
+        suspend fun launch() = buildList {
+            // A new verifier and repository each time, like a new launch of the app.
+            val verifier = DocumentVerifier(mapOf("k1" to raw(pair.public)), storage)
+            DocumentRepository({ _, _ -> reply }, storage, verifier, Capabilities()).load("home").collect { add(it.origin to it.document.revision) }
+        }
+        assertEquals(listOf(Origin.Network to 5L), launch())
+        reply = doc(9, "hologram")
+        repeat(3) { assertEquals(listOf(Origin.Cache to 5L), launch(), "launch $it") }
+        reply = doc(4, "text"); assertEquals(listOf(Origin.Cache to 5L), launch(), "older screens are still refused")
+        reply = doc(10, "text"); assertEquals(listOf(Origin.Cache to 5L, Origin.Network to 10L), launch())
+    }
 }

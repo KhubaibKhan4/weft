@@ -12,6 +12,7 @@ The first version on Maven Central.
 - **Fixed:** a condition such as `it.id == {{x}}` always counted as true, so `remove` could empty a list. It is now an error, and the
   linter reports it.
 - **Fixed:** the linter no longer warns about the column names of a table.
+- **Fixed:** with signed screens, a screen the app version cannot show no longer costs the user their saved copy.
 
 ## 0.1.0
 

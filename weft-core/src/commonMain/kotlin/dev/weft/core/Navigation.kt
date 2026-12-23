@@ -35,8 +35,10 @@ public class DocumentRepository(
     private fun key(route: String, params: Map<String, Any?>) = "weft.doc.$route" + if (params.isEmpty()) "" else "?" + params.toList().sortedBy { it.first }.toMap().toJson()
 
     private suspend fun open(route: String, payload: String, cached: Boolean): Document {
-        val document = verifier?.open(payload, route, allowExpired = cached) ?: Document.decode(payload)
+        val document = verifier?.check(payload, route, allowExpired = cached) ?: Document.decode(payload)
         capabilities?.missing(document)?.takeIf { it.isNotEmpty() }?.let { throw WeftException("This app version does not support: ${it.joinToString()}") }
+        // Only now, or a screen this build refuses would make the saved copy look out of date.
+        verifier?.accept(document)
         return document
     }
 
