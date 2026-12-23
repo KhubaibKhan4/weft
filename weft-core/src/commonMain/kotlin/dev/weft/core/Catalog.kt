@@ -1,5 +1,7 @@
 package dev.weft.core
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 
@@ -215,12 +217,14 @@ public class Catalog(public val components: Map<String, ComponentSpec>) {
 }
 
 /** What a client build can render. Send it with each request so the server never ships something unsupported. */
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 public data class Capabilities(
-    val protocol: Int = WEFT_PROTOCOL_VERSION,
-    val components: Set<String> = Catalog.Default.components.keys + Catalog.Structural,
-    val actions: Set<String> = emptySet(),
-    val functions: Set<String> = emptySet(),
+    // Always written. The reader may be another version of Weft, whose defaults are not the same.
+    @EncodeDefault val protocol: Int = WEFT_PROTOCOL_VERSION,
+    @EncodeDefault val components: Set<String> = Catalog.Default.components.keys + Catalog.Structural,
+    @EncodeDefault val actions: Set<String> = emptySet(),
+    @EncodeDefault val functions: Set<String> = emptySet(),
 ) {
     public fun encode(): String = WeftJson.encodeToString(serializer(), this)
 

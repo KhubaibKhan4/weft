@@ -72,6 +72,12 @@ class FormatTest {
         assertEquals(emptyList(), c.missing(Document("d", Node("ar", fallback = Node("text"))))); assertEquals(listOf("component ar"), c.missing(Document("d", Node("ar"))))
         assertEquals(listOf("protocol 9"), c.missing(Document("d", Node("text"), protocol = 9)))
     }
+    @Test fun capabilitiesNameEverythingTheyHave() {
+        // Without the names, a newer server would read its own components instead of this client's.
+        val sent = WeftJson.parseToJsonElement(Capabilities().encode()).jsonObject
+        assertEquals(setOf("protocol", "components", "actions", "functions"), sent.keys)
+        assertEquals(Capabilities().components.size, sent.getValue("components").jsonArray.size)
+    }
     @Test fun sha512Vectors() {
         fun hex(b: ByteArray) = b.joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
         assertEquals("ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f", hex(Ed25519.sha512("abc".encodeToByteArray())))
