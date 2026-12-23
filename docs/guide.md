@@ -115,6 +115,29 @@ same choice for the stream. If screens are signed, give the newer layout the hig
 
 `Linter` reports an unknown component without a fallback as an error, so a test can catch it before your users do.
 
+**Check every release before you ship a screen.** `Releases` keeps one file per app version, and a test fails when a screen needs
+something one of them lacks. It runs on the JVM and in Android host tests. In the app, add a test that saves what the build can show:
+```kotlin
+@Test fun recordRelease() = Releases(File("../server/src/test/resources/releases"))
+    .record(RendererRegistry.Default.capabilities(config)) // The registry and config your app uses.
+```
+It does nothing until you name a version. Run it for each release, and commit the file it writes:
+```bash
+WEFT_RELEASE=2.4.0 ./gradlew :app:jvmTest --rerun
+```
+On the server, check your screens against all of them:
+```kotlin
+@Test fun screensWorkOnReleasedApps() =
+    Releases(File("src/test/resources/releases")).assertCompatible(listOf(home(), shop(items)))
+```
+```
+Some screens do not work on released apps:
+  shop on 2.3.0 needs component map
+```
+If the server picks a layout per client, pass that choice instead: `assertCompatible { client -> screensFor(client) }`. Delete a file when
+you stop supporting its version. Keep the files in the test resources, or Gradle may skip the test after one is added. The check covers
+components, actions, functions and the protocol version, not a new prop on a component the old app already has.
+
 ## Navigation
 
 `WeftHost` shows the top screen and handles system back.
@@ -209,6 +232,7 @@ The web tests need `binaries.executable()` on the `js` and `wasmJs` targets, and
 - `WeftBinary` is a compact binary form of the same document.
 
 **Tooling**
+- `Releases` fails a test when a screen would not work on an app version you have released.
 - `Linter` finds broken expressions, unknown components, dead machine states, duplicate ids, low contrast, missing labels and
   missing translations. Run it in CI or in your CMS.
 - `WeftInspector` shows the timeline, state and lint results, and can jump back to any earlier state.

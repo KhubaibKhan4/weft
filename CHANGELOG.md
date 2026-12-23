@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Release check:** record what each app version can show, and a test fails when a screen would break one of them. See
+  [Old app versions](docs/guide.md#old-app-versions).
+- **Fixed:** an app with only the standard components did not name them in `Weft-Capabilities`, so a server on a newer Weft counted its own
+  new components as supported and could send a screen the app cannot show.
+
 ## 0.2.0
 
 The first version on Maven Central.
