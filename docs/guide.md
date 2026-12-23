@@ -71,6 +71,50 @@ Router(repository, "home", scope, config, live = KtorLiveSource(client, "https:/
 ```
 Send a comment line at least once a minute, or the client treats the connection as dead and opens another.
 
+## Old app versions
+
+People keep old builds for months, so one day your server will send a component that some of them do not have.
+
+**By default, only that component is skipped.** The rest of the screen works, and `onProblem` is told unless there is a fallback. Send a
+`fallback` with anything new:
+```kotlin
+node("map", "lat" to 36.3, "lng" to 74.6) {
+    fallback { text("Karimabad, Hunza Valley") }
+}
+```
+
+**Skipping is not always safe.** A checkout without its pay button is worse than yesterday's checkout. Pass `capabilities`, and a screen
+that needs something this build lacks is refused as a whole:
+```kotlin
+val capabilities = RendererRegistry.Default.capabilities(config) // Or your own registry.
+val loader = KtorDocumentLoader(client, "https://api.example.com/ui", capabilities)
+val repository = DocumentRepository(loader, config.storage, capabilities = capabilities)
+```
+
+| | Default | With `capabilities` |
+|---|---|---|
+| Unknown component with a `fallback` | Shows the fallback | Shows the fallback |
+| Unknown component without one | Leaves it out | Refuses the screen |
+| Unknown action or function | Fails when it is used | Refuses the screen |
+| Live update with something unknown | Applies it, and skips that part | Refuses it and keeps the current screen |
+
+After a refusal the user keeps the last version that worked. If there is none, they see an error with a **Try again** button, so ship a
+first copy of important screens in `bundled`. To refuse a screen even though it has a fallback, list the component in the document's
+`requires`.
+
+**The server can send something else instead.** The loader sends `capabilities` in the `Weft-Capabilities` header:
+```kotlin
+get("/ui/shop") {
+    val client = call.request.headers["Weft-Capabilities"]?.let { runCatching { Capabilities.decode(it) }.getOrNull() }
+    val screen = if (client != null && client.missing(newShop).isEmpty()) newShop else oldShop
+    call.respondText(screen.encode())
+}
+```
+Weft does not make the older layout for you. With live updates, pass the same header to `KtorLiveSource` through `headers`, and make the
+same choice for the stream. If screens are signed, give the newer layout the higher revision, or an updated app refuses it as out of date.
+
+`Linter` reports an unknown component without a fallback as an error, so a test can catch it before your users do.
+
 ## Navigation
 
 `WeftHost` shows the top screen and handles system back.
@@ -142,7 +186,7 @@ The web tests need `binaries.executable()` on the `js` and `wasmJs` targets, and
 - Optimistic updates with precise rollback, even if a live update lands in between.
 - Offline mutations persist, replay in order, carry an `Idempotency-Key`, and send themselves when the network returns.
 - Stale-while-revalidate cache with a bundled copy for first launch. A broken payload never replaces a working one.
-- `Capabilities` lets the server see what each app version can render.
+- `Capabilities` lets the server see what each app version can render. See [Old app versions](#old-app-versions).
 
 **Logic without releases**
 - 78 expression functions, pipes and lambdas: `items |> filter(it.price > 10) |> sum(it.price)`.

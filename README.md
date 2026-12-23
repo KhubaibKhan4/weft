@@ -106,7 +106,7 @@ fun App(client: HttpClient) {
 ```
 
 `WeftHost` handles loading, errors and the back button. The [guide](docs/guide.md) adds disk storage, signing, live updates, images and
-your own components.
+your own components, and explains what [old app versions](docs/guide.md#old-app-versions) do with a component they do not know.
 
 ## How it works
 
