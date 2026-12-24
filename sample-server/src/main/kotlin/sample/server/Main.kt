@@ -2,6 +2,7 @@ package sample.server
 
 import dev.weft.core.*
 import io.ktor.http.*
+import io.ktor.http.content.*
 import io.ktor.server.application.*
 import io.ktor.server.engine.*
 import io.ktor.server.netty.*
@@ -11,6 +12,7 @@ import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import io.ktor.server.sse.*
 import io.ktor.sse.*
+import io.ktor.utils.io.*
 import kotlinx.serialization.json.*
 import sample.SAMPLE_PORT
 import kotlin.time.Duration.Companion.seconds
@@ -55,6 +57,24 @@ fun Application.weft(shop: Shop, signer: Signer) {
             val body = runCatching { Json.parseToJsonElement(call.receiveText()).jsonObject.getValue("cart").jsonObject.mapValues { it.value.jsonPrimitive.double.toInt() } }.getOrNull()
             val order = body?.let { shop.order(it, call.request.headers[OfflineQueue.IDEMPOTENCY_HEADER]) } ?: return@post call.respond(HttpStatusCode.UnprocessableEntity)
             call.json { put("id", order.id); put("total", order.total) }
+        }
+        post("/photos") {
+            // Counted, not kept. A real server would store the file, and check what is in it. What is over the limit is still read, up to a
+            // point: an app that is cut off halfway sees a lost connection instead of the reason.
+            var name: String? = null; var size = 0L
+            val limit = 5_000_000L
+            call.receiveMultipart(formFieldLimit = limit * 10).forEachPart { part ->
+                if (part is PartData.FileItem && part.name == "file") {
+                    val buffer = ByteArray(8192); val bytes = part.provider()
+                    name = part.originalFileName.orEmpty().take(100)
+                    while (true) { val n = bytes.readAvailable(buffer); if (n < 0) break; size += n }
+                }
+                part.dispose()
+            }
+            if (size > limit) return@post call.respond(HttpStatusCode.PayloadTooLarge)
+            val file = name ?: return@post call.respond(HttpStatusCode.UnprocessableEntity)
+            // The key is the id an app already holds for a file it queued offline.
+            call.json { put("id", call.request.headers[OfflineQueue.IDEMPOTENCY_HEADER].orEmpty()); put("name", file); put("size", size) }
         }
         post("/signup") { call.receiveText(); call.json { put("ok", true) } }
         post("/fail") { call.respond(HttpStatusCode.InternalServerError) }

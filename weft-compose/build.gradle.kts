@@ -41,6 +41,8 @@ kotlin {
             api(libs.compose.material3)
             implementation(libs.navigationevent.compose)
         }
+        // Opens the system's photo and file dialogs.
+        androidMain.dependencies { implementation(libs.activity.compose) }
         commonTest.dependencies {
             implementation(kotlin("test"))
             implementation(libs.compose.ui.test)

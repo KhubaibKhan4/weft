@@ -52,7 +52,7 @@ Structural types: `use` (a template, with `with` params), `slot`, `fragment`, `s
 take a bare expression.
 
 Names in scope: your state and computed values, `state`, `env` (`width`, `dark`, `locale`, `params`), `machine`, `errors`, `source`,
-`exp`, `now`, `canUndo`, `canRedo`; `it` and `index` in lambdas; `value`, `result`, `error`, `event` in actions.
+`uploads`, `exp`, `now`, `canUndo`, `canRedo`; `it` and `index` in lambdas; `value`, `result`, `error`, `event` in actions.
 
 Operators: `|>  ? :  ??  ||  &&  == !=  < > <= >=  + -  * / %  !`. Missing values are null and never throw.
 

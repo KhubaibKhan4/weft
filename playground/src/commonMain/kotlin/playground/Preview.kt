@@ -6,13 +6,25 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.*
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.*
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
 import dev.weft.compose.*
 import dev.weft.core.*
+import dev.weft.server.toKotlin
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.*
 
-/** The open document and what it does. [log] receives a kind and a line of text; `state` replaces the previous one. */
+/**
+ * The open document and what it does. [log] receives a kind and a line of text; `state` replaces the previous one.
+ * While [building], `edited` carries the whole new text and `selected` the form for the selected part, or nothing.
+ */
 class Playground(private val log: (kind: String, text: String) -> Unit) {
     var document by mutableStateOf<Document?>(null)
         private set
@@ -22,18 +34,147 @@ class Playground(private val log: (kind: String, text: String) -> Unit) {
     private var run by mutableStateOf(0)
 
     /** Checks [text]. A broken text keeps the last working screen. */
-    fun edit(text: String): Checked = check(text).also { if (it.document != null) document = it.document }
+    fun edit(text: String): Checked = check(text).also {
+        // Null while the text is broken, so the builder cannot overwrite what someone is in the middle of typing.
+        json = if (it.document == null) null else Json.parseToJsonElement(text) as? JsonObject
+        if (it.document != null) document = it.document
+        if (building) select(selected)
+    }
 
     /** Starts again from the document's own state. */
     fun restart() { run++ }
 
+    // ---- Builder ----
+
+    private var json: JsonObject? = null
+    /** Taps select instead of doing what they normally do. */
+    var building by mutableStateOf(false)
+        private set
+    private var selected by mutableStateOf<String?>(null)
+    private var drop by mutableStateOf<Drop?>(null)
+    private val spots = mutableStateMapOf<Any, Spot>()
+    private var density = 1f
+    /** A part that was just added, until it has been scrolled into view. */
+    private var fresh by mutableStateOf<String?>(null)
+
+    fun build(on: Boolean) { building = on; drop = null; if (!on) spots.clear(); select(null) }
+
+    fun select(place: String?) {
+        val form = place?.let { p -> json?.let { describe(it, p) } }
+        // While the text is broken the selection waits for it to work again.
+        if (json != null || place == null) selected = place.takeIf { form != null }
+        log("selected", form?.toString().orEmpty())
+    }
+
+    private fun commit(change: (JsonObject) -> Edited?): Boolean {
+        val now = json ?: return false.also { log("status", "Fix the JSON first.") }
+        val next = change(now) ?: return false
+        selected = next.selected
+        log("edited", next.text)
+        return true
+    }
+
+    /** Buttons and keys for the selected part. */
+    fun act(name: String): Boolean {
+        val at = selected ?: return false
+        return when (name) {
+            "remove" -> commit { remove(it, at) }
+            "duplicate" -> commit { duplicate(it, at) }
+            "up" -> commit { nudge(it, at, -1) }
+            "down" -> commit { nudge(it, at, 1) }
+            else -> false
+        }
+    }
+
+    /** [value] is JSON. An empty one removes the entry. */
+    fun change(group: String, name: String, value: String): Boolean {
+        val at = selected ?: return false
+        val parsed = if (value.isEmpty()) null else try { Json.parseToJsonElement(value) } catch (_: IllegalArgumentException) { return false }
+        return commit { change(it, at, group, name, parsed) }
+    }
+
+    fun fill(slot: String): Boolean { val at = selected ?: return false; return commit { insertSlot(it, at, slot) } }
+
+    fun add(starter: String): Boolean {
+        val part = starters[starter] ?: return false
+        return commit { d -> afterSelection(d, selected).let { (parent, index) -> insert(d, parent, index, part) } }.also { if (it) fresh = selected }
+    }
+
+    /** Shows where a part from the list would land. [x] and [y] are CSS pixels in the preview, or negative when it is elsewhere. */
+    fun over(x: Double, y: Double): Boolean { drop = if (x < 0 || y < 0) null else target(Offset(x.toFloat(), y.toFloat()) * density, null); return drop != null }
+
+    fun drop(starter: String): Boolean {
+        val part = starters[starter]; val at = drop; drop = null
+        return part != null && at != null && commit { insert(it, at.parent, at.index, part) }
+    }
+
+    /** The screen as Kotlin, or nothing while the text is broken. */
+    fun kotlin(): String = if (json == null) "" else document?.toKotlin().orEmpty()
+
+    private fun target(point: Offset, moving: String?) = json?.let { dropAt(it, spots.values, point, density, moving) }
+
+    @Composable
+    private fun place(node: Node): Modifier {
+        val at = placeOf(node) ?: return Modifier
+        val key = remember { Any() }
+        DisposableEffect(key) { onDispose { spots.remove(key) } }
+        val view = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+        if (fresh == at) LaunchedEffect(Unit) { withFrameNanos { }; view.bringIntoView(); fresh = null }
+        return Modifier.bringIntoViewRequester(view).onGloballyPositioned { spots[key] = Spot(at, it.boundsInRoot()) }
+    }
+
+    /** A mouse drags parts around. A finger scrolls, and taps to select; the form has buttons for the rest. */
+    private fun Modifier.builder(): Modifier = pointerInput(Unit) {
+        awaitPointerEventScope {
+            var from: Offset? = null; var held: String? = null; var dragging = false
+            while (true) {
+                // Before the screen's own parts see it, so a button is selected rather than pressed.
+                val event = awaitPointerEvent(PointerEventPass.Initial); val change = event.changes.first()
+                val touch = change.type == PointerType.Touch
+                when (event.type) {
+                    PointerEventType.Press -> { from = change.position; held = pick(spots.values, change.position); dragging = false; if (!touch) change.consume() }
+                    PointerEventType.Move -> from?.let { start ->
+                        // A press that comes without a hover first can arrive before its place is known.
+                        if (held == null) { held = pick(spots.values, change.position); from = change.position }
+                        val far = (change.position - start).getDistance() > 6 * density
+                        if (touch) { if (far) from = null } else {
+                            if (far && held?.let(::parentOf) != null) dragging = true
+                            if (dragging) drop = target(change.position, held)
+                            change.consume()
+                        }
+                    }
+                    PointerEventType.Release -> {
+                        val to = drop; val part = held
+                        if (dragging) { drop = null; if (to != null && part != null) commit { move(it, part, to.parent, to.index) } } else if (from != null) select(part ?: pick(spots.values, change.position))
+                        if (from != null) change.consume()
+                        from = null; held = null; dragging = false
+                    }
+                    else -> Unit
+                }
+            }
+        }
+    }.drawWithContent { drawContent(); outlines() }
+
+    private fun DrawScope.outlines() {
+        selected?.let { at -> spots.values.filter { it.place == at }.forEach { s -> drawRect(MARK, s.area.topLeft, s.area.size, style = Stroke(2.dp.toPx())) } }
+        drop?.let { d ->
+            if (d.empty) { drawRect(MARK.copy(alpha = 0.18f), d.line.topLeft, d.line.size); drawRect(MARK, d.line.topLeft, d.line.size, style = Stroke(2.dp.toPx())) }
+            else drawLine(MARK, d.line.topLeft, d.line.bottomRight, 4.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
+        }
+    }
+
     // Nothing leaves the page. A shared link can hold anyone's screen, so requests and links are only reported.
-    private val transport = Transport { request ->
-        val path = request.url.removePrefix(BASE)
-        log("request", "${request.method} $path" + request.body?.let { " $it" }.orEmpty())
-        delay(400)
-        val replies = document?.meta?.get("replies") as? JsonObject
-        HttpResponse(200, (replies?.get("${request.method} $path") ?: buildJsonObject { put("ok", true) }).toString())
+    private val transport = object : Transport {
+        override suspend fun send(request: HttpRequest): HttpResponse { delay(400); return reply(request, request.body, buildJsonObject { put("ok", true) }) }
+        override suspend fun upload(request: HttpRequest, file: PickedFile, field: String, onProgress: (Float) -> Unit): HttpResponse {
+            repeat(10) { delay(80); onProgress((it + 1) / 10f) }
+            return reply(request, file.toString(), buildJsonObject { put("name", file.name) })
+        }
+        private fun reply(request: HttpRequest, body: String?, default: JsonObject): HttpResponse {
+            val path = request.url.removePrefix(BASE)
+            log("request", "${request.method} $path" + body?.let { " $it" }.orEmpty())
+            return HttpResponse(200, ((document?.meta?.get("replies") as? JsonObject)?.get("${request.method} $path") ?: default).toString())
+        }
     }
 
     private fun config() = WeftConfig(
@@ -60,14 +201,18 @@ class Playground(private val log: (kind: String, text: String) -> Unit) {
     fun Preview() {
         MaterialTheme(if (dark) darkColorScheme() else lightColorScheme()) {
             Surface(Modifier.fillMaxSize()) {
-                val current = document ?: return@Surface
+                val shown = document ?: return@Surface
+                density = androidx.compose.ui.platform.LocalDensity.current.density
+                val current = if (building) remember(shown) { mark(shown) } else shown
                 key(run, current.id) {
                     val session = rememberWeftSession(current, remember { config() })
                     val state by session.state.collectAsState()
                     LaunchedEffect(state.data, state.machines) { log("state", show(session.redact(state.data).toJson(), state.machines)) }
-                    Column(Modifier.fillMaxSize().background(top(current))) {
+                    Column((if (building) Modifier.builder() else Modifier).fillMaxSize().background(top(current))) {
                         if (statusBar) Spacer(Modifier.height(44.dp))
-                        WeftView(session, Modifier.weight(1f).fillMaxWidth(), images = pictureLoader, dark = dark)
+                        CompositionLocalProvider(LocalNodeDecorator provides if (building) ({ node -> place(node) }) else null) {
+                            WeftView(session, Modifier.weight(1f).fillMaxWidth(), images = pictureLoader, dark = dark)
+                        }
                     }
                 }
             }
@@ -84,6 +229,7 @@ class Playground(private val log: (kind: String, text: String) -> Unit) {
         STATE.encodeToString(JsonElement.serializer(), if (machines.isEmpty()) data else JsonObject((data as JsonObject) + ("machine" to machines.toJson())))
 
     private companion object {
+        val MARK = Color(0xFF2F7BFF)
         const val BASE = "https://playground.invalid"
         val STATE = Json { prettyPrint = true }
     }

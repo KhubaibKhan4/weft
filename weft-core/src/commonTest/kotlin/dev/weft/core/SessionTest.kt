@@ -62,6 +62,29 @@ class SessionTest {
         s["likes"] = 15 // a live update arrives while the request is in flight
         job.join(); assertEquals(14.0, s["likes"]); assertEquals(false, s["liked"]); assertEquals("Failed", s.state.value.message?.text)
     }
+    @Test fun aStuckUploadGivesUp() = runTest {
+        var moves = 0
+        val t = object : Transport {
+            override suspend fun send(request: HttpRequest) = HttpResponse(200)
+            override suspend fun upload(request: HttpRequest, file: PickedFile, field: String, onProgress: (Float) -> Unit): HttpResponse { repeat(moves) { delay(50_000); onProgress((it + 1) / 10f) }; if (moves == 10) return HttpResponse(200, "7"); awaitCancellation() }
+        }
+        val s = session(doc(""""state":{"p":null}"""), WeftConfig(t, baseUrl = "https://a.test", clock = { testScheduler.currentTime })); val file = PickedFile("a", "b/c", byteArrayOf(1)); fun status() = s.state.value.uploads["p"]!!["status"]
+        moves = 3; s.upload("p", file, UploadTarget("/f")); advanceTimeBy(209_000); runCurrent(); assertEquals("uploading", status()); assertEquals(0.3, s.evaluate("uploads.p.progress")); advanceTimeBy(2_000); runCurrent(); assertEquals("error", status()); assertNull(s["p"])
+        moves = 10; s.retryUpload("p"); advanceTimeBy(501_000); runCurrent(); assertEquals("done", status(), "slow is fine while it moves"); assertEquals(7.0, s["p"])
+        moves = 0; s.upload("p", file, UploadTarget("/f")); advanceTimeBy(590_000); runCurrent(); assertEquals("uploading", status()); advanceTimeBy(11_000); runCurrent(); assertEquals("error", status())
+    }
+    @Test fun aQueuedFileSurvivesARestart() = runTest {
+        var online = false; val got = mutableListOf<PickedFile>(); val storage = MemoryStorage()
+        val t = object : Transport {
+            override suspend fun send(request: HttpRequest) = HttpResponse(200)
+            override suspend fun upload(request: HttpRequest, file: PickedFile, field: String, onProgress: (Float) -> Unit): HttpResponse { if (!online) throw OfflineException(); got += file; return HttpResponse(200, """{"id":1}""") }
+        }
+        val doc = doc(""""state":{"p":null},"persist":["p"]"""); val file = PickedFile("a.txt", "text/plain", byteArrayOf(1, -2, 3)); val target = UploadTarget("/f", offline = true)
+        fun open() = WeftSession(doc, WeftConfig(t, storage, baseUrl = "https://a.test"), backgroundScope).also { it.start(); runCurrent() }
+        open().upload("p", file, target); runCurrent(); val second = open(); assertEquals(true, second["p.queued"])
+        online = true; assertEquals(1, second.config.queue.flush().sent); assertContentEquals(file.bytes, got.single().bytes); assertEquals("a.txt", got[0].name)
+        online = false; second.upload("p", file, target); runCurrent(); val third = open(); assertEquals(true, third["p.queued"]); third.removeUpload("p"); runCurrent(); assertNull(third["p"]); assertEquals(emptyList(), third.config.queue.pending())
+    }
     @Test fun offlineQueueReplaysInOrderWithIdempotency() = runTest {
         var online = false; val got = mutableListOf<String?>()
         val t = FakeTransport { if (!online) throw OfflineException(); got += it.body; HttpResponse(200) }

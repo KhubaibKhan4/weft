@@ -37,6 +37,7 @@ desktop and web, runs its logic safely, and keeps it working when the network or
   replaces a working screen.
 - **Live.** Each client receives only the difference from the version it has, and keeps what the user typed.
 - **Logic without a release.** Expressions, state machines, validation, timers, experiments and undo, all in the document.
+- **Careful releases.** Show a new screen to 5% of users first. It is taken back by itself when too many of them have a problem.
 - **Checked before it ships.** The linter finds broken expressions, low contrast, missing labels and missing translations.
 - **Ready for AI agents.** Runs the A2UI 1.0 basic catalog, and draws a screen while a model is still writing it.
 
@@ -50,7 +51,7 @@ Each of these is drawn from JSON, using the sample in this repository.
 | **Charts, dark theme** | **Forms** | **AI agent form (A2UI)** |
 | <img src="docs/images/charts.png" alt="Heatmap, radar, candlestick and scatter charts" width="250"> | <img src="docs/images/signup.png" alt="Sign-up form with steps and validation" width="250"> | <img src="docs/images/agent.png" alt="Trip booking form sent by an agent" width="250"> |
 
-There are [107 components](docs/components.md), 53 actions and 78 expression functions. You can add your own.
+There are [108 components](docs/components.md), 53 actions and 78 expression functions. You can add your own.
 
 ## Quick start
 
@@ -156,7 +157,8 @@ A test also fails when the linter finds an error, the screen reports a problem, 
 
 **[Open the playground](https://khubaibkhan4.github.io/weft/)**, with nothing to install.
 
-Edit a screen as JSON and see it drawn as you type, with problems marked on their line. Change its colors, try it on a phone, tablet or
+Press **Build** to drag components onto the screen, click one to change it, and take the result with you through **Copy as Kotlin**. Or
+edit the screen as JSON and see it drawn as you type, with problems marked on their line. Change its colors, try it on a phone, tablet or
 desktop, and press **Watch it live** to see a server update arrive. A share link holds the whole screen, so nothing is
 stored on a server.
 
@@ -177,6 +179,7 @@ To run it yourself:
 | Rendering | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Disk storage | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Network monitoring | ✅ | ✅ | Local network only | ✅ | ✅ |
+| Choosing a file to upload | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Share sheet | ✅ | ✅ | Copies the text | Where the browser has one | Where the browser has one |
 
 Android needs `minSdk` 24 and, because of Compose 1.13, `compileSdk` 37.1. iOS builds cover arm64 devices and Apple silicon simulators.

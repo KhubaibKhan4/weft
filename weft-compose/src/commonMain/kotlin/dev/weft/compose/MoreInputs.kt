@@ -72,6 +72,37 @@ private class Mask(val pattern: String) : VisualTransformation {
 }
 
 internal val moreInputRenderers: Map<String, Renderer> = renderers {
+    r("filePicker") {
+        val picker = LocalFilePicker.current ?: rememberFilePicker(); val pick = rememberCoroutineScope(); val enabled = props.bool("enabled", true)
+        val path = props.text("bind"); val value = bound(); val key = remember(path) { StatePath.parse(path).toString() }
+        val status by remember(weft, key) { derivedStateOf { weft.snapshot.uploads[key] } }
+        var refused by remember { mutableStateOf<String?>(null) }; var picking by remember { mutableStateOf(false) }
+        val accept = props.text("accept").split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        val limit = minOf(props.number("maxBytes")?.toLong() ?: Long.MAX_VALUE, session.config.policy.maxUploadBytes)
+        // The system's dialog can take a moment to appear, and a second tap must not open another.
+        fun choose() { if (!picking) { picking = true; pick.launch {
+            refused = null
+            val file = try { picker?.pick(accept, limit) } catch (e: WeftException) { refused = e.message; null } finally { picking = false } ?: return@launch
+            session.upload(path, file, UploadTarget(props.text("url"), props.textOrNull("field") ?: "file", accept, limit, props.bool("offline")), node.on["change"].orEmpty(), node.on["error"].orEmpty(), locals)
+        } } }
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            props.textOrNull("label")?.let { Text(it, style = MaterialTheme.typography.labelLarge) }
+            val s = status; val problem = refused ?: s?.get("error")?.asText() ?: error()
+            if (s == null && value == null) OutlinedButton(::choose, enabled = enabled && picker != null) { WeftIcon("upload", null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(props.textOrNull("text") ?: "Choose a file") }
+            else Row(verticalAlignment = Alignment.CenterVertically) {
+                val state = s?.get("status").asText(); val progress = s?.get("progress").asNumber() ?: 0.0
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    // After a restart only the server's answer is left.
+                    Text(s?.get("name")?.asText() ?: value.asMap()["name"]?.asText() ?: "File added", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (state == "uploading") { if (progress > 0) LinearProgressIndicator({ progress.toFloat() }, Modifier.fillMaxWidth()) else LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                    if (state == "queued" || state.isEmpty() && value.asMap()["queued"] == true) Text("Will be sent when you are online", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (state == "error") TextButton({ session.retryUpload(path) }, enabled = enabled) { Text("Retry") }
+                IconButton({ refused = null; session.removeUpload(path); fire("change", mapOf("value" to null)) }, enabled = enabled) { WeftIcon("close", if (state == "uploading") "Cancel upload" else "Remove file") }
+            }
+            problem?.let { ErrorText(it) }
+        }
+    }
     r("autocomplete") {
         val (value, change) = editing { it.take(1_000) }; var open by remember { mutableStateOf(false) }; val enabled = props.bool("enabled", true)
         val matches = if (props.bool("remote")) choices().take(50) else choices().filter { it.label.contains(value.text, ignoreCase = true) && it.label != value.text }.take(20); val show = open && enabled && matches.isNotEmpty()

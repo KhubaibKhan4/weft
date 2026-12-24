@@ -37,13 +37,20 @@ public class FakeNetwork : Transport {
         return received.filter { (method == null || it.method.uppercase() == method) && match(pattern, segments(it.url)) != null }
     }
 
-    override suspend fun send(request: HttpRequest): HttpResponse {
+    override suspend fun send(request: HttpRequest): HttpResponse = answer(request, null)
+
+    override suspend fun upload(request: HttpRequest, file: PickedFile, field: String, onProgress: (Float) -> Unit): HttpResponse {
+        if (online) onProgress(0.5f)
+        return answer(request, file)
+    }
+
+    private suspend fun answer(request: HttpRequest, file: PickedFile?): HttpResponse {
         if (!online) throw OfflineException("The test is offline")
         received += request
         for (route in routes.asReversed().toList()) {
             if (route.method != null && route.method != request.method.uppercase()) continue
             val params = match(route.pattern, segments(request.url)) ?: continue
-            return route.reply(FakeRequest(request, params))
+            return route.reply(FakeRequest(request, params, file))
         }
         unmatched += request
         return HttpResponse(404)
@@ -63,6 +70,6 @@ public class FakeNetwork : Transport {
 }
 
 /** A request with the `{name}` parts of its path in [params]. */
-public class FakeRequest(public val request: HttpRequest, public val params: Map<String, String>) {
+public class FakeRequest(public val request: HttpRequest, public val params: Map<String, String>, /** For an upload. */ public val file: PickedFile? = null) {
     public val body: String get() = request.body.orEmpty()
 }
