@@ -14,7 +14,7 @@ means the pages below do not describe it; the project may still have it.
 | [A2UI](https://a2ui.org/specification/v1.0-a2ui/) | Protocol for agents | Open standard with streaming |
 | [Beagle](https://github.com/ZupIT/beagle-ios), [Nimbus](https://github.com/ZupIT/nimbus-swiftui) | Native clients | Archived |
 
-They compete mostly on component count. Weft now has 108, but its focus is what goes wrong once a server controls your UI: tampering,
+They compete mostly on component count. Weft now has 109, but its focus is what goes wrong once a server controls your UI: tampering,
 flaky networks, bad payloads and mixed app versions.
 
 | Capability | Weft | Mentioned in the pages above |

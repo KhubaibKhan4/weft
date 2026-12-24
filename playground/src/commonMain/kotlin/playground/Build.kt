@@ -134,12 +134,44 @@ fun insertSlot(document: JsonObject, place: String, slot: String): Edited? {
 private fun JsonObject.prepare(starter: Starter): Pair<JsonObject, JsonObject> {
     val taken = names()
     val names = starter.state.keys.associateWith { unique(it, taken) }
-    val node = WeftJson.encodeToJsonElement(Node.serializer(), starter.node { names[it] ?: unique(it, ids()) }).jsonObject
-    if (names.isEmpty()) return node to this
+    val (animation, ready) = starter.animation?.let { withAnimation("animation", it) } ?: (null to this)
+    val node = WeftJson.encodeToJsonElement(Node.serializer(), starter.node { names[it] ?: animation?.takeIf { _ -> it == "animation" } ?: unique(it, ids()) }).jsonObject
+    if (names.isEmpty()) return node to ready
     val state = JsonObject((this["state"] as? JsonObject).orEmpty() + starter.state.map { (k, v) -> names.getValue(k) to v.toJson() })
     // State goes in front of the tree, where people look for it.
     return node to if ("state" in this) with("state", state) else JsonObject(buildMap { this@prepare.forEach { (k, v) -> if (k == "root") put("state", state); put(k, v) } })
 }
+
+/** Adds an animation, and tells the name it got. The same animation is kept once. */
+private fun JsonObject.withAnimation(name: String, lottie: String): Pair<String, JsonObject> {
+    val all = (this["animations"] as? JsonObject).orEmpty()
+    all.entries.firstOrNull { (it.value as? JsonPrimitive)?.contentOrNull == lottie }?.let { return it.key to this }
+    val free = unique(name, all.keys)
+    return free to with("animations", JsonObject(all + (free to JsonPrimitive(lottie))))
+}
+
+/** Plays an imported animation in the selected `lottie`, or in a new one [at] a place. What nothing plays any more is dropped. */
+fun animate(document: JsonObject, selected: String?, at: Pair<String, Int>?, name: String, lottie: String): Edited? {
+    if (at != null || selected == null || document.node(selected)?.let(::type) != "lottie") {
+        val (parent, index) = at ?: afterSelection(document, selected)
+        return insert(document, parent, index, Starter("", "", emptyMap()) { lottie(NEW_ANIMATION, alt = name.replace('-', ' ')) { modifier("size" to 200) } }).let { e ->
+            val (free, ready) = e.json.withAnimation(name, lottie)
+            Edited(ready.edit(e.selected!!) { n -> n.with("props", JsonObject(n["props"]!!.jsonObject + ("name" to JsonPrimitive(free)))) }, e.selected)
+        }
+    }
+    val old = ((document.node(selected)!!["props"] as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull
+    val (free, ready) = document.withAnimation(name, lottie)
+    var out = ready.edit(selected) { n -> n.with("props", JsonObject((n["props"] as? JsonObject).orEmpty() - "url" + ("name" to JsonPrimitive(free)))) }
+    // A name can also come from an expression, so only a plain mention elsewhere counts, and any expression keeps everything.
+    fun played(e: JsonElement): Boolean = when (e) {
+        is JsonObject -> (if ("type" in e && type(e) == "lottie") ((e["props"] as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull.let { it == old || it != null && "{{" in it } else false) || e.values.any(::played)
+        is JsonArray -> e.any(::played)
+        else -> false
+    }
+    if (old != null && old != free && !played(out)) out = out.with("animations", JsonObject((out["animations"] as? JsonObject).orEmpty() - old))
+    return Edited(out, selected)
+}
+private const val NEW_ANIMATION = "new"
 
 private fun JsonObject.names(): Set<String> = listOf("state", "computed", "sources").flatMapTo(mutableSetOf()) { (this[it] as? JsonObject)?.keys.orEmpty() }
 private fun JsonObject.ids(): Set<String> = buildSet { fun visit(e: JsonElement) { when (e) { is JsonObject -> { if ("type" in e) (e["id"] as? JsonPrimitive)?.contentOrNull?.let(::add); e.values.forEach(::visit) }; is JsonArray -> e.forEach(::visit); else -> Unit } }; visit(this@ids) }

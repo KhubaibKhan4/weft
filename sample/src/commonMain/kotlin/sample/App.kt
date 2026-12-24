@@ -10,9 +10,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.weft.compose.*
 import dev.weft.core.*
+import dev.weft.lottie.withLottie
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.serialization.json.jsonObject
+
+/** What this app can draw. */
+internal val COMPONENTS = RendererRegistry.Default.withLottie()
 
 /** [serverUrl] is where `:sample-server` runs. The app starts on the pretend server, which needs nothing. */
 @Composable
@@ -25,9 +29,9 @@ fun App(storage: Storage, connectivity: Connectivity, modifier: Modifier = Modif
 private fun Demo(server: Backend, connectivity: Connectivity, modifier: Modifier, real: Boolean, onReal: (Boolean) -> Unit) {
     DisposableEffect(server) { onDispose { server.close() } }
     val host = rememberPlatformHost { println("host: $it"); null }
-    val config = remember { WeftConfig(transport = server.transport, storage = server.storage, baseUrl = server.baseUrl, recorder = Recorder(), onProblem = { println("weft: ${it.message}") }, host = host) }
+    val config = remember { WeftConfig(transport = server.transport, storage = server.storage, baseUrl = server.baseUrl, recorder = Recorder(), onProblem = { println("weft: ${it.screen}@${it.revision}: ${it.message}") }, onScreen = { println("screen: ${it?.id}@${it?.revision}") }, host = host) }
     val native = remember { mutableStateOf<String?>(null) }
-    val router = rememberRouter { routes, saved -> Router(DocumentRepository(server.loader, config.storage, server.verifier, capabilities = RendererRegistry.Default.capabilities(config)), "home", routes, config, native = { (it.route == "stream" || it.route == "agent").also { ours -> if (ours) native.value = it.route } }, restored = saved, live = server.live) }
+    val router = rememberRouter { routes, saved -> Router(DocumentRepository(server.loader, config.storage, server.verifier, capabilities = COMPONENTS.capabilities(config)), "home", routes, config, native = { (it.route == "stream" || it.route == "agent").also { ours -> if (ours) native.value = it.route } }, restored = saved, live = server.live) }
     // The queue empties itself when both the real network and the pretend server are up.
     LaunchedEffect(Unit) { config.queue.autoFlush(this, object : Connectivity { override val online = combine(connectivity.online, server.up) { a, b -> a && b } }) }
     val dark = when (config.theme.collectAsState().value) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
@@ -57,8 +61,8 @@ private fun Demo(server: Backend, connectivity: Connectivity, modifier: Modifier
                 val stack by router.stack.collectAsState()
                 val session = (stack.last().status.collectAsState().value as? ScreenStatus.Ready)?.session
                 val wide = maxWidth > 900.dp
-                if (wide) Row { WeftHost(router, Modifier.weight(1f)); if (inspect && session != null) WeftInspector(session, Modifier.width(380.dp).fillMaxHeight()) }
-                else Column { WeftHost(router, Modifier.weight(1f)); if (inspect && session != null) WeftInspector(session, Modifier.fillMaxWidth().height(260.dp)) }
+                if (wide) Row { WeftHost(router, Modifier.weight(1f), COMPONENTS); if (inspect && session != null) WeftInspector(session, Modifier.width(380.dp).fillMaxHeight()) }
+                else Column { WeftHost(router, Modifier.weight(1f), COMPONENTS); if (inspect && session != null) WeftInspector(session, Modifier.fillMaxWidth().height(260.dp)) }
             }
         } }
     }

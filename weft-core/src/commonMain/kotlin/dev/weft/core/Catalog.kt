@@ -194,6 +194,7 @@ public class Catalog(public val components: Map<String, ComponentSpec>) {
             component("video", "Video in the app's player, or a poster that opens the link.", "url:text! poster:text title:text ratio:number"),
             component("audio", "Audio in the app's player, or a button that opens the link.", "url:text! title:text"),
             component("confetti", "Burst of confetti when `trigger` changes to a truthy value.", "trigger:any! count:number height:number colors:list", "finish"),
+            component("lottie", "Lottie animation, by its name in the document's `animations` or from a URL. Needs `weft-lottie` in the app. `progress`, from 0 to 1, shows one moment instead of playing.", "name:text url:text alt:text loop:bool playing:bool speed:number progress:number fit:enum(contain,cover,fill,none) ratio:number", "finish"),
             component("heatmap", "Grid of colored cells from rows of numbers.", "values:list! rows:list columns:list color:color cell:number"),
             component("radar", "Radar chart of series {name, values, color}.", "labels:list! series:list! max:number size:number"),
             component("candlestick", "Price chart of {open, high, low, close}.", "items:list! height:number upColor:color downColor:color"),
@@ -291,7 +292,7 @@ public class Usage private constructor(
             }
             val json = WeftJson.encodeToJsonElement(Document.serializer(), document).jsonObject
             // User data and translations are not code.
-            (json - setOf("state", "strings", "meta", "computed", "icons")).forEach { (k, v) -> scan(v, k, false) }
+            (json - setOf("state", "strings", "meta", "computed", "icons", "animations")).forEach { (k, v) -> scan(v, k, false) }
             document.computed.values.forEach { add(it.removeSurrounding("{{", "}}")) }
             document.watch.forEach { if ("{{" !in it.expression) add(it.expression) }
             val functions = linkedSetOf<String>()

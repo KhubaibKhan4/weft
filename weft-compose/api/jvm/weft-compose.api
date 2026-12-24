@@ -19,6 +19,7 @@ public final class dev/weft/compose/NodeScope {
 	public static final field $stable I
 	public final fun Child (Ldev/weft/core/Expanded;Landroidx/compose/ui/Modifier;Landroidx/compose/runtime/Composer;II)V
 	public final fun Children (Landroidx/compose/runtime/Composer;I)V
+	public final fun Fallback (Landroidx/compose/runtime/Composer;I)V
 	public final fun Slot (Ljava/lang/String;Landroidx/compose/runtime/Composer;I)V
 	public final fun bound (Ljava/lang/String;Landroidx/compose/runtime/Composer;II)Ljava/lang/Object;
 	public final fun children (Landroidx/compose/runtime/Composer;I)Ljava/util/List;

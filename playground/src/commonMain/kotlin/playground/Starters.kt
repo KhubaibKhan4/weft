@@ -6,19 +6,21 @@ import dev.weft.server.*
 /**
  * A component as it lands on the screen: with enough content to see it and to pass the linter.
  * [state] holds the values it needs; [build] receives a function that turns those names, and ids, into ones the screen does not use yet.
+ * [animation] is the Lottie JSON of a part that plays one, under the name "animation".
  */
-class Starter(val group: String, val label: String, val state: Map<String, Any?>, private val build: NodesBuilder.((String) -> String) -> Unit) {
+class Starter(val group: String, val label: String, val state: Map<String, Any?>, val animation: String? = null, private val build: NodesBuilder.((String) -> String) -> Unit) {
     fun node(name: (String) -> String): Node = document("starter") { content { build(name) } }.root
 }
 
 /** What the list offers. The other components can still be written in the JSON. */
 val starters: Map<String, Starter> = buildMap {
-    fun add(type: String, group: String, label: String, state: Map<String, Any?> = emptyMap(), build: NodesBuilder.((String) -> String) -> Unit) = put(type, Starter(group, label, state, build))
+    fun add(type: String, group: String, label: String, state: Map<String, Any?> = emptyMap(), animation: String? = null, build: NodesBuilder.((String) -> String) -> Unit) = put(type, Starter(group, label, state, animation, build))
     val sizes = listOf("Small", "Medium", "Large")
 
     add("text", "Content", "Text") { text("New text") }
     add("button", "Content", "Button") { button("Button") { } }
     add("image", "Content", "Image") { image("picture:tea", "Tea leaves") { modifier("fillWidth" to true, "height" to 160, "radius" to 16) } }
+    add("lottie", "Content", "Animation", animation = sample.TICK_ANIMATION) { name -> lottie(name("animation"), alt = "Done") { modifier("size" to 120) } }
     add("icon", "Content", "Icon") { icon("star") }
     add("iconButton", "Content", "Icon button") { iconButton("heart", "Like") { } }
     add("listItem", "Content", "List row") { node("listItem", "title" to "Title", "subtitle" to "A line of detail") { slot("leading") { icon("person") } } }

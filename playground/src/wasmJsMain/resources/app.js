@@ -3,6 +3,7 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const source = $("source"), paint = $("paint");
+  const MAX_LOTTIE = 1_000_000; // bytes. Larger ones belong on a server, with their address in `url`
   const MAX_SHARED = 1_000_000; // characters, so a small link cannot unpack into a huge text
   const DRAFT = "weft-playground";
   let weft = null, bad = new Set(), fresh = new Set(), timer = 0;
@@ -245,6 +246,7 @@
     if (next.description) parts.push(make("p", { className: "hint", textContent: next.description }));
     if (next.repeats) parts.push(make("p", { className: "hint", textContent: "This part repeats for every item in a list. A change shows in all of them." }));
     else if (next.template) parts.push(make("p", { className: "hint", textContent: "This part belongs to a template. A change shows wherever the template is used." }));
+    if (next.type === "lottie") parts.push(make("div", { className: "tools" }, make("button", { type: "button", textContent: "Choose a Lottie file", onclick: () => $("lottie-file").click() })));
     parts.push(...next.fields.map(field));
     const slots = next.slots.filter((s) => !s.filled);
     if (slots.length) parts.push(make("div", { className: "tools" }, ...slots.map(({ name }) => make("button", { type: "button", textContent: `Add ${name}`, onclick: () => { flush(); forget(); builder.fill(name); } }))));
@@ -288,6 +290,73 @@
     }
     return row;
   }
+
+  // ---- Lottie files: the animation becomes part of the screen ----
+  $("lottie-file").onchange = () => { const file = $("lottie-file").files[0]; $("lottie-file").value = ""; if (file) importLottie(file); };
+  async function importLottie(file) {
+    let text;
+    try {
+      if (file.size > MAX_LOTTIE) throw new Error(`it is larger than ${MAX_LOTTIE / 1_000_000} MB`);
+      const bytes = new Uint8Array(await file.arrayBuffer()), data = bytes[0] === 0x50 && bytes[1] === 0x4b ? await unzipLottie(bytes) : JSON.parse(new TextDecoder().decode(bytes));
+      if (!Array.isArray(data?.layers) || !(data.fr > 0) || !(data.w > 0)) throw new Error("it is not a Lottie animation");
+      if ((data.assets ?? []).some((a) => a.p && !String(a.p).startsWith("data:"))) status("This animation uses pictures from other files. They will be missing.");
+      text = JSON.stringify(data);
+      if (text.length > MAX_LOTTIE) throw new Error("it is too large once unpacked");
+    } catch (e) { builder.over(-1, -1); return status(`Could not open ${file.name}: ${e instanceof SyntaxError ? "it is not a Lottie animation" : e.message}.`); }
+    flush(); forget();
+    const name = file.name.replace(/\.[^.]*$/, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "animation";
+    if (!builder.animate(name, text)) status("Fix the JSON first.");
+  }
+  /** The first animation of a .lottie file, which is a zip, with its pictures put inside. */
+  async function unzipLottie(bytes) {
+    const view = new DataView(bytes.buffer), files = new Map();
+    let end = bytes.length - 22; while (end >= 0 && view.getUint32(end, true) !== 0x06054b50) end--;
+    if (end < 0) throw new Error("it is damaged");
+    let at = view.getUint32(end + 16, true);
+    for (let i = view.getUint16(end + 10, true); i > 0; i--) {
+      if (view.getUint32(at, true) !== 0x02014b50) throw new Error("it is damaged");
+      const method = view.getUint16(at + 10, true), size = view.getUint32(at + 20, true), n = view.getUint16(at + 28, true), start = view.getUint32(at + 42, true);
+      const from = start + 30 + view.getUint16(start + 26, true) + view.getUint16(start + 28, true);
+      files.set(new TextDecoder().decode(bytes.subarray(at + 46, at + 46 + n)), { method, data: bytes.subarray(from, from + size) });
+      at += 46 + n + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
+    }
+    let left = MAX_LOTTIE * 2;
+    async function read(name) {
+      const f = files.get(name); if (!f) return null;
+      if (f.method !== 0 && f.method !== 8) throw new Error("it is packed in a way this page cannot read");
+      const reader = (f.method ? new Blob([f.data]).stream().pipeThrough(new DecompressionStream("deflate-raw")) : new Blob([f.data]).stream()).getReader(), parts = [];
+      for (;;) { const { done, value } = await reader.read(); if (done) break; left -= value.length; if (left < 0) { reader.cancel(); throw new Error("it is too large once unpacked"); } parts.push(value); }
+      return new Uint8Array(await new Blob(parts).arrayBuffer());
+    }
+    const text = async (name) => { const b = await read(name); return b && new TextDecoder().decode(b); };
+    const id = JSON.parse(await text("manifest.json") ?? "{}").animations?.[0]?.id;
+    const name = [`a/${id}.json`, `animations/${id}.json`].find((n) => files.has(n)) ?? [...files.keys()].find((n) => /^(a|animations)\/.+\.json$/.test(n));
+    if (!name) throw new Error("there is no animation in it");
+    const data = JSON.parse(await text(name));
+    for (const a of data.assets ?? []) {
+      const picture = typeof a.p === "string" && !a.p.startsWith("data:") ? await read(`i/${a.p}`) ?? await read(`images/${a.p}`) : null;
+      if (!picture) continue;
+      const kind = { png: "png", jpg: "jpeg", jpeg: "jpeg", webp: "webp" }[a.p.split(".").pop().toLowerCase()]; if (!kind) continue;
+      let binary = ""; for (let i = 0; i < picture.length; i += 8192) binary += String.fromCharCode(...picture.subarray(i, i + 8192));
+      a.p = `data:image/${kind};base64,${btoa(binary)}`; a.u = ""; a.e = 1;
+    }
+    return data;
+  }
+  // A file can also be dropped on the screen while building.
+  const carriesFile = (e) => building && e.dataTransfer?.types.includes("Files");
+  addEventListener("dragover", (e) => {
+    if (!carriesFile(e)) return; e.preventDefault();
+    const box = $("preview").getBoundingClientRect(), x = e.clientX - box.left, y = e.clientY - box.top, inside = x >= 0 && y >= 0 && x < box.width && y < box.height;
+    e.dataTransfer.dropEffect = builder.over(inside ? x : -1, inside ? y : -1) ? "copy" : "none";
+  });
+  addEventListener("dragleave", (e) => { if (carriesFile(e) && !e.relatedTarget) builder.over(-1, -1); });
+  addEventListener("drop", (e) => {
+    if (!carriesFile(e)) return; e.preventDefault();
+    const file = [...e.dataTransfer.files].find((f) => /\.(json|lottie)$/i.test(f.name));
+    if (file) return importLottie(file);
+    builder.over(-1, -1); status("Drop a .json or .lottie animation here.");
+  });
+
   addEventListener("keydown", (e) => {
     if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "z") { e.preventDefault(); e.stopPropagation(); return travel(e.shiftKey ? 1 : -1); }
     if (!building || document.querySelector("dialog[open]")) return;
@@ -367,7 +436,8 @@
     if (e.data?.weft === "open") {
       given = e.data.text; past.length = 0; at = -1; lastKind = ""; source.readOnly = !e.data.edit; $("build").disabled = $("format").disabled = $("look").disabled = !e.data.edit;
       setText(given); restart(); $("loading").hidden = true; if (e.data.edit && !building) setBuilding(true);
-    } else if (e.data?.weft === "replace") update(e.data.text);
+    } else if (e.data?.weft === "replace") { flush(); forget(); update(e.data.text); }
+    else if (e.data?.weft === "select" && building) { flush(); builder.select(e.data.place); }
   });
   const stopped = () => { const p = $("loading"); p.textContent = "The preview stopped working. Reload the page to continue; your text is kept."; p.hidden = false; $("preview").hidden = true; save(); };
   addEventListener("error", (e) => { if (e.error instanceof WebAssembly.RuntimeError || e.error instanceof WebAssembly.Exception || e.error instanceof WebAssembly.CompileError) stopped(); });

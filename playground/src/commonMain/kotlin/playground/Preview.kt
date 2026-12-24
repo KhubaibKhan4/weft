@@ -17,9 +17,13 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
 import dev.weft.compose.*
 import dev.weft.core.*
+import dev.weft.lottie.withLottie
 import dev.weft.server.toKotlin
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.*
+
+/** What the preview can draw. It plays animations from the screen itself; like everything here, addresses are not loaded. */
+internal val COMPONENTS = RendererRegistry.Default.withLottie { false }
 
 /**
  * The open document and what it does. [log] receives a kind and a line of text; `state` replaces the previous one.
@@ -106,6 +110,12 @@ class Playground(private val log: (kind: String, text: String) -> Unit) {
     fun drop(starter: String): Boolean {
         val part = starters[starter]; val at = drop; drop = null
         return part != null && at != null && commit { insert(it, at.parent, at.index, part) }
+    }
+
+    /** An animation file someone chose, or let go over the screen after [over]. [lottie] is its JSON. */
+    fun animate(name: String, lottie: String): Boolean {
+        val at = drop; drop = null
+        return commit { animate(it, selected, at?.let { d -> d.parent to d.index }, name, lottie) }.also { if (it) fresh = selected }
     }
 
     /** The screen as Kotlin, or nothing while the text is broken. */
@@ -211,7 +221,7 @@ class Playground(private val log: (kind: String, text: String) -> Unit) {
                     Column((if (building) Modifier.builder() else Modifier).fillMaxSize().background(top(current))) {
                         if (statusBar) Spacer(Modifier.height(44.dp))
                         CompositionLocalProvider(LocalNodeDecorator provides if (building) ({ node -> place(node) }) else null) {
-                            WeftView(session, Modifier.weight(1f).fillMaxWidth(), images = pictureLoader, dark = dark)
+                            WeftView(session, Modifier.weight(1f).fillMaxWidth(), COMPONENTS, images = pictureLoader, dark = dark)
                         }
                     }
                 }

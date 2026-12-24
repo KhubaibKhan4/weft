@@ -35,6 +35,35 @@ LaunchedEffect(Unit) { config.queue.autoFlush(this, AndroidConnectivity(context)
 WeftView(session, images = coilImages())
 ```
 
+## Animations
+
+`weft-lottie` plays Lottie animations on every platform. Give the same registry to the view and to `capabilities`, so your server knows the
+app can play them:
+```kotlin
+val components = RendererRegistry.Default.withLottie()
+Router(DocumentRepository(loader, storage, capabilities = components.capabilities(config)), "home", scope, config)
+WeftHost(router, registry = components)
+```
+An animation can be part of the screen, so it plays offline and is signed with it, or come from an address:
+```kotlin
+document("done") {
+    animation("tick", File("tick.json").readText())
+    content {
+        column {
+            lottie("tick", alt = "Done", loop = false) { on("finish") { navigate("home") } }
+            lottie(url = "https://cdn.example.com/party.lottie", alt = "") { fallback { icon("star") } }
+        }
+    }
+}
+```
+- **In the builder,** add an **Animation** and press **Choose a Lottie file**, or drop a `.json` or `.lottie` file on the screen. Up to 1 MB
+  goes into the screen. Put larger files on your server and use `url`; the builder does not load addresses, the app does.
+- **Playing:** `loop` and `playing` are on unless you say otherwise. `speed` below 0 plays backwards. `progress`, from 0 to 1, shows one moment
+  instead, for example to follow a slider.
+- **Addresses** have to be `https`, unless you pass `allow`. The most is 10 MB.
+- **If it cannot play,** or the app does not have `weft-lottie`, the node's `fallback` shows.
+- Scripts inside an animation (Lottie expressions) never run, and pictures or fonts in separate files are not loaded.
+
 ## Video and audio
 
 Weft has no player. Pass one, or the component opens the link instead:
@@ -122,6 +151,37 @@ one always get the published version.
 `Rollouts` keeps everything in memory. After a restart, make the same `publish` and `start` calls again. With several servers, make them on
 each one; every server counts problems on its own. Or save them:
 
+## Find the screen in a bug report
+
+A screen can change several times a day, so "the shop crashed" is not enough. The id and revision together say exactly what the user saw.
+
+**Problems** that Weft notices have both. `ProblemReporter` sends them, or pass them to your own logs:
+```kotlin
+WeftConfig(onProblem = { log("${it.screen} revision ${it.revision}: ${it.message}") })
+```
+`revision` is 0 when no screen was open yet. `loading` is true when getting a screen or an update failed; the open revision is not to blame
+then.
+
+**Crashes,** also outside Weft, need to know which screen shows. `onScreen` is called when it changes, and with null when none shows:
+```kotlin
+WeftConfig(onScreen = { shown ->
+    // Crashlytics
+    crashlytics.setCustomKey("weft_screen", shown?.id ?: "none")
+    crashlytics.setCustomKey("weft_revision", shown?.revision ?: 0)
+    // Or Sentry
+    Sentry.configureScope { it.setTag("weft_screen", shown?.id ?: "none"); it.setTag("weft_revision", "${shown?.revision ?: 0}") }
+})
+```
+It is called before the screen is drawn, so a crash while drawing names the right one. Neither value says anything about the user.
+
+**Then get that revision back.** Your server has to keep old ones. `SavedRollouts`, below, never deletes them:
+```kotlin
+val seen = rollouts.history("shop", limit = 1_000).firstNotNullOfOrNull { e -> e.document?.takeIf { it.revision == 42L } }
+```
+With the dashboard, open `api/screens/shop/versions/42` under its address, or pick the revision in the screen's history. Paste its JSON in the
+[playground](https://khubaibkhan4.github.io/weft/) to see it. If your screens come from code, raise `revision` with every change and keep the
+JSON you sent, or note which commit had which revision.
+
 ## Save screens and rollouts
 
 `SavedRollouts` does the same with a database behind it. Screens and rollouts survive a restart, all servers show the same thing, and they
@@ -173,6 +233,24 @@ that includes drafts. Releases are saved in the history under the user's name.
 - **Your own components:** the builder does not know them yet. Edit them as JSON; the preview shows their `fallback`.
 - **Tables:** drafts need a new one. Call `createTables()` again, or run `PostgresScreenStore.SCHEMA`; both keep what is there.
 
+### Connect a screen to your server
+
+**Connect**, on the right, lists what a screen still needs. Click a name to see the part. Each step changes the screen's JSON, so you can
+undo it, change it by hand and copy it as Kotlin.
+
+- **Buttons** open a screen, go back, or send values to your server. Before sending, the fields are checked. The button shows that it is
+  busy, then the app shows your message and goes where you chose.
+- **Lists** turn cards that look alike into a list from a `GET` address. The first card becomes the pattern, with a placeholder while it
+  loads, a message when it fails or is empty, and **Try again**. A card that opens a screen passes the item's `id` along, which that screen
+  reads as `env.params.id`.
+- **Checks** make a field required, or ask for an email, a link, a number or a shortest length.
+
+Paste an example answer to fill in the names. Without one, the preview shows the items from the design. Examples are kept in the draft as
+`meta.replies`, where everyone who can open the dashboard sees them. They are taken out when you release.
+
+To mark fields from the server, answer with status 422 and the names you send: `{ "errors": { "email": "Already in use" } }`. Addresses on
+another server have to be in the app's `allowedHosts`. Loading one item for a details screen is not a step yet; add it to `sources`.
+
 ## Start from a Figma design
 
 The plugin in `figma-plugin` turns selected frames into screens, and the dashboard saves them as drafts.
@@ -191,7 +269,8 @@ The plugin in `figma-plugin` turns selected frames into screens, and the dashboa
 | Color variables | Theme colors, with their dark mode. `Text/Default/Secondary` becomes `textSecondary` |
 | Prototype links on tap | `navigate`, `back` and `openUrl` |
 
-Requests, live data, validation and error messages are not part of a design, so add those yourself. A text such as `{{user.name}}` in the
+Requests, live data, validation and error messages are not part of a design. Add them with
+[Connect](#connect-a-screen-to-your-server). A text such as `{{user.name}}` in the
 design becomes a real expression. Animations, overlays, scroll links and font families are left out.
 
 Pictures need an address that apps can load. Give the dashboard a place to keep them:
@@ -383,7 +462,7 @@ The web tests need `binaries.executable()` on the `js` and `wasmJs` targets, and
 - Undo and redo, persisted state, plural-aware translations, deterministic experiments.
 
 **UI**
-- [108 components](components.md), including charts, calendar, QR codes, drag to reorder, chat, tables and markdown.
+- [109 components](components.md), including charts, Lottie animations, calendar, QR codes, drag to reorder, chat, tables and markdown.
 - Templates with slots, per-width overrides, enter, exit and loop animation, document theming with dark mode, RTL.
 - Visibility tracking with a threshold and dwell time. Accessibility fields on every node.
 - System back and iOS swipe back, deep links, and a back stack that survives process death.

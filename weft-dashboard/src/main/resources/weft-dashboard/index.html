@@ -18,9 +18,10 @@
   <main id="list" hidden></main>
   <main id="screen" hidden>
     <iframe id="builder" title="Builder"></iframe>
-    <aside aria-label="Release and history">
+    <aside aria-label="Release, connections and history">
       <section id="running" hidden></section>
       <section id="draft"></section>
+      <section id="connect" hidden></section>
       <section><h2>History</h2><ol id="history"></ol></section>
     </aside>
   </main>
@@ -35,6 +36,10 @@
     <p id="import-say" role="status"></p>
     <ul id="import-done"></ul>
     <div class="row"><button id="import-go" type="button" class="primary" disabled>Import as drafts</button><button id="import-close" type="button">Close</button></div>
+  </dialog>
+  <dialog id="wire" aria-labelledby="wire-title">
+    <form id="wire-form"><h2 id="wire-title"></h2><div id="wire-fields"></div><p id="wire-say" role="alert"></p>
+    <div class="row"><button class="primary">Connect</button><button type="button" id="wire-close">Cancel</button></div></form>
   </dialog>
   <noscript>The dashboard needs JavaScript.</noscript>
   <script src="dashboard.js"></script>

@@ -7,6 +7,7 @@ coroutines = "1.11.0"
 serialization = "1.13.0"
 ktor = "3.6.3"
 coil = "3.7.0"
+compottie = "2.4.0"
 androidCompileSdk = "37"
 androidCompileSdkMinor = "1"
 androidTargetSdk = "36"
@@ -33,6 +34,8 @@ postgres-binaries = { module = "io.zonky.test.postgres:embedded-postgres-binarie
 postgres-mac = { module = "io.zonky.test.postgres:embedded-postgres-binaries-darwin-arm64v8", version = "18.7.0" }
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 coil-network = { module = "io.coil-kt.coil3:coil-network-ktor3", version.ref = "coil" }
+compottie-lite = { module = "io.github.alexzhirkevich:compottie-lite", version.ref = "compottie" }
+compottie-dot = { module = "io.github.alexzhirkevich:compottie-dot", version.ref = "compottie" }
 compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "compose" }
 compose-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "compose" }
 compose-animation = { module = "org.jetbrains.compose.animation:animation", version.ref = "compose" }

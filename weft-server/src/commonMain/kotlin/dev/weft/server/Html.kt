@@ -59,6 +59,7 @@ public class HtmlRenderer(private val session: WeftSession) {
             "funnel" -> tag("ol", n) { n.props["values"].asList().forEachIndexed { i, v -> out.append("<li>${esc(n.props["labels"].asList().getOrNull(i).asText())}: ${esc(v.asText())}</li>") } }
             "animatedNumber" -> tag("span", n) { out.append(esc(n.text("value"))) }
             "status", "typewriter", "marquee", "tooltip" -> tag("span", n) { if (n.type != "tooltip") out.append(esc(text)); kids() }
+            "lottie" -> if (n.text("alt").isNotEmpty()) tag("p", n) { out.append(esc(n.text("alt"))) }
             "avatarGroup" -> tag("span", n) { out.append(esc(n.props["items"].asList().joinToString { (it as? Map<*, *>)?.get("name").asText().ifEmpty { it.asText() } })) }
             "calendar" -> tag("time", n) { out.append(esc(session.redact(value(n)).asText())) }
             "qrCode" -> tag("p", n) { url(text)?.let { out.append("<a href=\"${esc(it)}\">${esc(it)}</a>") } ?: out.append(esc(text)) }

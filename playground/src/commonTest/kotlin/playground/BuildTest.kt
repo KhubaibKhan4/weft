@@ -48,6 +48,17 @@ class BuildTest {
         val e = clean(insert(source, "root", 3, starters.getValue("textField"))); assertEquals(setOf("text", "text2"), e.json["state"]!!.jsonObject.keys)
         assertEquals("text2", e.json.node("root/3")!!["props"]!!.jsonObject["bind"]!!.jsonPrimitive.content)
     }
+    @Test fun importedAnimationsAreKeptOnceAndCleanedUp() {
+        fun Edited.names() = json["animations"]!!.jsonObject.keys
+        val empty = Json.parseToJsonElement("""{ "id": "a", "mine": [1, null], "root": { "type": "column" } }""").jsonObject
+        val one = clean(animate(empty, null, null, "cat", "{}")!!); assertEquals(setOf("cat"), one.names()); assertEquals("root/0", one.selected); assertEquals("cat", one.json.node("root/0")!!["props"]!!.jsonObject["name"]!!.jsonPrimitive.content)
+        val swapped = clean(animate(one.json, "root/0", null, "dog", "[]")!!); assertEquals(setOf("dog"), swapped.names(), "nothing plays the cat now")
+        val two = clean(duplicate(one.json, "root/0")!!); assertEquals(setOf("cat", "dog"), clean(animate(two.json, "root/1", null, "dog", "[]")!!).names(), "the first still plays it")
+        val again = clean(animate(one.json, null, "root" to 0, "other", "{}")!!); assertEquals(setOf("cat"), again.names(), "the same file once"); assertEquals("root/0", again.selected)
+        assertEquals(setOf("cat", "cat2"), clean(animate(one.json, null, "root" to 0, "cat", "[]")!!).names())
+        val linked = change(one.json, "root/0", "props", "url", JsonPrimitive("https://a.b/c.json"))!!; assertNull(animate(linked.json, "root/0", null, "x", "[]")!!.json.node("root/0")!!["props"]!!.jsonObject["url"])
+        val chosen = change(two.json, "root/1", "props", "name", JsonPrimitive("{{which}}"))!!; assertEquals(setOf("cat", "x"), animate(chosen.json, "root/0", null, "x", "[]")!!.names(), "an expression may still name it")
+    }
     @Test fun aLonelyRootIsWrapped() {
         val one = Json.parseToJsonElement("""{ "id": "a", "root": { "type": "text", "props": { "text": "Hi" } } }""").jsonObject
         assertEquals(listOf("Hi", "New text"), insert(one, "root", 1, starters.getValue("text")).texts("root")); assertEquals(listOf("New text", "Hi"), insert(one, "root", 0, starters.getValue("text")).texts("root"))

@@ -324,7 +324,16 @@ public class Recorder(private val capacity: Int = 300) {
 }
 
 /** Something that went wrong on [screen]. The message never contains sensitive values. */
-public data class Problem(val message: String, val nodeId: String? = null, val cause: Throwable? = null, val screen: String? = null, val revision: Long = 0)
+public data class Problem(
+    val message: String, val nodeId: String? = null, val cause: Throwable? = null, val screen: String? = null,
+    /** The revision the user has open, or 0 when the screen did not open. */
+    val revision: Long = 0,
+    /** True when getting a screen, or a newer version of it, failed. The [revision] the user has is not to blame. */
+    val loading: Boolean = false,
+)
+
+/** The screen a user is looking at. With both values, your server can find exactly what they saw. */
+public data class ShownScreen(val id: String, val revision: Long)
 
 /** A [Problem] as an app sends it to your server. */
 @Serializable
@@ -354,7 +363,8 @@ public class ProblemReporter(
     public fun report(problem: Problem) {
         val screen = problem.screen ?: return
         if (generateSequence(problem.cause) { it.cause }.take(10).any { it is OfflineException }) return
-        val report = ProblemReport(screen, problem.revision, problem.message.take(500), problem.nodeId)
+        // Without a revision it does not count against a rollout.
+        val report = ProblemReport(screen, if (problem.loading) 0 else problem.revision, problem.message.take(500), problem.nodeId)
         if (sent.size >= limit || !sent.add(report)) return
         scope.launch {
             try { transport.send(HttpRequest(url, "POST", mapOf("Content-Type" to "application/json") + headers, report.encode())) }

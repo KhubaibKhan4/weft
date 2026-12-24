@@ -74,6 +74,7 @@ final class dev.weft.server/DocumentBuilder { // dev.weft.server/DocumentBuilder
         final fun <get-theme>(): dev.weft.core/ThemeSpec? // dev.weft.server/DocumentBuilder.theme.<get-theme>|<get-theme>(){}[0]
         final fun <set-theme>(dev.weft.core/ThemeSpec?) // dev.weft.server/DocumentBuilder.theme.<set-theme>|<set-theme>(dev.weft.core.ThemeSpec?){}[0]
 
+    final fun animation(kotlin/String, kotlin/String) // dev.weft.server/DocumentBuilder.animation|animation(kotlin.String;kotlin.String){}[0]
     final fun computed(kotlin/String, kotlin/String) // dev.weft.server/DocumentBuilder.computed|computed(kotlin.String;kotlin.String){}[0]
     final fun content(kotlin/Function1<dev.weft.server/NodesBuilder, kotlin/Unit>) // dev.weft.server/DocumentBuilder.content|content(kotlin.Function1<dev.weft.server.NodesBuilder,kotlin.Unit>){}[0]
     final fun experiment(kotlin/String, dev.weft.core/Experiment) // dev.weft.server/DocumentBuilder.experiment|experiment(kotlin.String;dev.weft.core.Experiment){}[0]
@@ -439,6 +440,7 @@ open class dev.weft.server/NodesBuilder { // dev.weft.server/NodesBuilder|null[0
     final fun iconButton(kotlin/String, kotlin/String, kotlin/Function1<dev.weft.server/NodeBuilder, kotlin/Unit>) // dev.weft.server/NodesBuilder.iconButton|iconButton(kotlin.String;kotlin.String;kotlin.Function1<dev.weft.server.NodeBuilder,kotlin.Unit>){}[0]
     final fun image(kotlin/String, kotlin/String, kotlin/Function1<dev.weft.server/NodeBuilder, kotlin/Unit> = ...) // dev.weft.server/NodesBuilder.image|image(kotlin.String;kotlin.String;kotlin.Function1<dev.weft.server.NodeBuilder,kotlin.Unit>){}[0]
     final fun lazyColumn(kotlin/Number? = ..., kotlin/Number? = ..., kotlin/Function1<dev.weft.server/NodeBuilder, kotlin/Unit>) // dev.weft.server/NodesBuilder.lazyColumn|lazyColumn(kotlin.Number?;kotlin.Number?;kotlin.Function1<dev.weft.server.NodeBuilder,kotlin.Unit>){}[0]
+    final fun lottie(kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Boolean? = ..., kotlin/Function1<dev.weft.server/NodeBuilder, kotlin/Unit> = ...) // dev.weft.server/NodesBuilder.lottie|lottie(kotlin.String?;kotlin.String?;kotlin.String?;kotlin.Boolean?;kotlin.Function1<dev.weft.server.NodeBuilder,kotlin.Unit>){}[0]
     final fun markdown(kotlin/String, kotlin/Function1<dev.weft.server/NodeBuilder, kotlin/Unit> = ...) // dev.weft.server/NodesBuilder.markdown|markdown(kotlin.String;kotlin.Function1<dev.weft.server.NodeBuilder,kotlin.Unit>){}[0]
     final fun node(kotlin/String, kotlin/Array<out kotlin/Pair<kotlin/String, kotlin/Any?>>..., kotlin/Function1<dev.weft.server/NodeBuilder, kotlin/Unit> = ...) // dev.weft.server/NodesBuilder.node|node(kotlin.String;kotlin.Array<out|kotlin.Pair<kotlin.String,kotlin.Any?>>...;kotlin.Function1<dev.weft.server.NodeBuilder,kotlin.Unit>){}[0]
     final fun qrCode(kotlin/String, kotlin/String? = ..., kotlin/Number? = ...) // dev.weft.server/NodesBuilder.qrCode|qrCode(kotlin.String;kotlin.String?;kotlin.Number?){}[0]

@@ -12,8 +12,8 @@ private fun connect(edit: (String) -> String, samples: String, sample: (String) 
     js("globalThis.playgroundReady({ edit, samples: JSON.parse(samples), sample, retheme, live: JSON.parse(live), step, dark, statusBar, restart })")
 
 /** What the builder needs, kept apart because it only matters once someone turns it on. */
-private fun connectBuilder(parts: String, icons: String, build: (Boolean) -> Unit, select: (String) -> Unit, act: (String) -> Boolean, change: (String, String, String) -> Boolean, fill: (String) -> Boolean, add: (String) -> Boolean, over: (Double, Double) -> Boolean, drop: (String) -> Boolean, kotlin: () -> String): Unit =
-    js("{ globalThis.playgroundBuilder = { parts: JSON.parse(parts), icons: JSON.parse(icons), build, select, act, change, fill, add, over, drop, kotlin }; }")
+private fun connectBuilder(parts: String, icons: String, build: (Boolean) -> Unit, select: (String) -> Unit, act: (String) -> Boolean, change: (String, String, String) -> Boolean, fill: (String) -> Boolean, add: (String) -> Boolean, over: (Double, Double) -> Boolean, drop: (String) -> Boolean, animate: (String, String) -> Boolean, kotlin: () -> String): Unit =
+    js("{ globalThis.playgroundBuilder = { parts: JSON.parse(parts), icons: JSON.parse(icons), build, select, act, change, fill, add, over, drop, animate, kotlin }; }")
 
 private fun send(kind: String, text: String): Unit = js("globalThis.playgroundLog(kind, text)")
 
@@ -24,7 +24,7 @@ fun main() {
         parts = JsonArray(starters.map { (id, s) -> JsonObject(mapOf("id" to JsonPrimitive(id), "label" to JsonPrimitive(s.label), "group" to JsonPrimitive(s.group))) }).toString(),
         icons = JsonArray(WeftIconNames.sorted().map(::JsonPrimitive)).toString(),
         build = playground::build, select = { playground.select(it.ifEmpty { null }) }, act = playground::act, change = playground::change, fill = playground::fill,
-        add = playground::add, over = playground::over, drop = playground::drop, kotlin = playground::kotlin,
+        add = playground::add, over = playground::over, drop = playground::drop, animate = playground::animate, kotlin = playground::kotlin,
     )
     connect(
         edit = { playground.edit(it).toJson() },

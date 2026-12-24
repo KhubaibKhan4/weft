@@ -22,7 +22,7 @@ class ComposeTest {
         return { session }
     }
 
-    @Test fun everyCatalogComponentHasARenderer() = assertEquals(Catalog.Default.components.keys, RendererRegistry.Default.names)
+    @Test fun everyCatalogComponentHasARenderer() = assertEquals(Catalog.Default.components.keys - "lottie", RendererRegistry.Default.names, "lottie comes with weft-lottie")
 
     @Test fun clicksStateAndConditions() = uiTest {
         show(document("a") { state("n", 0); content { column { text("Count {{n}}"); text("Big") { visibleIf = "n > 1" }; button("Add") { onClick { increment("n") } } } } })
@@ -109,6 +109,11 @@ class ComposeTest {
             try { doc = Document("h", Node(listOf("column", "row", "box", "lazyColumn").random(r), children = listOf(node)), revision = round * 100L + i + 1, state = mapOf("v" to nasty.random(r)).toJson() as JsonObject); waitForIdle(); assertTrue(started.elapsedNow().inWholeSeconds < 10, "too slow") }
             catch (e: Throwable) { println("FUZZ ${doc.encode()}"); throw AssertionError("Crashed on ${WeftJson.encodeToString(Node.serializer(), node)} with ${doc.state}: $e after ${started.elapsedNow()}", e) }
         }
+    }
+    @Test fun theAppKnowsWhichScreenShows() = uiTest {
+        val seen = mutableListOf<String?>(); val config = WeftConfig(onScreen = { seen += it?.let { s -> "${s.id}@${s.revision}" } }); var doc by mutableStateOf<Document?>(Document("home", Node("text"), revision = 3))
+        setContent { doc?.let { d -> key(d.id) { WeftView(rememberWeftSession(d, config)) } } }; waitForIdle(); assertEquals(listOf<String?>("home@3"), seen)
+        doc = Document("shop", Node("text"), revision = 8); waitForIdle(); assertEquals(listOf("home@3", "shop@8"), seen.filterNotNull(), "with a moment of nothing in between"); assertEquals("shop@8", seen.last()); doc = null; waitForIdle(); assertEquals(null, seen.last())
     }
     @Test fun hostilePropsNeverCrash1() = hostile(0..4)
     @Test fun hostilePropsNeverCrash2() = hostile(5..9)

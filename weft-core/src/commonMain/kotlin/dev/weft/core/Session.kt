@@ -44,7 +44,21 @@ public class WeftConfig(
     public val onProblem: (Problem) -> Unit = {},
     public val recorder: Recorder? = null,
     public val clock: () -> Long = { kotlin.time.Clock.System.now().toEpochMilliseconds() },
+    /**
+     * Told which screen the user sees, before it is drawn, and null once none is. Pass it to your crash logs, so a crash names the screen
+     * even when it happens outside Weft. Called on the main thread; do not throw.
+     */
+    public val onScreen: (ShownScreen?) -> Unit = {},
 ) {
+    private class Showing { val screens = mutableListOf<Pair<Any, ShownScreen>>(); var told: ShownScreen? = null }
+    private var showing = Showing()
+    /** For renderers: [owner] shows [screen] now, or nothing any more when it is null. During a transition two screens show; the newest counts. */
+    public fun shows(owner: Any, screen: ShownScreen?) {
+        val all = showing.screens; val at = all.indexOfFirst { it.first === owner }
+        when { screen == null -> { if (at < 0) return; all.removeAt(at) }; at < 0 -> all += owner to screen; else -> all[at] = owner to screen }
+        val now = all.lastOrNull()?.second
+        if (now != showing.told) { showing.told = now; onScreen(now) }
+    }
     /** Shared by every session made with this config. */
     public var queue: OfflineQueue = OfflineQueue(storage, transport, clock)
         private set
@@ -71,8 +85,8 @@ public class WeftConfig(
 
     /** The same configuration, including its offline queue, with another host. */
     public fun withHost(host: HostBridge): WeftConfig = WeftConfig(
-        transport, storage, host, baseUrl, policy, limits, functions, actions, userId, experimentOverrides, env, locale, analytics, onProblem, recorder, clock,
-    ).also { it.queue = queue; it.themeFlow = themeFlow; it.localeFlow = localeFlow }
+        transport, storage, host, baseUrl, policy, limits, functions, actions, userId, experimentOverrides, env, locale, analytics, onProblem, recorder, clock, onScreen,
+    ).also { it.queue = queue; it.showing = showing; it.themeFlow = themeFlow; it.localeFlow = localeFlow }
 
     private companion object { const val SYSTEM = "system" }
 
@@ -336,6 +350,10 @@ public class WeftSession(
         null
     }
 
+    /** What `catch` can read as `error`. `body` is what the server answered, so a screen can show its messages. */
+    private fun details(e: Exception, unknown: String): Map<String, Any?> = mapOf("message" to (e.message ?: unknown), "offline" to (e is OfflineException), "status" to (e as? HttpException)?.status?.toDouble(),
+        "body" to (e as? HttpException)?.body?.let { text -> runCatching { WeftJson.parseToJsonElement(text).toValue() }.getOrElse { text } })
+
     internal suspend fun execute(action: Action, context: ActionContext): Any? {
         if (action.condition != null && !scope(context.locals).test(action.condition)) return null
         val handler = config.handlers[action.type] ?: throw WeftException("Unknown action '${action.type}'")
@@ -350,7 +368,7 @@ public class WeftSession(
                 throw e
             } catch (e: Exception) {
                 if (action.catch.isEmpty()) throw e
-                val error = mapOf("message" to (e.message ?: "Unknown error"), "offline" to (e is OfflineException), "status" to (e as? HttpException)?.status?.toDouble())
+                val error = details(e, "Unknown error")
                 return own.with(mapOf("error" to error)).run(action.catch)
             }
             return if (action.then.isEmpty()) result else own.with(mapOf("result" to result)).run(action.then)
@@ -560,7 +578,7 @@ public class WeftSession(
         suspend fun failed(e: Exception) {
             status("error", 0f, redact(e.message ?: "The upload failed").asText())
             if (e !is OfflineException) report("Upload to '${target.url}' failed: ${e.message}", cause = e)
-            run(upload.onError, upload.locals + ("error" to mapOf("message" to (e.message ?: "The upload failed"), "offline" to (e is OfflineException), "status" to (e as? HttpException)?.status?.toDouble())))
+            run(upload.onError, upload.locals + ("error" to details(e, "The upload failed")))
         }
         suspend fun answered(response: HttpResponse) {
             if (!response.isSuccess) return failed(HttpException(response.status, response.body))

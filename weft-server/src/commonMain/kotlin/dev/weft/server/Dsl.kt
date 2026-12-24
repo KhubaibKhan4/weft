@@ -25,6 +25,7 @@ public class DocumentBuilder internal constructor(private val id: String, privat
     private val templates = linkedMapOf<String, Node>()
     private val strings = linkedMapOf<String, Map<String, String>>()
     private val icons = linkedMapOf<String, String>()
+    private val animations = linkedMapOf<String, String>()
     private val persist = mutableListOf<String>()
     private val undoable = mutableListOf<String>()
     private val sensitive = mutableListOf<String>()
@@ -61,13 +62,15 @@ public class DocumentBuilder internal constructor(private val id: String, privat
     public fun template(name: String, build: NodesBuilder.() -> Unit) { templates[name] = NodesBuilder().apply(build).single("template '$name'") }
     public fun strings(locale: String, vararg entries: Pair<String, String>) { strings[locale] = strings[locale].orEmpty() + entries }
     public fun icon(name: String, path: String) { icons[name] = path }
+    /** Puts a Lottie animation in the screen, for [NodesBuilder.lottie]. [json] is the text of the file. */
+    public fun animation(name: String, json: String) { animations[name] = json }
     public fun onLoad(actions: ActionsBuilder.() -> Unit) { load = actionsOf(actions) }
     public fun content(build: NodesBuilder.() -> Unit) { root = NodesBuilder().apply(build).single("content") }
 
     internal fun build() = Document(
         id, root ?: error("Document '$id' has no content { }"), revision = revision, expiresAt = expiresAt, requires = requires, state = state.toJson() as JsonObject,
         computed = computed, watch = watch, sources = sources, timers = timers, machines = machines, experiments = experiments, templates = templates,
-        strings = strings, theme = theme, icons = icons, persist = persist, undoable = undoable, sensitive = sensitive, onLoad = load, meta = json(meta),
+        strings = strings, theme = theme, icons = icons, animations = animations, persist = persist, undoable = undoable, sensitive = sensitive, onLoad = load, meta = json(meta),
     )
 }
 
@@ -225,6 +228,8 @@ public open class NodesBuilder internal constructor() {
     public fun reorderable(bind: String, spacing: Number? = null, build: N) { node("reorderable", "bind" to bind, "spacing" to spacing, build = build) }
     public fun calendar(bind: String, marks: List<Any?>? = null, min: String? = null, max: String? = null, build: N = {}) { node("calendar", "bind" to bind, "marks" to marks, "min" to min, "max" to max, build = build) }
     public fun qrCode(text: String, alt: String? = null, size: Number? = null) { node("qrCode", "text" to text, "alt" to alt, "size" to size) }
+    /** A Lottie animation: [name] from [DocumentBuilder.animation], or a [url]. Apps need `weft-lottie`. */
+    public fun lottie(name: String? = null, url: String? = null, alt: String? = null, loop: Boolean? = null, build: N = {}) { node("lottie", "name" to name, "url" to url, "alt" to alt, "loop" to loop, build = build) }
     public fun video(url: String, title: String? = null, poster: String? = null) { node("video", "url" to url, "title" to title, "poster" to poster) }
     public fun use(template: String, vararg with: Pair<String, Any?>, build: N = {}) { node("use", "template" to template, "with" to with.toMap(), build = build) }
 }

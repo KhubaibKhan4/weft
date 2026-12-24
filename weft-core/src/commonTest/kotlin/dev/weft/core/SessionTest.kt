@@ -42,6 +42,13 @@ class SessionTest {
           {"do":"when","args":{"test":"size(log) > 3","do":[{"do":"set","args":{"path":"ok","value":true}}]}}]"""))
         assertEquals(listOf(10.0, 30.0, "boom", "end"), s["log"]); assertEquals(true, s["ok"])
     }
+    @Test fun aScreenCanShowTheServersOwnMessages() = runTest {
+        for ((body, expected) in listOf("""{"errors":{"email":"In use"}}""" to "In use", "plain text" to null)) {
+            val s = WeftSession(doc(""""state":{}"""), WeftConfig(transport = { HttpResponse(422, body) }, baseUrl = "https://x.test"), backgroundScope)
+            s.run(acts("""[{"do":"request","args":{"url":"/a","method":"POST"},"catch":[{"do":"set","args":{"path":"got","value":"{{error.body.errors.email}}"}},{"do":"set","args":{"path":"status","value":"{{error.status}}"}}]}]"""))
+            assertEquals(expected, s["got"]); assertEquals(422.0, s["status"])
+        }
+    }
     @Test fun failureStopsTheChain() = runTest {
         val s = session(doc(""""state":{}"""))
         assertNull(s.run(acts("""[{"do":"fail"},{"do":"set","args":{"path":"x","value":1}}]"""))); assertNull(s["x"])
@@ -222,6 +229,25 @@ class SessionTest {
         advanceTimeBy(1_100); runCurrent(); assertEquals(listOf(1L, 7L), asked, "and reconnects from there")
         feed.emit(Patch(7, 8, listOf(PatchOp.Replace("", Node("hologram"))), "a")); runCurrent(); assertEquals(7, rev(), "unsupported parts are refused"); assertTrue("hologram" in problems.last())
         router.open("b"); runCurrent(); assertEquals(0, feed.subscriptionCount.value - (if (router.stack.value.last().route == "b") 1 else 0), "only the top screen listens"); router.back(); runCurrent(); assertEquals(7L, asked.last(), "catches up on return")
+    }
+    @Test fun everyProblemOfAnOpenScreenNamesItsRevision() = runTest {
+        val problems = mutableListOf<Problem>(); val sent = mutableListOf<ProblemReport>(); var reply: () -> String = { throw OfflineException() }; val feed = MutableSharedFlow<Patch>()
+        val transport = object : Transport { override suspend fun send(request: HttpRequest) = HttpResponse(204, "").also { sent += ProblemReport.decode(request.body!!) } }
+        val reporter = ProblemReporter(transport, "https://a.b/problems", backgroundScope)
+        val router = Router(DocumentRepository({ _, _ -> reply() }, MemoryStorage(), capabilities = Capabilities()), "route", backgroundScope, WeftConfig(onProblem = { problems += it; reporter.report(it) }), live = { _, _, _ -> feed }); runCurrent()
+        problems.single().let { assertEquals("route", it.screen); assertEquals(0, it.revision); assertTrue(it.loading) }
+        reply = { """{"id":"shop","revision":4,"root":{"type":"text"}}""" }; router.reload(); runCurrent(); problems.clear()
+        (router.stack.value.last().status.value as ScreenStatus.Ready).session.report("odd", "n1"); runCurrent()
+        problems.last().let { assertEquals("shop", it.screen); assertEquals(4, it.revision); assertFalse(it.loading) }; assertEquals(4, sent.last().revision)
+        feed.emit(Patch(4, 5, listOf(PatchOp.Replace("", Node("hologram"))), "shop")); runCurrent()
+        problems.last().let { assertTrue("Live update" in it.message); assertEquals("shop", it.screen); assertEquals(4, it.revision); assertTrue(it.loading) }; assertEquals(0, sent.last().revision, "a failed update is not the open screen's fault")
+        reply = { "nonsense" }; router.reload(); runCurrent()
+        problems.last().let { assertTrue("Could not refresh" in it.message, it.message); assertEquals("shop", it.screen); assertEquals(4, it.revision); assertTrue(it.loading) }
+    }
+    @Test fun theHookFollowsWhatIsShown() {
+        val seen = mutableListOf<String?>(); val config = WeftConfig(onScreen = { seen += it?.let { s -> "${s.id}@${s.revision}" } }); val same = config.withHost(HostBridge.None); val a = Any(); val b = Any()
+        config.shows(a, ShownScreen("home", 1)); config.shows(a, ShownScreen("home", 1)); config.shows(a, ShownScreen("home", 2)); same.shows(b, ShownScreen("shop", 1)); config.shows(a, null); config.shows(a, null); same.shows(b, null)
+        assertEquals(listOf("home@1", "home@2", "shop@1", null), seen)
     }
     @Test fun repositoryServesStaleThenFreshAndSurvivesBadPayloads() = runTest {
         var reply: () -> String = { """{"id":"home","revision":1,"root":{"type":"text"}}""" }

@@ -51,6 +51,7 @@ public final class dev/weft/server/ActionsBuilder {
 }
 
 public final class dev/weft/server/DocumentBuilder {
+	public final fun animation (Ljava/lang/String;Ljava/lang/String;)V
 	public final fun computed (Ljava/lang/String;Ljava/lang/String;)V
 	public final fun content (Lkotlin/jvm/functions/Function1;)V
 	public final fun experiment (Ljava/lang/String;Ldev/weft/core/Experiment;)V
@@ -181,6 +182,8 @@ public class dev/weft/server/NodesBuilder {
 	public static synthetic fun image$default (Ldev/weft/server/NodesBuilder;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 	public final fun lazyColumn (Ljava/lang/Number;Ljava/lang/Number;Lkotlin/jvm/functions/Function1;)V
 	public static synthetic fun lazyColumn$default (Ldev/weft/server/NodesBuilder;Ljava/lang/Number;Ljava/lang/Number;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public final fun lottie (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Boolean;Lkotlin/jvm/functions/Function1;)V
+	public static synthetic fun lottie$default (Ldev/weft/server/NodesBuilder;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Boolean;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 	public final fun markdown (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
 	public static synthetic fun markdown$default (Ldev/weft/server/NodesBuilder;Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 	public final fun node (Ldev/weft/core/TypedComponent;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;)V

@@ -26,6 +26,7 @@ final class dev.weft.compose/NodeScope { // dev.weft.compose/NodeScope|null[0]
 
     final fun Child(dev.weft.core/Expanded, androidx.compose.ui/Modifier?, androidx.compose.runtime/Composer?, kotlin/Int, kotlin/Int) // dev.weft.compose/NodeScope.Child|Child(dev.weft.core.Expanded;androidx.compose.ui.Modifier?;androidx.compose.runtime.Composer?;kotlin.Int;kotlin.Int){}[0]
     final fun Children(androidx.compose.runtime/Composer?, kotlin/Int) // dev.weft.compose/NodeScope.Children|Children(androidx.compose.runtime.Composer?;kotlin.Int){}[0]
+    final fun Fallback(androidx.compose.runtime/Composer?, kotlin/Int) // dev.weft.compose/NodeScope.Fallback|Fallback(androidx.compose.runtime.Composer?;kotlin.Int){}[0]
     final fun Slot(kotlin/String, androidx.compose.runtime/Composer?, kotlin/Int) // dev.weft.compose/NodeScope.Slot|Slot(kotlin.String;androidx.compose.runtime.Composer?;kotlin.Int){}[0]
     final fun bound(kotlin/String?, androidx.compose.runtime/Composer?, kotlin/Int, kotlin/Int): kotlin/Any? // dev.weft.compose/NodeScope.bound|bound(kotlin.String?;androidx.compose.runtime.Composer?;kotlin.Int;kotlin.Int){}[0]
     final fun children(androidx.compose.runtime/Composer?, kotlin/Int): kotlin.collections/List<dev.weft.core/Expanded> // dev.weft.compose/NodeScope.children|children(androidx.compose.runtime.Composer?;kotlin.Int){}[0]
