@@ -1,0 +1,88 @@
+// Klib ABI Dump
+// Targets: [iosArm64, iosSimulatorArm64, js, wasmJs]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <io.github.khubaibkhan4:weft-compose>
+abstract fun interface dev.weft.compose/FilePicker { // dev.weft.compose/FilePicker|null[0]
+    abstract suspend fun pick(kotlin.collections/List<kotlin/String>, kotlin/Long): dev.weft.core/PickedFile? // dev.weft.compose/FilePicker.pick|pick(kotlin.collections.List<kotlin.String>;kotlin.Long){}[0]
+}
+
+final class dev.weft.compose/NodeScope { // dev.weft.compose/NodeScope|null[0]
+    final val key // dev.weft.compose/NodeScope.key|{}key[0]
+        final fun <get-key>(): kotlin/String // dev.weft.compose/NodeScope.key.<get-key>|<get-key>(){}[0]
+    final val locals // dev.weft.compose/NodeScope.locals|{}locals[0]
+        final fun <get-locals>(): kotlin.collections/Map<kotlin/String, kotlin/Any?> // dev.weft.compose/NodeScope.locals.<get-locals>|<get-locals>(){}[0]
+    final val modifier // dev.weft.compose/NodeScope.modifier|{}modifier[0]
+        final fun <get-modifier>(): androidx.compose.ui/Modifier // dev.weft.compose/NodeScope.modifier.<get-modifier>|<get-modifier>(){}[0]
+    final val node // dev.weft.compose/NodeScope.node|{}node[0]
+        final fun <get-node>(): dev.weft.core/Node // dev.weft.compose/NodeScope.node.<get-node>|<get-node>(){}[0]
+    final val props // dev.weft.compose/NodeScope.props|{}props[0]
+        final fun <get-props>(): dev.weft.compose/Props // dev.weft.compose/NodeScope.props.<get-props>|<get-props>(){}[0]
+    final val session // dev.weft.compose/NodeScope.session|{}session[0]
+        final fun <get-session>(): dev.weft.core/WeftSession // dev.weft.compose/NodeScope.session.<get-session>|<get-session>(){}[0]
+
+    final fun Child(dev.weft.core/Expanded, androidx.compose.ui/Modifier?, androidx.compose.runtime/Composer?, kotlin/Int, kotlin/Int) // dev.weft.compose/NodeScope.Child|Child(dev.weft.core.Expanded;androidx.compose.ui.Modifier?;androidx.compose.runtime.Composer?;kotlin.Int;kotlin.Int){}[0]
+    final fun Children(androidx.compose.runtime/Composer?, kotlin/Int) // dev.weft.compose/NodeScope.Children|Children(androidx.compose.runtime.Composer?;kotlin.Int){}[0]
+    final fun Slot(kotlin/String, androidx.compose.runtime/Composer?, kotlin/Int) // dev.weft.compose/NodeScope.Slot|Slot(kotlin.String;androidx.compose.runtime.Composer?;kotlin.Int){}[0]
+    final fun bound(kotlin/String?, androidx.compose.runtime/Composer?, kotlin/Int, kotlin/Int): kotlin/Any? // dev.weft.compose/NodeScope.bound|bound(kotlin.String?;androidx.compose.runtime.Composer?;kotlin.Int;kotlin.Int){}[0]
+    final fun children(androidx.compose.runtime/Composer?, kotlin/Int): kotlin.collections/List<dev.weft.core/Expanded> // dev.weft.compose/NodeScope.children|children(androidx.compose.runtime.Composer?;kotlin.Int){}[0]
+    final fun error(androidx.compose.runtime/Composer?, kotlin/Int): kotlin/String? // dev.weft.compose/NodeScope.error|error(androidx.compose.runtime.Composer?;kotlin.Int){}[0]
+    final fun fire(kotlin/String, kotlin.collections/Map<kotlin/String, kotlin/Any?> = ...) // dev.weft.compose/NodeScope.fire|fire(kotlin.String;kotlin.collections.Map<kotlin.String,kotlin.Any?>){}[0]
+    final fun handles(kotlin/String): kotlin/Boolean // dev.weft.compose/NodeScope.handles|handles(kotlin.String){}[0]
+    final fun update(kotlin/Any?, kotlin/String = ...) // dev.weft.compose/NodeScope.update|update(kotlin.Any?;kotlin.String){}[0]
+}
+
+final class dev.weft.compose/Props { // dev.weft.compose/Props|null[0]
+    final val values // dev.weft.compose/Props.values|{}values[0]
+        final fun <get-values>(): kotlin.collections/Map<kotlin/String, kotlin/Any?> // dev.weft.compose/Props.values.<get-values>|<get-values>(){}[0]
+
+    final fun bool(kotlin/String, kotlin/Boolean = ...): kotlin/Boolean // dev.weft.compose/Props.bool|bool(kotlin.String;kotlin.Boolean){}[0]
+    final fun int(kotlin/String, kotlin/Int, kotlin.ranges/IntRange = ...): kotlin/Int // dev.weft.compose/Props.int|int(kotlin.String;kotlin.Int;kotlin.ranges.IntRange){}[0]
+    final fun list(kotlin/String): kotlin.collections/List<kotlin/Any?> // dev.weft.compose/Props.list|list(kotlin.String){}[0]
+    final fun number(kotlin/String): kotlin/Double? // dev.weft.compose/Props.number|number(kotlin.String){}[0]
+    final fun number(kotlin/String, kotlin/Double, kotlin.ranges/ClosedFloatingPointRange<kotlin/Double> = ...): kotlin/Double // dev.weft.compose/Props.number|number(kotlin.String;kotlin.Double;kotlin.ranges.ClosedFloatingPointRange<kotlin.Double>){}[0]
+    final fun text(kotlin/String): kotlin/String // dev.weft.compose/Props.text|text(kotlin.String){}[0]
+    final fun textOrNull(kotlin/String): kotlin/String? // dev.weft.compose/Props.textOrNull|textOrNull(kotlin.String){}[0]
+}
+
+final class dev.weft.compose/RendererRegistry { // dev.weft.compose/RendererRegistry|null[0]
+    final val names // dev.weft.compose/RendererRegistry.names|{}names[0]
+        final fun <get-names>(): kotlin.collections/Set<kotlin/String> // dev.weft.compose/RendererRegistry.names.<get-names>|<get-names>(){}[0]
+
+    final fun <#A1: kotlin/Any> with(dev.weft.core/TypedComponent<#A1>, kotlin/Boolean = ..., kotlin/Function4<dev.weft.compose/NodeScope, #A1, androidx.compose.runtime/Composer, kotlin/Int, kotlin/Unit>): dev.weft.compose/RendererRegistry // dev.weft.compose/RendererRegistry.with|with(dev.weft.core.TypedComponent<0:0>;kotlin.Boolean;kotlin.Function4<dev.weft.compose.NodeScope,0:0,androidx.compose.runtime.Composer,kotlin.Int,kotlin.Unit>){0§<kotlin.Any>}[0]
+    final fun capabilities(dev.weft.core/WeftConfig): dev.weft.core/Capabilities // dev.weft.compose/RendererRegistry.capabilities|capabilities(dev.weft.core.WeftConfig){}[0]
+    final fun with(kotlin/String, kotlin/Boolean = ..., kotlin/Function3<dev.weft.compose/NodeScope, androidx.compose.runtime/Composer, kotlin/Int, kotlin/Unit>): dev.weft.compose/RendererRegistry // dev.weft.compose/RendererRegistry.with|with(kotlin.String;kotlin.Boolean;kotlin.Function3<dev.weft.compose.NodeScope,androidx.compose.runtime.Composer,kotlin.Int,kotlin.Unit>){}[0]
+
+    final object Companion { // dev.weft.compose/RendererRegistry.Companion|null[0]
+        final val Default // dev.weft.compose/RendererRegistry.Companion.Default|{}Default[0]
+            final fun <get-Default>(): dev.weft.compose/RendererRegistry // dev.weft.compose/RendererRegistry.Companion.Default.<get-Default>|<get-Default>(){}[0]
+    }
+}
+
+final val dev.weft.compose/LocalFilePicker // dev.weft.compose/LocalFilePicker|{}LocalFilePicker[0]
+    final fun <get-LocalFilePicker>(): androidx.compose.runtime/ProvidableCompositionLocal<dev.weft.compose/FilePicker?> // dev.weft.compose/LocalFilePicker.<get-LocalFilePicker>|<get-LocalFilePicker>(){}[0]
+final val dev.weft.compose/LocalNodeDecorator // dev.weft.compose/LocalNodeDecorator|{}LocalNodeDecorator[0]
+    final fun <get-LocalNodeDecorator>(): androidx.compose.runtime/ProvidableCompositionLocal<kotlin/Function3<dev.weft.core/Node, androidx.compose.runtime/Composer, kotlin/Int, androidx.compose.ui/Modifier>?> // dev.weft.compose/LocalNodeDecorator.<get-LocalNodeDecorator>|<get-LocalNodeDecorator>(){}[0]
+final val dev.weft.compose/WeftIconNames // dev.weft.compose/WeftIconNames|{}WeftIconNames[0]
+    final fun <get-WeftIconNames>(): kotlin.collections/Set<kotlin/String> // dev.weft.compose/WeftIconNames.<get-WeftIconNames>|<get-WeftIconNames>(){}[0]
+final val dev.weft.compose/dev_weft_compose_NodeScope$stableprop // dev.weft.compose/dev_weft_compose_NodeScope$stableprop|#static{}dev_weft_compose_NodeScope$stableprop[0]
+final val dev.weft.compose/dev_weft_compose_Props$stableprop // dev.weft.compose/dev_weft_compose_Props$stableprop|#static{}dev_weft_compose_Props$stableprop[0]
+final val dev.weft.compose/dev_weft_compose_RendererRegistry$stableprop // dev.weft.compose/dev_weft_compose_RendererRegistry$stableprop|#static{}dev_weft_compose_RendererRegistry$stableprop[0]
+
+final fun dev.weft.compose/A2uiSurface(dev.weft.core/A2uiAdapter, kotlin/String, androidx.compose.ui/Modifier?, dev.weft.core/WeftConfig?, dev.weft.compose/RendererRegistry?, kotlin/Function6<kotlin/String, kotlin/String?, androidx.compose.ui.layout/ContentScale, androidx.compose.ui/Modifier, androidx.compose.runtime/Composer, kotlin/Int, kotlin/Unit>?, kotlin/Function7<kotlin/String, kotlin/String, kotlin/String?, kotlin/String?, androidx.compose.ui/Modifier, androidx.compose.runtime/Composer, kotlin/Int, kotlin/Unit>?, androidx.compose.runtime/Composer?, kotlin/Int, kotlin/Int) // dev.weft.compose/A2uiSurface|A2uiSurface(dev.weft.core.A2uiAdapter;kotlin.String;androidx.compose.ui.Modifier?;dev.weft.core.WeftConfig?;dev.weft.compose.RendererRegistry?;kotlin.Function6<kotlin.String,kotlin.String?,androidx.compose.ui.layout.ContentScale,androidx.compose.ui.Modifier,androidx.compose.runtime.Composer,kotlin.Int,kotlin.Unit>?;kotlin.Function7<kotlin.String,kotlin.String,kotlin.String?,kotlin.String?,androidx.compose.ui.Modifier,androidx.compose.runtime.Composer,kotlin.Int,kotlin.Unit>?;androidx.compose.runtime.Composer?;kotlin.Int;kotlin.Int){}[0]
+final fun dev.weft.compose/SystemBack(kotlin/Boolean, kotlin/Function0<kotlin/Unit>, androidx.compose.runtime/Composer?, kotlin/Int, kotlin/Int) // dev.weft.compose/SystemBack|SystemBack(kotlin.Boolean;kotlin.Function0<kotlin.Unit>;androidx.compose.runtime.Composer?;kotlin.Int;kotlin.Int){}[0]
+final fun dev.weft.compose/WeftHost(dev.weft.core/Router, androidx.compose.ui/Modifier?, dev.weft.compose/RendererRegistry?, kotlin/Function6<kotlin/String, kotlin/String?, androidx.compose.ui.layout/ContentScale, androidx.compose.ui/Modifier, androidx.compose.runtime/Composer, kotlin/Int, kotlin/Unit>?, kotlin/Function7<kotlin/String, kotlin/String, kotlin/String?, kotlin/String?, androidx.compose.ui/Modifier, androidx.compose.runtime/Composer, kotlin/Int, kotlin/Unit>?, kotlin/Boolean, kotlin/Function2<androidx.compose.runtime/Composer, kotlin/Int, kotlin/Unit>?, kotlin/Function4<kotlin/String, kotlin/Function0<kotlin/Unit>, androidx.compose.runtime/Composer, kotlin/Int, kotlin/Unit>?, androidx.compose.runtime/Composer?, kotlin/Int, kotlin/Int) // dev.weft.compose/WeftHost|WeftHost(dev.weft.core.Router;androidx.compose.ui.Modifier?;dev.weft.compose.RendererRegistry?;kotlin.Function6<kotlin.String,kotlin.String?,androidx.compose.ui.layout.ContentScale,androidx.compose.ui.Modifier,androidx.compose.runtime.Composer,kotlin.Int,kotlin.Unit>?;kotlin.Function7<kotlin.String,kotlin.String,kotlin.String?,kotlin.String?,androidx.compose.ui.Modifier,androidx.compose.runtime.Composer,kotlin.Int,kotlin.Unit>?;kotlin.Boolean;kotlin.Function2<androidx.compose.runtime.Composer,kotlin.Int,kotlin.Unit>?;kotlin.Function4<kotlin.String,kotlin.Function0<kotlin.Unit>,androidx.compose.runtime.Composer,kotlin.Int,kotlin.Unit>?;androidx.compose.runtime.Composer?;kotlin.Int;kotlin.Int){}[0]
+final fun dev.weft.compose/WeftIcon(kotlin/String, kotlin/String?, androidx.compose.ui/Modifier?, androidx.compose.ui.graphics/Color, androidx.compose.runtime/Composer?, kotlin/Int, kotlin/Int) // dev.weft.compose/WeftIcon|WeftIcon(kotlin.String;kotlin.String?;androidx.compose.ui.Modifier?;androidx.compose.ui.graphics.Color;androidx.compose.runtime.Composer?;kotlin.Int;kotlin.Int){}[0]
+final fun dev.weft.compose/WeftInspector(dev.weft.core/WeftSession, androidx.compose.ui/Modifier?, androidx.compose.runtime/Composer?, kotlin/Int, kotlin/Int) // dev.weft.compose/WeftInspector|WeftInspector(dev.weft.core.WeftSession;androidx.compose.ui.Modifier?;androidx.compose.runtime.Composer?;kotlin.Int;kotlin.Int){}[0]
+final fun dev.weft.compose/WeftStream(kotlinx.coroutines.flow/Flow<dev.weft.core/Document>, androidx.compose.ui/Modifier?, dev.weft.core/WeftConfig?, dev.weft.compose/RendererRegistry?, kotlin/Function6<kotlin/String, kotlin/String?, androidx.compose.ui.layout/ContentScale, androidx.compose.ui/Modifier, androidx.compose.runtime/Composer, kotlin/Int, kotlin/Unit>?, kotlin/Function7<kotlin/String, kotlin/String, kotlin/String?, kotlin/String?, androidx.compose.ui/Modifier, androidx.compose.runtime/Composer, kotlin/Int, kotlin/Unit>?, kotlin/Function2<androidx.compose.runtime/Composer, kotlin/Int, kotlin/Unit>?, androidx.compose.runtime/Composer?, kotlin/Int, kotlin/Int) // dev.weft.compose/WeftStream|WeftStream(kotlinx.coroutines.flow.Flow<dev.weft.core.Document>;androidx.compose.ui.Modifier?;dev.weft.core.WeftConfig?;dev.weft.compose.RendererRegistry?;kotlin.Function6<kotlin.String,kotlin.String?,androidx.compose.ui.layout.ContentScale,androidx.compose.ui.Modifier,androidx.compose.runtime.Composer,kotlin.Int,kotlin.Unit>?;kotlin.Function7<kotlin.String,kotlin.String,kotlin.String?,kotlin.String?,androidx.compose.ui.Modifier,androidx.compose.runtime.Composer,kotlin.Int,kotlin.Unit>?;kotlin.Function2<androidx.compose.runtime.Composer,kotlin.Int,kotlin.Unit>?;androidx.compose.runtime.Composer?;kotlin.Int;kotlin.Int){}[0]
+final fun dev.weft.compose/WeftView(dev.weft.core/WeftSession, androidx.compose.ui/Modifier?, dev.weft.compose/RendererRegistry?, kotlin/Function6<kotlin/String, kotlin/String?, androidx.compose.ui.layout/ContentScale, androidx.compose.ui/Modifier, androidx.compose.runtime/Composer, kotlin/Int, kotlin/Unit>?, kotlin/Function7<kotlin/String, kotlin/String, kotlin/String?, kotlin/String?, androidx.compose.ui/Modifier, androidx.compose.runtime/Composer, kotlin/Int, kotlin/Unit>?, kotlin/Boolean?, androidx.compose.runtime/Composer?, kotlin/Int, kotlin/Int) // dev.weft.compose/WeftView|WeftView(dev.weft.core.WeftSession;androidx.compose.ui.Modifier?;dev.weft.compose.RendererRegistry?;kotlin.Function6<kotlin.String,kotlin.String?,androidx.compose.ui.layout.ContentScale,androidx.compose.ui.Modifier,androidx.compose.runtime.Composer,kotlin.Int,kotlin.Unit>?;kotlin.Function7<kotlin.String,kotlin.String,kotlin.String?,kotlin.String?,androidx.compose.ui.Modifier,androidx.compose.runtime.Composer,kotlin.Int,kotlin.Unit>?;kotlin.Boolean?;androidx.compose.runtime.Composer?;kotlin.Int;kotlin.Int){}[0]
+final fun dev.weft.compose/dev_weft_compose_NodeScope$stableprop_getter(): kotlin/Int // dev.weft.compose/dev_weft_compose_NodeScope$stableprop_getter|dev_weft_compose_NodeScope$stableprop_getter(){}[0]
+final fun dev.weft.compose/dev_weft_compose_Props$stableprop_getter(): kotlin/Int // dev.weft.compose/dev_weft_compose_Props$stableprop_getter|dev_weft_compose_Props$stableprop_getter(){}[0]
+final fun dev.weft.compose/dev_weft_compose_RendererRegistry$stableprop_getter(): kotlin/Int // dev.weft.compose/dev_weft_compose_RendererRegistry$stableprop_getter|dev_weft_compose_RendererRegistry$stableprop_getter(){}[0]
+final fun dev.weft.compose/rememberPlatformHost(dev.weft.core/HostBridge?, androidx.compose.runtime/Composer?, kotlin/Int, kotlin/Int): dev.weft.core/HostBridge // dev.weft.compose/rememberPlatformHost|rememberPlatformHost(dev.weft.core.HostBridge?;androidx.compose.runtime.Composer?;kotlin.Int;kotlin.Int){}[0]
+final fun dev.weft.compose/rememberRouter(kotlin/Function2<kotlinx.coroutines/CoroutineScope, kotlin/String?, dev.weft.core/Router>, androidx.compose.runtime/Composer?, kotlin/Int): dev.weft.core/Router // dev.weft.compose/rememberRouter|rememberRouter(kotlin.Function2<kotlinx.coroutines.CoroutineScope,kotlin.String?,dev.weft.core.Router>;androidx.compose.runtime.Composer?;kotlin.Int){}[0]
+final fun dev.weft.compose/rememberWeftSession(dev.weft.core/Document, dev.weft.core/WeftConfig?, androidx.compose.runtime/Composer?, kotlin/Int, kotlin/Int): dev.weft.core/WeftSession // dev.weft.compose/rememberWeftSession|rememberWeftSession(dev.weft.core.Document;dev.weft.core.WeftConfig?;androidx.compose.runtime.Composer?;kotlin.Int;kotlin.Int){}[0]
+final fun dev.weft.compose/weftColor(kotlin/Any?, androidx.compose.runtime/Composer?, kotlin/Int): androidx.compose.ui.graphics/Color? // dev.weft.compose/weftColor|weftColor(kotlin.Any?;androidx.compose.runtime.Composer?;kotlin.Int){}[0]

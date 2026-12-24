@@ -1,0 +1,87 @@
+public abstract interface class dev/weft/compose/FilePicker {
+	public abstract fun pick (Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class dev/weft/compose/FilePickerKt {
+	public static final fun getLocalFilePicker ()Landroidx/compose/runtime/ProvidableCompositionLocal;
+}
+
+public final class dev/weft/compose/IconsKt {
+	public static final fun WeftIcon-ww6aTOc (Ljava/lang/String;Ljava/lang/String;Landroidx/compose/ui/Modifier;JLandroidx/compose/runtime/Composer;II)V
+	public static final fun getWeftIconNames ()Ljava/util/Set;
+}
+
+public final class dev/weft/compose/InspectorKt {
+	public static final fun WeftInspector (Ldev/weft/core/WeftSession;Landroidx/compose/ui/Modifier;Landroidx/compose/runtime/Composer;II)V
+}
+
+public final class dev/weft/compose/NodeScope {
+	public static final field $stable I
+	public final fun Child (Ldev/weft/core/Expanded;Landroidx/compose/ui/Modifier;Landroidx/compose/runtime/Composer;II)V
+	public final fun Children (Landroidx/compose/runtime/Composer;I)V
+	public final fun Slot (Ljava/lang/String;Landroidx/compose/runtime/Composer;I)V
+	public final fun bound (Ljava/lang/String;Landroidx/compose/runtime/Composer;II)Ljava/lang/Object;
+	public final fun children (Landroidx/compose/runtime/Composer;I)Ljava/util/List;
+	public final fun error (Landroidx/compose/runtime/Composer;I)Ljava/lang/String;
+	public final fun fire (Ljava/lang/String;Ljava/util/Map;)V
+	public static synthetic fun fire$default (Ldev/weft/compose/NodeScope;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)V
+	public final fun getKey ()Ljava/lang/String;
+	public final fun getLocals ()Ljava/util/Map;
+	public final fun getModifier ()Landroidx/compose/ui/Modifier;
+	public final fun getNode ()Ldev/weft/core/Node;
+	public final fun getProps ()Ldev/weft/compose/Props;
+	public final fun getSession ()Ldev/weft/core/WeftSession;
+	public final fun handles (Ljava/lang/String;)Z
+	public final fun update (Ljava/lang/Object;Ljava/lang/String;)V
+	public static synthetic fun update$default (Ldev/weft/compose/NodeScope;Ljava/lang/Object;Ljava/lang/String;ILjava/lang/Object;)V
+}
+
+public final class dev/weft/compose/PlatformHostKt {
+	public static final fun rememberPlatformHost (Ldev/weft/core/HostBridge;Landroidx/compose/runtime/Composer;II)Ldev/weft/core/HostBridge;
+}
+
+public final class dev/weft/compose/Props {
+	public static final field $stable I
+	public final fun bool (Ljava/lang/String;Z)Z
+	public static synthetic fun bool$default (Ldev/weft/compose/Props;Ljava/lang/String;ZILjava/lang/Object;)Z
+	public final fun getValues ()Ljava/util/Map;
+	public final fun int (Ljava/lang/String;ILkotlin/ranges/IntRange;)I
+	public static synthetic fun int$default (Ldev/weft/compose/Props;Ljava/lang/String;ILkotlin/ranges/IntRange;ILjava/lang/Object;)I
+	public final fun list (Ljava/lang/String;)Ljava/util/List;
+	public final fun number (Ljava/lang/String;)Ljava/lang/Double;
+	public final fun number (Ljava/lang/String;DLkotlin/ranges/ClosedFloatingPointRange;)D
+	public static synthetic fun number$default (Ldev/weft/compose/Props;Ljava/lang/String;DLkotlin/ranges/ClosedFloatingPointRange;ILjava/lang/Object;)D
+	public final fun text (Ljava/lang/String;)Ljava/lang/String;
+	public final fun textOrNull (Ljava/lang/String;)Ljava/lang/String;
+}
+
+public final class dev/weft/compose/RendererRegistry {
+	public static final field $stable I
+	public static final field Companion Ldev/weft/compose/RendererRegistry$Companion;
+	public final fun capabilities (Ldev/weft/core/WeftConfig;)Ldev/weft/core/Capabilities;
+	public final fun getNames ()Ljava/util/Set;
+	public final fun with (Ldev/weft/core/TypedComponent;ZLkotlin/jvm/functions/Function4;)Ldev/weft/compose/RendererRegistry;
+	public final fun with (Ljava/lang/String;ZLkotlin/jvm/functions/Function3;)Ldev/weft/compose/RendererRegistry;
+	public static synthetic fun with$default (Ldev/weft/compose/RendererRegistry;Ldev/weft/core/TypedComponent;ZLkotlin/jvm/functions/Function4;ILjava/lang/Object;)Ldev/weft/compose/RendererRegistry;
+	public static synthetic fun with$default (Ldev/weft/compose/RendererRegistry;Ljava/lang/String;ZLkotlin/jvm/functions/Function3;ILjava/lang/Object;)Ldev/weft/compose/RendererRegistry;
+}
+
+public final class dev/weft/compose/RendererRegistry$Companion {
+	public final fun getDefault ()Ldev/weft/compose/RendererRegistry;
+}
+
+public final class dev/weft/compose/ThemeKt {
+	public static final fun weftColor (Ljava/lang/Object;Landroidx/compose/runtime/Composer;I)Landroidx/compose/ui/graphics/Color;
+}
+
+public final class dev/weft/compose/WeftViewKt {
+	public static final fun A2uiSurface (Ldev/weft/core/A2uiAdapter;Ljava/lang/String;Landroidx/compose/ui/Modifier;Ldev/weft/core/WeftConfig;Ldev/weft/compose/RendererRegistry;Lkotlin/jvm/functions/Function6;Lkotlin/jvm/functions/Function7;Landroidx/compose/runtime/Composer;II)V
+	public static final fun SystemBack (ZLkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;II)V
+	public static final fun WeftHost (Ldev/weft/core/Router;Landroidx/compose/ui/Modifier;Ldev/weft/compose/RendererRegistry;Lkotlin/jvm/functions/Function6;Lkotlin/jvm/functions/Function7;ZLkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function4;Landroidx/compose/runtime/Composer;II)V
+	public static final fun WeftStream (Lkotlinx/coroutines/flow/Flow;Landroidx/compose/ui/Modifier;Ldev/weft/core/WeftConfig;Ldev/weft/compose/RendererRegistry;Lkotlin/jvm/functions/Function6;Lkotlin/jvm/functions/Function7;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V
+	public static final fun WeftView (Ldev/weft/core/WeftSession;Landroidx/compose/ui/Modifier;Ldev/weft/compose/RendererRegistry;Lkotlin/jvm/functions/Function6;Lkotlin/jvm/functions/Function7;Ljava/lang/Boolean;Landroidx/compose/runtime/Composer;II)V
+	public static final fun getLocalNodeDecorator ()Landroidx/compose/runtime/ProvidableCompositionLocal;
+	public static final fun rememberRouter (Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)Ldev/weft/core/Router;
+	public static final fun rememberWeftSession (Ldev/weft/core/Document;Ldev/weft/core/WeftConfig;Landroidx/compose/runtime/Composer;II)Ldev/weft/core/WeftSession;
+}
+

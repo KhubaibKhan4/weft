@@ -33,11 +33,9 @@ public class Rollouts(
 
     private val tracks = MutableStateFlow<Map<String, Track>>(emptyMap())
     private val counts = MutableStateFlow<Map<String, Count>>(emptyMap())
-    private val stablePush = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
 
     /** Makes [document] the version for everyone who is not in a rollout. See [LiveDocuments.publish]. */
     public fun publish(document: Document, push: Set<String> = emptySet()): Document {
-        stablePush.update { it + (document.id to push) }
         return live.publish(document, push, document.id, after = revision(candidate(document.id)))
     }
 
@@ -86,6 +84,26 @@ public class Rollouts(
         if (done) live.remove(candidate(id))
         return done
     }
+
+    /** Takes over what another server, or this one before a restart, has decided. */
+    internal fun restore(screen: SavedScreen) {
+        val id = screen.id; val next = screen.next; val old = tracks.value[id]
+        // Same order as the calls above: first the versions, then who sees which.
+        live.restore(screen.published, screen.push, id)
+        if (next != null) {
+            live.restore(next.document, next.push, candidate(id))
+            val token = old?.token?.takeIf { it == next.token } ?: next.token
+            counts.update { all -> if (all[id]?.token === token) all else all + (id to Count(token)) }
+            tracks.update { it + (id to Track(next.name, next.percent, next.push, token)) }
+        } else {
+            tracks.update { it - id }
+            live.remove(candidate(id))
+        }
+    }
+
+    /** The people counted here for the rollout [token]: everyone who has it, and those with a problem. */
+    internal fun people(id: String, token: String): Pair<Set<String>, Set<String>> =
+        counts.value[id]?.takeIf { it.token == token }.let { it?.served.orEmpty() to it?.failing.orEmpty() }
 
     /** The rollout for a screen, or null if none is running. */
     public fun status(id: String): RolloutStatus? {

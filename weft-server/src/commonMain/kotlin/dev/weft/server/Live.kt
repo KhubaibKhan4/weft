@@ -47,6 +47,12 @@ public class LiveDocuments(
         if (last == null || last.revision > after) all else all + (key to old.copy(versions = (old.versions + last.copy(revision = maxOf(clock(), after + 1))).takeLast(history.coerceAtLeast(1))))
     }
 
+    /** Shows [document] with the revision it already has. An older one than the current is ignored. */
+    internal fun restore(document: Document, push: Set<String>, key: String) = entries.update { all ->
+        val old = all[key]; val last = old?.versions?.last()
+        if (last != null && last.revision >= document.revision) all else all + (key to Entry((old?.versions.orEmpty() + document).takeLast(history.coerceAtLeast(1)), push))
+    }
+
     /** Whether [revision] is one that clients of [key] may still have. */
     internal fun has(key: String, revision: Long): Boolean = entries.value[key]?.versions.orEmpty().any { it.revision == revision }
 

@@ -26,6 +26,9 @@ ktor-server-sse = { module = "io.ktor:ktor-server-sse", version.ref = "ktor" }
 ktor-server-cors = { module = "io.ktor:ktor-server-cors", version.ref = "ktor" }
 slf4j-simple = { module = "org.slf4j:slf4j-simple", version = "2.0.20" }
 ktor-client-mock = { module = "io.ktor:ktor-client-mock", version.ref = "ktor" }
+postgres-embedded = { module = "io.zonky.test:embedded-postgres", version = "2.2.3" }
+postgres-binaries = { module = "io.zonky.test.postgres:embedded-postgres-binaries-bom", version = "18.7.0" }
+postgres-mac = { module = "io.zonky.test.postgres:embedded-postgres-binaries-darwin-arm64v8", version = "18.7.0" }
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 coil-network = { module = "io.coil-kt.coil3:coil-network-ktor3", version.ref = "coil" }
 compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "compose" }

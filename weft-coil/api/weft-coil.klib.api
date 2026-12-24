@@ -1,0 +1,9 @@
+// Klib ABI Dump
+// Targets: [iosArm64, iosSimulatorArm64, js, wasmJs]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <io.github.khubaibkhan4:weft-coil>
+final fun dev.weft.coil/coilImages(kotlin/Function1<kotlin/String, kotlin/Boolean> = ...): kotlin/Function6<kotlin/String, kotlin/String?, androidx.compose.ui.layout/ContentScale, androidx.compose.ui/Modifier, androidx.compose.runtime/Composer, kotlin/Int, kotlin/Unit> // dev.weft.coil/coilImages|coilImages(kotlin.Function1<kotlin.String,kotlin.Boolean>){}[0]

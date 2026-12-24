@@ -24,6 +24,12 @@ subprojects {
 
     // Only the library modules apply this plugin. The samples are never published.
     plugins.withId("com.vanniktech.maven.publish") {
+        // `checkKotlinAbi` compares the public API with the files in each module's `api` folder.
+        extensions.configure<org.jetbrains.kotlin.gradle.dsl.KotlinBaseExtension> {
+            @OptIn(org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation::class)
+            abiValidation()
+        }
+
         extensions.configure<MavenPublishBaseExtension> {
             // Uploads and validates. Nothing is public until someone presses Publish on central.sonatype.com.
             publishToMavenCentral(automaticRelease = false)
