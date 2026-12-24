@@ -27,7 +27,7 @@ class DashboardTest {
     }
     private val Pair<Int, JsonObject>.error get() = second["error"]?.jsonPrimitive?.content.orEmpty()
     private fun test(block: suspend ApplicationTestBuilder.(vera: Page, ed: Page, rita: Page) -> Unit) = testApplication {
-        routing { route("/weft") { weftDashboard(rollouts, store, saveImage = { name, bytes -> images[name] = bytes; "https://cdn.test/$name" }) { call -> val name = call.request.headers["User"]; if (name == "login") call.respondRedirect("/login"); people[name] } } }
+        routing { route("/weft") { weftDashboard(rollouts, store, goals = listOf("signed_up"), saveImage = { name, bytes -> images[name] = bytes; "https://cdn.test/$name" }) { call -> val name = call.request.headers["User"]; if (name == "login") call.respondRedirect("/login"); people[name] } } }
         block(Page(this, "vera"), Page(this, "ed"), Page(this, "rita"))
     }
     private fun title(user: String? = null) = rollouts.current("shop", user)!!.root.props["text"]!!.jsonPrimitive.content
@@ -53,6 +53,22 @@ class DashboardTest {
         assertEquals(200, rita.post("/shop/percent", """{"percent":100,"version":2}""").first); assertEquals("one", title()); assertEquals(200, rita.post("/shop/finish", """{"version":3}""").first); assertEquals("two", title()); assertEquals(setOf("n"), store.load("shop")!!.push)
         val history = rita.get("/shop").second["history"]!!.jsonArray.map { it.jsonObject }; assertEquals(listOf("finish" to "rita", "percent" to "rita", "start" to "rita", "publish" to "server"), history.map { it["action"]!!.jsonPrimitive.content to it["by"]!!.jsonPrimitive.content })
         assertTrue("one" in ed.get("/shop/versions/${history.last()["revision"]}").second["text"]!!.jsonPrimitive.content); assertEquals(404, ed.get("/shop/versions/7").first)
+    }
+    @Test fun aTestIsStartedAndRead() = test { vera, ed, rita ->
+        rollouts.publish(shop("one")); ed.save("shop", shop("two").encode(), 0); val start = """{"percent":50,"goal":"signed_up","draft":1,"version":1}"""
+        assertEquals(400, rita.post("/shop/release", start.replace("signed_up", "typo")).first); assertEquals(400, rita.post("/shop/release", start.replace("50", "100")).first); assertEquals(200, rita.post("/shop/release", start).first)
+        val users = (1..300).map { "u$it" }; users.forEach { rollouts.current("shop", it) }; users.take(90).forEach { rollouts.reached("signed_up", it) }; val t = vera.get("/shop").second["rollout"]!!.jsonObject["test"]!!.jsonObject; fun n(name: String) = t[name]!!.jsonPrimitive.int
+        assertEquals(300 to 90, n("people") + n("oldPeople") to n("reached") + n("oldReached")); assertEquals("signed_up", t["goal"]!!.jsonPrimitive.content); assertTrue("keeps its percentage" in rita.post("/shop/percent", """{"percent":60,"version":2}""").error)
+        ed.save("shop", shop("three").encode(), 0); assertTrue("End it first" in rita.post("/shop/release", """{"percent":50,"draft":1,"version":2}""").error); assertEquals(200, rita.post("/shop/finish", """{"version":2}""").first); assertTrue("signed_up: " in rita.get("/shop").second["history"]!!.jsonArray[0].jsonObject["detail"]!!.jsonPrimitive.content)
+    }
+    @Test fun aDraftGoesOutLater() = test { vera, ed, rita ->
+        val now = System.currentTimeMillis(); fun plan(at: Long, until: Long? = null, draft: Int = 1, version: Int = 1) = """{"at":$at,"until":$until,"draft":$draft,"version":$version}"""
+        assertEquals(200, ed.save("shop", shop("sale").encode(), 0).first); assertTrue("new" in rita.post("/shop/plan", plan(now + 9_000, version = 0)).error); rollouts.publish(shop("one"))
+        assertEquals(403, ed.post("/shop/plan", plan(now + 9_000)).first); assertEquals(422, rita.post("/shop/plan", plan(now - 90_000)).first); assertEquals(422, rita.post("/shop/plan", plan(now + 9_000, now + 8_000)).first); assertEquals(200, rita.post("/shop/plan", plan(now + 600_000, now + 900_000)).first)
+        val seen = vera.get("/shop").second; assertEquals("false", seen["plan"]!!.jsonObject["running"]!!.jsonPrimitive.content); assertTrue("sale" in seen["text"]!!.jsonPrimitive.content, "the next change starts from the planned version"); assertNull(seen["draft"]); assertEquals("one", title())
+        ed.save("shop", shop("other").encode(), 0); assertEquals(409, rita.post("/shop/release", """{"percent":5,"draft":1,"version":2}""").first); assertEquals(409, rita.post("/shop/plan/end", """{"version":2}""").first); assertEquals(200, rita.post("/shop/plan", plan(now - 1_000, now + 900_000, version = 2)).first); assertEquals("other", title())
+        assertNotNull(vera.get().second["screens"]!!.jsonArray[0].jsonObject["plan"]); val planned = vera.get("/shop").second["history"]!!.jsonArray.map { it.jsonObject }.last { it["action"]!!.jsonPrimitive.content == "plan" }; assertTrue("sale" in ed.get("/shop/versions/${planned["revision"]}").second["text"]!!.jsonPrimitive.content)
+        val version = store.load("shop")!!.version; assertEquals(200, rita.post("/shop/plan/end", """{"version":$version}""").first); assertEquals("one", title()); assertEquals(409, rita.post("/shop/plan/cancel", """{"version":${version + 1}}""").first)
     }
     @Test fun everyoneHasTheirLimits() = test { vera, ed, rita ->
         rollouts.publish(shop("one")); assertEquals(200, vera.get("/shop").first); assertEquals(403, vera.save("shop", "{}", 0).first); assertEquals(200, ed.save("shop", shop("two").encode(), 0).first)

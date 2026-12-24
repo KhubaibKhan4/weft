@@ -38,4 +38,17 @@ class PostgresScreenStoreTest {
         val results = users.take(12).mapIndexed { i, u -> async(Dispatchers.IO) { servers[i % 3].problem(ProblemReport(id, revision, "boom"), u) } }.awaitAll()
         assertEquals(1, results.count { it }, "one server takes it back"); assertEquals(1, stopped.size); servers.forEach { it.sync(); assertNull(it.status(id)) }; assertEquals(emptyList(), people(), "forgotten when the rollout ends")
     }
+    @Test fun aTestCountsBothVersions() = test {
+        val servers = List(3) { server() }; servers[0].publish(shop("old")); servers[0].start(shop("new"), 50, goal = "ordered"); servers.forEach { it.sync() }
+        val (new, old) = (0 until 300).map { "ann$it" }.partition { servers[0].included(id, it) }; (new + old).forEachIndexed { i, u -> servers[i % 3].current(id, u) }; servers.map { s -> async(Dispatchers.IO) { s.sync() } }.awaitAll()
+        // Often another server than the one that showed the screen.
+        (new.take(40) + old.take(9) + "stranger").forEachIndexed { i, u -> servers[(i + 1) % 3].reached("ordered", u) }; servers.map { s -> async(Dispatchers.IO) { s.sync() } }.awaitAll()
+        assertEquals(TestResult("ordered", new.size, 40, old.size, 9), servers[2].status(id)!!.test); assertEquals(300, people().size); assertTrue(servers[1].rollback(id)); assertTrue("ordered: " in servers[0].history(id)[0].detail); assertEquals(emptyList(), people())
+    }
+    @Test fun oneServerBeginsAPlan() = test {
+        var now = 1_000L; val servers = List(5) { SavedRollouts(PostgresScreenStore(db.postgresDatabase), clock = { now }) }; servers[0].publish(shop("old")); servers[0].schedule(shop("sale"), 2_000, 3_000)
+        suspend fun all() = servers.map { s -> async(Dispatchers.IO) { s.sync() } }.awaitAll()
+        all(); now = 2_000; all(); all(); assertEquals(1, servers.map { it.current(id, null) }.distinct().size); now = 3_000; all()
+        assertEquals(listOf("end", "begin", "plan", "publish"), servers[0].history(id).map { it.action })
+    }
 }

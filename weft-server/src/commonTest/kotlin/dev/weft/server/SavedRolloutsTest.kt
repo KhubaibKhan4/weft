@@ -63,4 +63,40 @@ class SavedRolloutsTest {
         val a = server(flaky); a.publish(shop("old")); down = true; a.follow(backgroundScope) { errors += it }; advanceTimeBy(2_500); runCurrent()
         assertEquals(3, errors.size); assertEquals("old", a.current("shop", null)!!.title); server().publish(shop("new")); down = false; advanceTimeBy(1_000); runCurrent(); assertEquals("new", a.current("shop", null)!!.title)
     }
+    @Test fun aTestComparesBothVersions() = runTest {
+        val a = server(); val b = server(); a.publish(shop("old")); assertFailsWith<IllegalArgumentException> { a.start(shop("new"), 100, goal = "ordered") }; a.start(shop("new"), 50, goal = "ordered", by = "ann"); b.sync()
+        assertFailsWith<IllegalStateException> { a.percent("shop", 80) }; val (new, old) = users.partition { a.included("shop", it) }; assertTrue(new.size in 240..360, "${new.size}")
+        // One server shows the screen, and the order goes to the other one.
+        users.forEach { a.current("shop", it) }; a.current("shop", null); (new.take(60) + old.take(20)).forEach { b.reached("ordered", it) }; b.reached("ordered", "stranger"); b.reached("other", new.last()); repeat(3) { a.reached("ordered", new[0]) }
+        b.sync(); a.sync(); b.sync(); val test = b.status("shop")!!.test!!; assertEquals(TestResult("ordered", new.size, 60, old.size, 20), test); assertEquals(Verdict.Better, test.verdict); assertEquals(0, a.status("shop")!!.failing)
+        assertTrue(a.finish("shop", "ann")); val (end, start) = a.history("shop"); assertEquals("test" to "50%, ordered", start.action to start.detail); assertTrue(end.detail.startsWith("ordered: ") && "of ${old.size} with the old version" in end.detail, end.detail); b.sync(); b.reached("ordered", old[50]); assertNull(b.status("shop"))
+    }
+    @Test fun openScreensCountInATest() = runTest {
+        val a = server(); a.publish(shop("old")); val open = a.current("shop", null)!!.revision; users.take(40).forEach { u -> backgroundScope.launch { a.changes("shop", u, open).collect {} } }; runCurrent()
+        a.start(shop("new"), 50, goal = "x"); runCurrent(); val s = a.status("shop")!!; assertEquals(40, s.served + s.test!!.oldPeople, "also those whose screen stays the same"); assertTrue(s.test.oldPeople > 5)
+    }
+    @Test fun aVerdictNeedsEnoughPeople() {
+        fun of(n: Int, a: Int, m: Int, b: Int) = TestResult("x", n, a, m, b).verdict
+        assertEquals(Verdict.TooEarly, of(0, 0, 0, 0)); assertEquals(Verdict.TooEarly, of(99, 90, 5000, 9)); assertEquals(Verdict.TooEarly, of(500, 12, 500, 2)); assertEquals(Verdict.NoClearDifference, of(1000, 110, 1000, 100)); assertEquals(Verdict.NoClearDifference, of(200, 200, 200, 200))
+        assertEquals(Verdict.Better, of(1000, 150, 1000, 100)); assertEquals(Verdict.Worse, of(1000, 100, 1000, 150)); assertEquals("x: 12.5% of 8 people, 0.0% of 0 with the old version", TestResult("x", 8, 1, 0, 0).summary())
+    }
+    @Test fun aPlanBeginsAndEndsByItself() = runTest {
+        var now = 1_000L; val servers = List(3) { SavedRollouts(store, clock = { now }) }; val (a, b, c) = servers
+        suspend fun all() = servers.forEach { it.sync() }
+        fun titles() = servers.map { it.current("shop", null)!!.title }.distinct()
+        assertFailsWith<IllegalStateException> { a.schedule(shop("sale"), 5_000) }; a.publish(shop("old"), setOf("query")); assertFailsWith<IllegalArgumentException> { a.schedule(shop("sale"), 5_000, 5_000) }
+        a.schedule(shop("sale"), 5_000, 9_000, "ann"); all(); assertEquals(listOf("old"), titles()); assertFailsWith<IllegalStateException> { b.start(shop("new"), 5) }; assertFalse(b.endSchedule("shop"))
+        now = 5_000; all(); all(); assertEquals(listOf("sale"), titles()); assertFailsWith<IllegalStateException> { b.schedule(shop("x"), 6_000) }; c.publish(shop("sale fixed"), setOf("query")); all()
+        now = 9_000; all(); all(); assertEquals(listOf("old"), titles()); assertEquals(setOf("query"), store.load("shop")!!.push); assertNull(store.load("shop")!!.plan)
+        assertEquals(listOf("end" to "ann", "publish" to "server", "begin" to "ann", "plan" to "ann", "publish" to "server"), a.history("shop").map { it.action to it.by }); assertEquals("1970-01-01T00:00:05Z – 1970-01-01T00:00:09Z", a.history("shop")[3].detail)
+        val revisions = a.history("shop").filter { it.action != "plan" }.map { it.document!!.revision }; assertEquals(revisions.sortedDescending().distinct(), revisions)
+    }
+    @Test fun aPlanCanBeCancelledKeptOrMissed() = runTest {
+        var now = 1_000L; val a = SavedRollouts(store, clock = { now })
+        suspend fun at(time: Long) { now = time; a.sync() }
+        fun title() = a.current("shop", null)!!.title
+        a.publish(shop("old")); a.schedule(shop("x"), 2_000); a.schedule(shop("y"), 3_000); at(2_500); assertEquals("old", title()); assertTrue(a.cancelSchedule("shop")); assertFalse(a.cancelSchedule("shop")); at(3_500); assertEquals("old", title())
+        a.schedule(shop("sale"), 3_000, 9_000); assertEquals("sale", title(), "at once"); assertTrue(a.endSchedule("shop")); assertEquals("old", title()); a.schedule(shop("kept"), 4_000, 9_000); at(4_000); assertTrue(a.cancelSchedule("shop")); at(9_500); assertEquals("kept", title())
+        a.schedule(shop("late"), 10_000, 11_000); at(20_000); assertEquals("kept", title(), "nobody was there"); assertEquals("miss", a.history("shop")[0].action); a.schedule(shop("for good"), 21_000); at(21_000); assertEquals("for good", title()); a.start(shop("new"), 5); assertFailsWith<IllegalStateException> { a.schedule(shop("z"), 1) }
+    }
 }

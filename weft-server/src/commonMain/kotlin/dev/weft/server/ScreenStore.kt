@@ -11,13 +11,21 @@ public data class SavedScreen(
     val push: Set<String> = emptySet(),
     val next: SavedRollout? = null,
     val version: Long = 1,
+    val plan: SavedPlan? = null,
 ) {
     val id: String get() = published.id
 }
 
+/**
+ * A version that everyone gets at the time [at], in epoch milliseconds. If there is an [until], the version from before returns then.
+ * [back] is that version, once the plan has begun.
+ */
+@Serializable
+public data class SavedPlan(val document: Document, val at: Long, val until: Long? = null, val by: String = "server", val back: Document? = null)
+
 /** A rollout in progress. [token] tells it apart from earlier ones for the same screen. */
 @Serializable
-public data class SavedRollout(val document: Document, val percent: Double, val name: String, val push: Set<String> = emptySet(), val token: String)
+public data class SavedRollout(val document: Document, val percent: Double, val name: String, val push: Set<String> = emptySet(), val token: String, /** What a test is about. See [Rollouts.start]. */ val goal: String? = null)
 
 /** Who did what to a screen. [document] is the version the change was about, when there is one. */
 @Serializable
@@ -27,8 +35,18 @@ public data class ScreenEvent(val screen: String, val action: String, val by: St
 @Serializable
 public data class ScreenDraft(val screen: String, val text: String, val by: String, val at: Long, /** Rises by one with every save. */ val version: Long = 1)
 
-/** How many people have the new version, and how many of them reported a problem. */
-public data class RolloutCount(val served: Int, val failing: Int)
+/** How many people have the new version, reported a problem with it, or [reached] the goal of a test. In a test, [old] people have the old version. */
+public data class RolloutCount(val served: Int, val failing: Int, val reached: Int = 0, val old: Int = 0, val oldReached: Int = 0)
+
+/** What is known of one person in a rollout. It only grows: a store never takes back that someone had a problem or reached a goal. */
+public data class Participant(
+    /** Has the published version. Only tests count these people. */
+    val old: Boolean = false,
+    val failing: Boolean = false,
+    val reached: Boolean = false,
+    /** False if this server did not show them the screen. The store then adds to a person it already has, and leaves out anyone else. */
+    val seen: Boolean = true,
+)
 
 /** Keeps screens and rollouts outside the server, so they survive a restart and several servers agree. See [SavedRollouts]. */
 public interface ScreenStore {
@@ -45,8 +63,8 @@ public interface ScreenStore {
     /** The newest changes first. */
     public suspend fun history(id: String, limit: Int = 50): List<ScreenEvent>
 
-    /** Adds people to the count of the rollout [token], each once, and returns the totals over all servers. Everyone in [failing] is served too. */
-    public suspend fun count(id: String, token: String, served: Set<String>, failing: Set<String>): RolloutCount
+    /** Adds [people], by their user id, to the count of the rollout [token], each once, and returns the totals over all servers. */
+    public suspend fun count(id: String, token: String, people: Map<String, Participant>): RolloutCount
 
     /** All drafts, by the name of their screen. */
     public suspend fun drafts(): List<ScreenDraft>
@@ -65,7 +83,7 @@ public class MemoryScreenStore : ScreenStore {
     private val screens = mutableMapOf<String, SavedScreen>()
     private val events = mutableListOf<ScreenEvent>()
     private val drafts = mutableMapOf<String, ScreenDraft>()
-    private val people = mutableMapOf<String, MutableMap<String, Boolean>>()
+    private val people = mutableMapOf<String, MutableMap<String, Participant>>()
 
     override suspend fun versions(): Map<String, Long> = lock.withLock { screens.mapValues { it.value.version } }
     override suspend fun load(id: String): SavedScreen? = lock.withLock { screens[id] }
@@ -76,11 +94,11 @@ public class MemoryScreenStore : ScreenStore {
         screens[screen.id] = screen; events += event; true
     }
     override suspend fun history(id: String, limit: Int): List<ScreenEvent> = lock.withLock { events.filter { it.screen == id }.takeLast(limit).reversed() }
-    override suspend fun count(id: String, token: String, served: Set<String>, failing: Set<String>): RolloutCount = lock.withLock {
+    override suspend fun count(id: String, token: String, people: Map<String, Participant>): RolloutCount = lock.withLock {
         if (screens[id]?.next?.token != token) return@withLock RolloutCount(0, 0)
-        val all = people.getOrPut(token) { mutableMapOf() }
-        served.forEach { if (it !in all) all[it] = false }; failing.forEach { all[it] = true }
-        RolloutCount(all.size, all.count { it.value })
+        val all = this.people.getOrPut(token) { mutableMapOf() }
+        people.forEach { (who, p) -> val old = all[who]; if (old != null) all[who] = old.copy(failing = old.failing || p.failing, reached = old.reached || p.reached) else if (p.seen) all[who] = p }
+        all.values.fold(RolloutCount(0, 0)) { sum, p -> sum.plus(p, 1) }
     }
     override suspend fun drafts(): List<ScreenDraft> = lock.withLock { drafts.values.sortedBy { it.screen } }
     override suspend fun draft(id: String): ScreenDraft? = lock.withLock { drafts[id] }

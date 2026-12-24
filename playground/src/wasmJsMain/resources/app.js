@@ -486,6 +486,7 @@
       setText(given); restart(); $("loading").hidden = true; if (e.data.edit && !building) setBuilding(true);
     } else if (e.data?.weft === "replace") { flush(); forget(); update(e.data.text); }
     else if (e.data?.weft === "select" && building) { flush(); builder.select(e.data.place); }
+    else if (e.data?.weft === "locale") builder.locale(e.data.locale);
   });
   const stopped = () => { const p = $("loading"); p.textContent = "The preview stopped working. Reload the page to continue; your text is kept."; p.hidden = false; $("preview").hidden = true; save(); };
   addEventListener("error", (e) => { if (e.error instanceof WebAssembly.RuntimeError || e.error instanceof WebAssembly.Exception || e.error instanceof WebAssembly.CompileError) stopped(); });

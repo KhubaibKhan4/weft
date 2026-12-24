@@ -213,8 +213,35 @@ rollouts.history("shop")          // Who did what, the newest first
 Serve `current` and `changes` as above. Reading a screen never waits for the database: if it is down, each server keeps showing what it has,
 and only changes fail. A `publish` with the same content as before does nothing, so it is safe to call at every start.
 
-User ids are saved as hashes, only while a rollout runs. That is still personal data in most places, since anyone who can guess an id can
+User ids are saved as hashes, only while a rollout or an A/B test runs. That is still personal data in most places, since anyone who can guess an id can
 check for it. For another database, implement `ScreenStore`; `MemoryScreenStore` is there for tests.
+
+### Release at a set time
+
+A planned version shows to everyone from one time, and until another if you like. Then the version from before returns.
+```kotlin
+rollouts.schedule(saleShop(), at = friday.toEpochMilliseconds(), until = monday.toEpochMilliseconds(), by = "ann")
+rollouts.endSchedule("shop")      // Before its time is over
+rollouts.cancelSchedule("shop")   // Drop the plan. If it has begun, the planned version stays
+```
+`follow` begins and ends it, on whichever server gets there first. If no server runs at that time, the next one to start catches up; a plan
+that is already over by then is only noted in the history. A screen has either a plan or a rollout, not both.
+
+### Compare two versions
+
+An A/B test is a rollout with a goal: something your server sees people do. Start it, and say when it happens.
+```kotlin
+rollouts.start(newShop(), 50, goal = "ordered", by = "ann")
+
+post("/orders") { save(call.receive()); rollouts.reached("ordered", userId); call.respond(OK) }
+
+rollouts.status("shop")?.test     // People and orders with each version, and a verdict
+```
+Use the same user id as in `current`. A person counts once, and only after opening the screen, so calling `reached` when no test runs is fine.
+The verdict is `TooEarly` until each version has 100 people, and 20 people in all reached the goal. After that it names a winner only if chance alone
+would show such a difference in fewer than 1 of 100 tests. That holds for looking once: who checks every hour and stops at the first winner
+is wrong more often, so decide beforehand how long the test runs. `finish` gives the new version to everyone, `rollback` takes it back, and
+the history keeps the numbers.
 
 ## Edit and release in the browser
 
@@ -256,6 +283,9 @@ Then select an image and press **Choose a picture**, or drop a picture on the sc
 pixels wide or high and removes details such as where a photo was taken. GIFs are sent as they are, so they keep moving. The file's name
 becomes the description, so check that it says what the picture shows.
 
+To release a draft later, press **Release at a set time**. For [A/B tests](#compare-two-versions), list what your server counts:
+`weftDashboard(rollouts, store, goals = listOf("ordered", "signed_up"))`. The page then has **Run an A/B test**, and shows the result so far.
+
 - **Screens from code:** use `rollouts.publishFirst(shop())` at startup. It publishes a screen only if the store does not have it yet.
   `publish` would replace what people released here.
 - **Errors:** a draft that the linter finds errors in is saved, but cannot be released.
@@ -263,6 +293,20 @@ becomes the description, so check that it says what the picture shows.
 - **State from the server:** a release contains the screen as it was edited, with the state in its JSON. Values that differ per user belong in
   a `request`, or in your code after `rollouts.current(...)`.
 - **Tables:** drafts need a new one. Call `createTables()` again, or run `PostgresScreenStore.SCHEMA`; both keep what is there.
+
+### Translate a screen
+
+Under **Languages**, press **Translate this screen**. Its texts move into the document's `strings`, and the screen gets `{{t('key')}}` in their
+place. Add a language, press **Edit**, and type each text next to the original. The preview shows the language you press, from right to left
+where that is how it is read.
+
+- **Values in a text:** "Hello {{user.name}}" becomes "Hello {name}". Keep what is in braces; it can move to where the language needs it.
+- **Missing texts** show in English if the screen has it, otherwise in the first language. The page counts them, and says so before a release.
+- **New texts** that you add to the screen later wait under **Add to the list**.
+- **What the app shows** follows `WeftConfig.locale`: `pt-BR`, then `pt`, then the fallback.
+- **Not included:** texts inside expressions, such as `{{late ? 'Late' : 'On time'}}`, and what your server answers.
+- **Letters in the preview:** the browser gets those that the built-in font lacks, such as Arabic or Japanese, from Google Fonts. Apps use the
+  device's own.
 
 ### Connect a screen to your server
 

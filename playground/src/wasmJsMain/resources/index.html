@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <!-- A shared link can hold anyone's screen, so the page may only talk to itself. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <!-- A shared link can hold anyone's screen, so the page may only talk to itself. Compose gets the letters its own font lacks, such as Arabic, from Google Fonts. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: https://fonts.gstatic.com; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <meta name="description" content="Change a server-driven screen and watch Weft draw it at once, in your browser.">
   <title>Weft playground</title>

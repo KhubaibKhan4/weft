@@ -22,6 +22,12 @@ Android apps need `compileSdk` 37.1, because of Compose 1.13. The libraries work
 - **Dashboard:** `weft-dashboard` adds a page to your Ktor server for editing screens in the builder, saving drafts, releasing them to some
   users or everyone, and taking them back. Your own login decides who may do what. See
   [Edit and release in the browser](docs/guide.md#edit-and-release-in-the-browser).
+- **Planned releases:** a screen goes live at a set time, and the version from before returns at another. In code or in the dashboard. See
+  [Release at a set time](docs/guide.md#release-at-a-set-time).
+- **A/B tests:** show two versions, count who reaches a goal, and see whether the difference is more than luck. See
+  [Compare two versions](docs/guide.md#compare-two-versions).
+- **Translations:** the dashboard collects a screen's texts, and you translate them side by side. See
+  [Translate a screen](docs/guide.md#translate-a-screen).
 - **Import from Figma:** a plugin turns frames into screens with real fields, buttons, theme colors and links between them, and the
   dashboard saves them as drafts. See [Start from a Figma design](docs/guide.md#start-from-a-figma-design).
 - **Connect:** the dashboard connects buttons, lists, details screens and fields to your server without writing JSON. See
@@ -51,6 +57,7 @@ Android apps need `compileSdk` 37.1, because of Compose 1.13. The libraries work
 
 **Changed since 0.1.0**
 
+- `t(...)` falls back to the first language in `strings` when a screen has no `en`. Before, it showed the key.
 - A border is at most 100 dp wide, and a shadow at most 100 dp high.
 - `radius` on a `button` now shapes the button. Before, it only cut off the round ends.
 

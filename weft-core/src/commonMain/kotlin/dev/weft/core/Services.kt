@@ -264,9 +264,9 @@ internal fun murmur3(data: ByteArray): Int {
     return h xor (h ushr 16)
 }
 
-/** Looks strings up by locale (`ur-PK`, then `ur`, then `en`) and picks the CLDR plural form for `count`. */
+/** Looks strings up by locale (`ur-PK`, then `ur`, then `en`, then the first language there is) and picks the CLDR plural form for `count`. */
 public class Translator(private val strings: Map<String, Map<String, String>>, private val locale: String) {
-    private val chain = listOf(locale, locale.substringBefore('-'), "en").distinct()
+    private val chain = listOfNotNull(locale, locale.substringBefore('-'), "en", strings.keys.firstOrNull()).distinct()
 
     public fun translate(key: String, args: Map<String, Any?> = emptyMap()): String {
         val count = args["count"].asNumber()

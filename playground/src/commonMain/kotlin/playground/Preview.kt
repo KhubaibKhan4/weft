@@ -39,6 +39,8 @@ class Playground(
     var document by mutableStateOf<Document?>(null)
         private set
     var dark by mutableStateOf(false)
+    /** The language the preview is in. */
+    var locale by mutableStateOf("en")
     /** Room for the clock and the camera of the phone frame. */
     var statusBar by mutableStateOf(false)
     private var run by mutableStateOf(0)
@@ -232,7 +234,8 @@ class Playground(
                 density = androidx.compose.ui.platform.LocalDensity.current.density
                 val current = if (building) remember(shown) { mark(shown) } else shown
                 key(run, current.id) {
-                    val session = rememberWeftSession(current, remember { config() })
+                    val config = remember { config() }; val session = rememberWeftSession(current, config)
+                    LaunchedEffect(locale) { config.setLocale(locale) }
                     val state by session.state.collectAsState()
                     LaunchedEffect(state.data, state.machines) { log("state", show(session.redact(state.data).toJson(), state.machines)) }
                     Column((if (building) Modifier.builder() else Modifier).fillMaxSize().background(top(current))) {

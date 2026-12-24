@@ -1,6 +1,6 @@
 public final class dev/weft/dashboard/DashboardKt {
-	public static final fun weftDashboard (Lio/ktor/server/routing/Route;Ldev/weft/server/SavedRollouts;Ldev/weft/server/ScreenStore;Ldev/weft/core/Linter;Ldev/weft/core/Limits;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;)V
-	public static synthetic fun weftDashboard$default (Lio/ktor/server/routing/Route;Ldev/weft/server/SavedRollouts;Ldev/weft/server/ScreenStore;Ldev/weft/core/Linter;Ldev/weft/core/Limits;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
+	public static final fun weftDashboard (Lio/ktor/server/routing/Route;Ldev/weft/server/SavedRollouts;Ldev/weft/server/ScreenStore;Ldev/weft/core/Linter;Ldev/weft/core/Limits;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Ljava/util/List;Lkotlin/jvm/functions/Function2;)V
+	public static synthetic fun weftDashboard$default (Lio/ktor/server/routing/Route;Ldev/weft/server/SavedRollouts;Ldev/weft/server/ScreenStore;Ldev/weft/core/Linter;Ldev/weft/core/Limits;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Ljava/util/List;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
 }
 
 public final class dev/weft/dashboard/DashboardUser {
