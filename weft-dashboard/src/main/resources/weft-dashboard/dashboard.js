@@ -25,6 +25,8 @@
     for (const [unit, size] of [["day", 86400], ["hour", 3600], ["minute", 60]]) if (-s >= size || unit === "minute") return format.format(Math.round(s / size), unit);
   }
   const percent = (n) => `${Number(n.toFixed(2))}%`;
+  const when = (time) => new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(time);
+  const word = (goal) => goal.replaceAll("_", " ");
   const people = (n) => n === 1 ? "1 person" : `${n} people`;
 
   // ---- All screens ----
@@ -32,7 +34,8 @@
     const mine = ++round; const all = await ask("GET", "screens"); if (mine !== round) return;
     know(all.user);
     const rows = all.screens.map((s) => make("li", {}, make("a", { href: "#" + at(s.id) }, make("b", { textContent: s.id }),
-      s.rollout ? make("span", {}, `${percent(s.rollout.percent)} of users see a new version`, s.rollout.failing ? make("span", { className: "bad", textContent: `, ${people(s.rollout.failing)} had a problem` }) : null)
+      s.plan ? make("span", { textContent: s.plan.running ? `A planned version shows until ${when(s.plan.until)}` : `A new version is planned for ${when(s.plan.at)}` })
+        : s.rollout ? make("span", {}, s.rollout.test ? `A/B test: ${word(s.rollout.test.goal)}` : `${percent(s.rollout.percent)} of users see a new version`, s.rollout.failing ? make("span", { className: "bad", textContent: `, ${people(s.rollout.failing)} had a problem` }) : null)
         : make("span", { className: "soft", textContent: s.published ? "Everyone sees the same version" : "Not released yet" }),
       make("span", { className: "soft", textContent: s.draft ? `Draft by ${s.draft.by}, ${ago(s.draft.at)}` : "" }))));
     const name = make("input", { placeholder: "Name, such as home", pattern: "[A-Za-z0-9_\\-][A-Za-z0-9._\\-]*", maxLength: 100, required: true, title: "Letters, digits, dots, dashes and underscores" }); name.setAttribute("aria-label", "Name of the new screen");
@@ -79,7 +82,7 @@
   // ---- One screen ----
   async function showScreen(name) {
     const mine = ++round; const [all, next] = await Promise.all([ask("GET", "screens"), ask("GET", "screens" + at(name))]); if (mine !== round) return;
-    know(all.user); routes = all.screens.map((s) => s.id); id = name; data = next; looked = null; $("connect").hidden = true; draft = next.draft?.version ?? 0; unsaved = null;
+    know(all.user); routes = all.screens.map((s) => s.id); id = name; data = next; looked = null; tongues = null; $("connect").hidden = $("languages").hidden = true; draft = next.draft?.version ?? 0; unsaved = null;
     $("saved").textContent = ""; side();
     // A new page each time, so no undo step can bring back another screen.
     $("builder").src = "builder/index.html?embed=" + mine;
@@ -135,7 +138,7 @@
   async function change(path, body, message) {
     await ask(path === "draft" ? "DELETE" : "POST", `screens${at(id)}/${path}`, body);
     wanted = null;
-    if (path === "release" || path === "draft") draft = 0; // the draft is gone; if someone saved a new one meanwhile, the next look says so
+    if (["release", "plan", "draft"].includes(path)) draft = 0; // the draft is gone; if someone saved a new one meanwhile, the next look says so
     await refresh(true); $("saved").textContent = message;
   }
   const run = (work) => async (e) => { const b = e?.currentTarget; if (b) b.disabled = true; notice(); try { await work(); } catch (x) { if (!x.shown) notice(x.message, x.status === 409 && reload); } finally { if (b) b.disabled = false; } };
@@ -147,15 +150,20 @@
   const wire = (from, step) => ask("POST", "wiring", { text: from, step });
   function lookAgain() { clearTimeout(look); look = setTimeout(connections, 400); }
   async function connections() {
-    const now = text(), name = id; if (!name || !user.edit || !now) { $("connect").hidden = true; looked = null; return; }
+    const now = text(), name = id; if (!name || !user.edit || !now) { $("connect").hidden = $("languages").hidden = true; looked = null; return; }
     if (now === looked) return;
-    let parts; try { parts = await wire(now); } catch { return; } // half-typed JSON; the builder already says what is wrong
+    let parts, words; try { [parts, words] = await Promise.all([wire(now), speak(now)]); } catch { return; } // half-typed JSON; the builder already says what is wrong
     if (name !== id || now !== text()) return;
-    looked = now; drawConnections(parts, now);
+    looked = now; tongues = words; drawConnections(parts, now); drawLanguages(words, now);
   }
+  /** Draws a list on the right again, and gives the button that had the focus it back. */
+  function redraw(box, ...content) {
+    const key = box.contains(document.activeElement) ? document.activeElement.dataset.key : null;
+    box.replaceChildren(...content); box.hidden = false;
+    if (key) [...box.querySelectorAll("button")].find((b) => b.dataset.key === key)?.focus({ preventScroll: true });
+  }
+  const button = (label, on, title, key) => { const b = make("button", { type: "button", className: "link", textContent: label, title, onclick: on }); b.dataset.key = key; b.setAttribute("aria-label", title); return b; };
   function drawConnections(parts, now) {
-    const box = $("connect"), key = box.contains(document.activeElement) ? document.activeElement.dataset.key : null;
-    const button = (label, on, title, key) => { const b = make("button", { type: "button", className: "link", textContent: label, title, onclick: on }); b.dataset.key = key; b.setAttribute("aria-label", title); return b; };
     const row = (place, name, state, open, label, done) => make("li", {}, make("span", {}, place ? button(name, () => toBuilder({ weft: "select", place }), `Show ${name} on the screen`, "show " + place) : name, make("span", { className: done ? "soft" : "bad", textContent: ` ${state}` })), button(label, open, `${label} ${name}`, "open " + place));
     const does = (b) => ({ nothing: "does nothing yet", back: "goes back", open: `opens ${b.route}`, send: `sends to ${b.url}`, custom: "has its own actions" })[b.does];
     const rules = (f) => [f.required && "required", f.format && ({ email: "an email", url: "a link", number: "a number" })[f.format], f.min && `at least ${f.min} characters`, f.more > 0 && `${f.more} more`].filter(Boolean).join(", ") || "not checked";
@@ -168,19 +176,23 @@
       ...group("Checks", parts.fields?.map((f) => row(f.at, f.label, rules(f), () => openField(f, now), f.suggested ? "Add" : "Change", !f.suggested)) ?? []),
       ...group("One item", [...parts.item ? [row(null, "What this screen shows", "drawn by hand", () => openItem(parts.item, now), "Connect", true)] : [], ...from(true)]),
     ];
-    box.replaceChildren(make("h2", { textContent: "Connect" }), ...(all.length ? all : [make("p", { className: "soft", textContent: "Nothing to connect. Add a button, a field, or a few cards that look alike." })])); box.hidden = false;
-    if (key) [...box.querySelectorAll("button")].find((b) => b.dataset.key === key)?.focus({ preventScroll: true });
+    redraw($("connect"), make("h2", { textContent: "Connect" }), ...(all.length ? all : [make("p", { className: "soft", textContent: "Nothing to connect. Add a button, a field, or a few cards that look alike." })]));
   }
 
   /** [read] turns what was filled in into a step. The dialog stays open, with the reason, until the step works. */
-  function openWire(title, now, read, ...fields) {
-    $("wire-title").textContent = title; $("wire-fields").replaceChildren(...fields); $("wire-say").textContent = "";
+  const openWire = (title, now, read, ...fields) => openForm(title, "Connect", now, async () => (await wire(now, read())).text, ...fields);
+  /** [work] returns the changed screen for the builder. */
+  const openForm = (title, yes, now, work, ...fields) => openDialog(title, yes, async () => {
+    const next = await work();
+    if (now !== text()) throw new Error("The screen changed in the meantime. Close this and try again.");
+    toBuilder({ weft: "replace", text: next });
+  }, ...fields);
+  function openDialog(title, yes, work, ...fields) {
+    $("wire-title").textContent = title; $("wire-go").textContent = yes; $("wire-fields").replaceChildren(...fields); $("wire-say").textContent = "";
     $("wire-form").onsubmit = async (e) => {
       e.preventDefault(); const go = $("wire-form").querySelector(".primary"); go.disabled = true; $("wire-say").textContent = "";
       try {
-        const next = (await wire(now, read())).text;
-        if (now !== text()) throw new Error("The screen changed in the meantime. Close this and try again.");
-        toBuilder({ weft: "replace", text: next }); $("wire").close();
+        await work(); $("wire").close();
       } catch (x) { $("wire-say").textContent = x.message; } finally { go.disabled = false; }
     };
     $("wire").showModal(); $("wire").querySelector("input, select, textarea")?.focus();
@@ -254,6 +266,63 @@
     openWire(`Example answer from ${c.url}`, now, () => ({ do: "example", source: c.source, answer: answer.value }), make("p", { className: "soft", textContent: "The preview shows this. Apps get the real answer from your server, and a release takes the example out." }), line("Example answer", answer));
   }
 
+  // ---- Languages ----
+  const LANGUAGES = "ar bg bn ca cs da de el en es et fa fi fr he hi hr hu id it ja ko lt lv ms nl no pa pl pt pt-BR ro ru sk sl sr sv sw ta te th tr uk ur vi zh zh-TW".split(" ");
+  let tongues = null;
+  const speak = (from, step) => ask("POST", "languages", { text: from, step });
+  const language = (code) => { try { return new Intl.DisplayNames(["en"], { type: "language" }).of(code) ?? code; } catch { return code; } };
+  const texts = (n) => n === 1 ? "1 text" : `${n} texts`;
+  const inPreview = (code) => toBuilder({ weft: "locale", locale: code });
+  function drawLanguages(words, now) {
+    const title = make("h2", { textContent: "Languages" });
+    if (!words.base) return redraw($("languages"), title, make("p", { className: "soft", textContent: words.loose.length ? `Everyone sees the same ${texts(words.loose.length)}.` : "This screen has no text yet." }),
+      words.loose.length ? button("Translate this screen", () => openLanguage("Translate this screen", "The texts are now in", "start", "en", now, []), "Translate this screen", "start") : "");
+    const rows = words.languages.map((l) => make("li", {}, make("span", {}, button(language(l.code), () => inPreview(l.code), `Show the screen in ${language(l.code)}`, "show " + l.code), make("span", { className: l.missing ? "bad" : "soft", textContent: l.code === words.base ? ` ${texts(words.texts.length)}` : l.missing ? ` ${l.missing} missing` : " complete" })),
+      button("Edit", () => openTexts(l.code, words, now), `Edit ${language(l.code)}`, "edit " + l.code)));
+    redraw($("languages"), title, make("ul", {}, ...rows),
+      words.loose.length ? make("p", { className: "bad" }, `${texts(words.loose.length)} on the screen can’t be translated yet. `, button("Add to the list", run(async () => toBuilder({ weft: "replace", text: (await speak(now, { do: "start" })).text })), "Add new texts to the list", "loose")) : "",
+      button("Add a language", () => openLanguage("Add a language", "Language", "add", "", now, words.languages.map((l) => l.code)), "Add a language", "add"));
+  }
+  function openLanguage(title, label, step, value, now, taken) {
+    const names = LANGUAGES.filter((c) => !taken.includes(c)).map((c) => [c, language(c)]).sort((a, b) => a[1].localeCompare(b[1]));
+    const pick = choose([...names, ["", "Another one"]], value || names[0][0]), code = words("", "Such as es-MX", { maxLength: 35 }), other = line("Its code", code); const show = () => { other.hidden = pick.value !== ""; }; pick.onchange = show; show();
+    openForm(title, step === "add" ? "Add" : "Continue", now, async () => { const chosen = pick.value || code.value; const next = (await speak(now, { do: step, language: chosen })).text; inPreview(chosen); return next; }, line(label, pick), other,
+      make("p", { className: "soft", textContent: step === "add" ? "Until a text is translated, people see it in the first language." : "Texts move from the screen into a list with one column per language. The screen looks the same." }));
+  }
+  function openTexts(code, words, now) {
+    const base = code === words.base, value = (t) => t.in[code] ?? "", rows = [...words.texts].sort((a, b) => !!value(a) - !!value(b));
+    const fields = rows.map((t) => { const box = make("textarea", { rows: 1 + Math.floor((t.in[words.base] ?? "").length / 45), value: value(t), dir: "auto", lang: code, placeholder: base ? "" : "Not translated" }); return { t, box, row: make("label", { className: "words" }, make("span", { textContent: base ? t.key : t.in[words.base] ?? t.key, title: t.key }), box) }; });
+    openForm(base ? `Texts in ${language(code)}` : `Translate into ${language(code)}`, "Save", now, async () => { const changed = fields.filter((f) => f.box.value !== value(f.t)).map((f) => [f.t.key, f.box.value]); const next = (await speak(now, { do: "write", language: code, texts: Object.fromEntries(changed) })).text; inPreview(code); return next; },
+      ...(words.texts.some((t) => /\{\w+\}/.test(t.in[words.base] ?? "")) ? [make("p", { className: "soft", textContent: "Keep names in {braces} as they are. The app puts a value there." })] : []), ...fields.map((f) => f.row),
+      ...(base ? [] : [make("p", {}, make("button", { type: "button", className: "link", textContent: `Remove ${language(code)}`, onclick: run(async () => { if (!await confirm(`Remove ${language(code)}?`, "Its texts are removed from this draft. You can undo this in the builder.", "Remove", true)) return; const next = (await speak(now, { do: "remove", language: code })).text; $("wire").close(); inPreview(words.base); toBuilder({ weft: "replace", text: next }); }) }))]));
+  }
+  /** For the question before a release. */
+  function untranslated() {
+    const gaps = looked === text() ? tongues?.languages.filter((l) => l.missing && l.code !== tongues.base) ?? [] : [];
+    return gaps.length ? ` Not everything is translated: ${gaps.map((l) => `${texts(l.missing)} in ${language(l.code)}`).join(", ")}. People see those in ${language(tongues.base)}.` : "";
+  }
+
+  // ---- Later, or as a test ----
+  function openPlan() {
+    const local = (time) => { const d = new Date(time); return new Date(time - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
+    const hour = Math.ceil(Date.now() / 3600000) * 3600000 + 3600000, from = make("input", { type: "datetime-local", value: local(hour), required: true }), to = make("input", { type: "datetime-local" }), version = data.version;
+    openDialog("Release at a set time", "Plan", async () => { await save(); await change("plan", { at: new Date(from.value).getTime(), until: to.value ? new Date(to.value).getTime() : null, draft, version }, "Planned"); },
+      make("p", { className: "soft", textContent: `Everyone gets the draft at that time, also in apps that are open. Times are yours: ${Intl.DateTimeFormat().resolvedOptions().timeZone}.${untranslated()}` }),
+      ...(data.plan ? [make("p", { className: "bad", textContent: `This replaces the version that is planned for ${when(data.plan.at)}.` })] : []), line("Start", from), line("End (optional)", to, "The version from before returns then."));
+  }
+  function openTest() {
+    const goal = choose(data.goals.map((g) => [g, word(g)])), share = make("input", { type: "number", min: 1, max: 99, value: 50, required: true }), version = data.version;
+    openDialog("Compare the draft with the version from before", "Start the test", async () => { await save(); await change("release", { percent: Number(share.value), goal: goal.value, draft, version }, "The test has started"); },
+      line("What should more people do?", goal, "Your server counts who does this."), line("Percentage of users with the draft", share, "It stays the same during the test. Half and half gives an answer soonest."),
+      ...(untranslated() ? [make("p", { className: "soft", textContent: untranslated().trim() })] : []));
+  }
+  const VERDICTS = { TooEarly: "Too early to say. It takes 100 people with each version, and 20 who did it.", NoClearDifference: "No clear difference so far.", Better: "The new version does better. This is unlikely to be luck.", Worse: "The new version does worse. This is unlikely to be luck." };
+  function results(t) {
+    const part = (n, of) => of ? percent(Math.round(1000 * n / of) / 10) : "–";
+    const row = (name, n, of) => make("tr", {}, make("th", { textContent: name, scope: "row" }), make("td", { textContent: of }), make("td", { textContent: n }), make("td", { textContent: part(n, of) }));
+    return [make("table", {}, make("thead", {}, make("tr", {}, ...["Version", "People", word(t.goal), "Share"].map((h) => make("th", { textContent: h, scope: "col" })))), make("tbody", {}, row("New", t.reached, t.people), row("Before", t.oldReached, t.oldPeople))), make("p", { className: t.verdict === "Worse" ? "bad" : "", textContent: VERDICTS[t.verdict] })];
+  }
+
   let wanted = null; // a percentage someone typed and has not used yet
   function shareField(value) {
     const input = make("input", { type: "number", min: 0, max: 100, step: "any", value: wanted ?? value, oninput: () => { wanted = input.value; } }); input.setAttribute("aria-label", "Percentage of users"); input.id = "share";
@@ -261,21 +330,27 @@
   }
   function read(input) { if (input.value === "" || !input.checkValidity()) { input.reportValidity(); return null; } return Number(input.value); }
 
+  function planned(p) {
+    const act = (label, path, title, body, danger) => make("button", { type: "button", className: danger ? "danger" : "", textContent: label, onclick: run(async () => { const version = data.version; if (await confirm(title, body, label, danger)) await change("plan/" + path, { version }, "Done"); }) });
+    return [make("h2", { textContent: p.running ? "A planned version is showing" : "A new version is planned" }), make("p", { textContent: p.running ? `Until ${when(p.until)}. Then the version from before returns.` : `From ${when(p.at)}${p.until ? `, until ${when(p.until)}. Then the version from before returns.` : "."}` }), make("p", { className: "soft", textContent: `Planned by ${p.by}.` }),
+      ...(user.release ? [make("div", { className: "row" }, ...(p.running ? [act("End now", "end", "End it now?", "Everyone gets the version from before again.", true), act("Keep it", "cancel", "Keep this version?", "It stays for everyone, and the version from before does not return.")] : [act("Cancel the plan", "cancel", "Cancel the plan?", "Nothing changes for users. The planned version stays in the history.", true)]))] : [])];
+  }
+
   let drawn = "";
   /** Draws the column on the right, and leaves it alone while nothing in it changed, so a field keeps what someone types. */
   function side() {
     lookAgain();
-    const r = data.rollout, changed = unsaved !== null || data.draft;
-    const now = JSON.stringify([id, user, r, data.version, data.published, changed && (unsaved !== null || [data.draft.by, ago(data.draft.at)]), data.history]);
+    const r = data.rollout, test = r?.test, p = data.plan, changed = unsaved !== null || data.draft;
+    const now = JSON.stringify([id, user, r, p, data.version, data.published, changed && (unsaved !== null || [data.draft.by, ago(data.draft.at)]), data.history]);
     if (now === drawn) return; drawn = now;
     const focus = document.activeElement?.closest?.("aside") ? document.activeElement : null, key = focus?.id || focus?.textContent;
 
-    $("running").hidden = !r; if (!r) $("running").replaceChildren();
+    $("running").hidden = !r && !p; if (!r) $("running").replaceChildren(...(p ? planned(p) : []));
     if (r) {
       const share = shareField(r.percent), bar = make("meter", { min: 0, max: 100, value: r.percent }); bar.setAttribute("aria-label", "Share of users with the new version");
-      $("running").replaceChildren(make("h2", { textContent: `${percent(r.percent)} of users see the new version` }), bar,
-        make("p", {}, `${people(r.served)} opened it. `, make("span", { className: r.failing ? "bad" : "soft", textContent: r.failing ? `${people(r.failing)} had a problem.` : "No problems reported." })),
-        ...(user.release ? [make("div", { className: "row" }, share.row, make("button", { type: "button", textContent: "Change", onclick: run(async () => { const p = read(share.input), version = data.version; if (p !== null) await change("percent", { percent: p, version }, "Changed"); }) })),
+      $("running").replaceChildren(make("h2", { textContent: test ? `A/B test: ${percent(r.percent)} see the new version` : `${percent(r.percent)} of users see the new version` }), ...(test ? results(test) : [bar]),
+        make("p", {}, test ? "" : `${people(r.served)} opened it. `, make("span", { className: r.failing ? "bad" : "soft", textContent: r.failing ? `${people(r.failing)} had a problem${test ? " with the new version" : ""}.` : "No problems reported." })),
+        ...(user.release ? [test ? "" : make("div", { className: "row" }, share.row, make("button", { type: "button", textContent: "Change", onclick: run(async () => { const p = read(share.input), version = data.version; if (p !== null) await change("percent", { percent: p, version }, "Changed"); }) })),
           make("p"), make("div", { className: "row" },
             make("button", { type: "button", className: "primary", textContent: "Give to everyone", onclick: run(async () => { const version = data.version; if (await confirm("Give the new version to everyone?", "It replaces the old version for all users, and the rollout ends.", "Give to everyone")) await change("finish", { version }, "Released to everyone"); }) }),
             make("button", { type: "button", className: "danger", textContent: "Take back", onclick: run(async () => { if (await confirm("Take the new version back?", "Everyone gets the old version again, also in apps that are open now.", "Take back", true)) await change("rollback", { version: data.version }, "Taken back"); }) }))] : []));
@@ -290,11 +365,14 @@
         const go = (p) => run(async () => {
           const n = p ?? read(share.input); if (n === null) return;
           const all = n === 100, version = data.version;
-          if (await confirm(all ? "Release to everyone?" : `Release to ${percent(n)} of users?`, all ? "All users get this version now, also in apps that are open." : r ? "It replaces the new version that is out now, and counting problems starts over." : "The others keep the version they have. You can take it back at any time.", "Release")) { await save(); await change("release", { percent: n, draft, version }, "Released"); }
+          if (await confirm(all ? "Release to everyone?" : `Release to ${percent(n)} of users?`, (all ? "All users get this version now, also in apps that are open." : r ? "It replaces the new version that is out now, and counting problems starts over." : "The others keep the version they have. You can take it back at any time.") + untranslated(), "Release")) { await save(); await change("release", { percent: n, draft, version }, "Released"); }
         });
-        if (some) box.push(make("div", { className: "row" }, r ? null : share.row, r ? make("button", { type: "button", className: "primary", textContent: `Release to the same ${percent(r.percent)}`, onclick: go(r.percent), disabled: r.percent === 100 }) : make("button", { type: "button", className: "primary", textContent: "Release", onclick: go() })), make("p"));
+        if (some && !p && !test) box.push(make("div", { className: "row" }, r ? null : share.row, r ? make("button", { type: "button", className: "primary", textContent: `Release to the same ${percent(r.percent)}`, onclick: go(r.percent), disabled: r.percent === 100 }) : make("button", { type: "button", className: "primary", textContent: "Release", onclick: go() })), make("p"));
         if (r) box.push(make("p", { className: "soft", textContent: "To release this to everyone, first give the version above to everyone or take it back." }));
         else box.push(make("p", {}, make("button", { type: "button", className: some ? "" : "primary", textContent: "Release to everyone", onclick: go(100) })));
+        const later = [!p?.running && make("button", { type: "button", className: "link", textContent: "Release at a set time", onclick: openPlan }), !p && data.goals.length > 0 && make("button", { type: "button", className: "link", textContent: "Run an A/B test", onclick: openTest })].filter(Boolean);
+        if (some && !r && later.length) box.push(make("p", { className: "row" }, ...later));
+        if (p?.running) box.push(make("p", { className: "soft", textContent: `If you release this now, it still ends on ${when(p.until)}.` }));
       } else box.push(make("p", { className: "soft", textContent: "Someone who may release can show it to users." }));
       if (user.edit) box.push(make("button", { type: "button", className: "link", textContent: "Discard draft", onclick: run(async () => {
         if (!await confirm("Discard this draft?", "The changes are gone for everyone. This cannot be undone.", "Discard", true)) return;
@@ -306,8 +384,9 @@
     }
     $("draft").replaceChildren(...box);
 
-    const WORDS = { publish: "Released to everyone", start: "Released to", percent: "Changed to", finish: "Gave the new version to everyone", rollback: "Took the new version back" };
-    $("history").replaceChildren(...(data.history.length ? data.history.map((h) => make("li", {}, make("div", { textContent: `${WORDS[h.action] ?? h.action}${h.detail ? (h.action === "rollback" ? ": " : " ") + h.detail : ""}` }),
+    const WORDS = { publish: "Released to everyone", start: "Released to", percent: "Changed to", finish: "Gave the new version to everyone", rollback: "Took the new version back", test: "Started an A/B test with", plan: "Planned", unplan: "Dropped the plan", begin: "The planned version began", end: "The planned version ended", miss: "No server was running at the planned time" };
+    const told = (h) => h.detail.replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, (t) => when(new Date(t)));
+    $("history").replaceChildren(...(data.history.length ? data.history.map((h) => make("li", {}, make("div", { textContent: `${WORDS[h.action] ?? h.action}${h.detail ? (["rollback", "finish"].includes(h.action) ? ": " : " ") + told(h) : ""}` }),
       make("div", { className: "soft" }, `${h.by}, ${ago(h.at)}`), user.edit && h.revision != null ? make("button", { type: "button", className: "link", textContent: "Edit this version", onclick: run(async () => {
         if (changed && !await confirm("Replace the draft?", "The current draft is replaced by this older version. You can undo this in the builder.", "Replace")) return;
         toBuilder({ weft: "replace", text: (await ask("GET", `screens${at(id)}/versions/${h.revision}`)).text });

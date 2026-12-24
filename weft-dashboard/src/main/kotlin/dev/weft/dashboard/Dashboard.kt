@@ -46,9 +46,11 @@ public fun Route.weftDashboard(
      * may open the dashboard can ask for any address, so check it first and load only from your own picture server.
      */
     loadImage: (suspend (url: String) -> ByteArray?)? = null,
+    /** What A/B tests can be about: the names your server calls [SavedRollouts.reached] with, such as `signed_up`. Without any, the page offers no tests. */
+    goals: List<String> = emptyList(),
     user: suspend (ApplicationCall) -> DashboardUser?,
 ) {
-    val api = DashboardApi(rollouts, store, linter, limits, saveImage, loadImage != null)
+    val api = DashboardApi(rollouts, store, linter, limits, saveImage, loadImage != null, goals)
 
     suspend fun RoutingContext.signedIn(): DashboardUser? {
         call.response.headers.append(HttpHeaders.CacheControl, "no-store", safeOnly = false)
@@ -81,12 +83,17 @@ public fun Route.weftDashboard(
     write("/api/picture", HttpMethod.Post, { it.canEdit }, MAX_PICTURE * 4L / 3 + 1_000) { _, body -> api.picture(body) }
     // Only changes the text it was given. The page puts the result into the builder, where it can be undone, and saves it like any other change.
     write("/api/wiring", HttpMethod.Post, { it.canEdit }) { _, body -> api.wire(body) }
+    write("/api/languages", HttpMethod.Post, { it.canEdit }) { _, body -> api.languages(body) }
     write("/api/screens/{id}/draft", HttpMethod.Put, { it.canEdit }) { person, body -> api.save(id(), body, person) }
     write("/api/screens/{id}/draft", HttpMethod.Delete, { it.canEdit }) { _, body -> api.discard(id(), body) }
     write("/api/screens/{id}/release", HttpMethod.Post, { it.canRelease }) { person, body -> api.release(id(), body, person) }
     write("/api/screens/{id}/percent", HttpMethod.Post, { it.canRelease }) { person, body -> api.percent(id(), body, person) }
     write("/api/screens/{id}/finish", HttpMethod.Post, { it.canRelease }) { person, body -> api.end(id(), body, person, finish = true) }
     write("/api/screens/{id}/rollback", HttpMethod.Post, { it.canRelease }) { person, body -> api.end(id(), body, person, finish = false) }
+
+    write("/api/screens/{id}/plan", HttpMethod.Post, { it.canRelease }) { person, body -> api.plan(id(), body, person) }
+    write("/api/screens/{id}/plan/end", HttpMethod.Post, { it.canRelease }) { person, body -> api.endPlan(id(), body, person, keep = false) }
+    write("/api/screens/{id}/plan/cancel", HttpMethod.Post, { it.canRelease }) { person, body -> api.endPlan(id(), body, person, keep = true) }
 
     get("/api/image") {
         signedIn() ?: return@get

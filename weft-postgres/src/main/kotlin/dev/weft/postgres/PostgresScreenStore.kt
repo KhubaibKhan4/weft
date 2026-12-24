@@ -11,7 +11,7 @@ import javax.sql.DataSource
  * Keeps screens and rollouts in PostgreSQL. [source] should be a connection pool, such as HikariCP. Call [createTables] once, or run
  * [SCHEMA] with your own migration tool.
  *
- * User ids are stored as hashes, only while a rollout runs, and only to count each person once. Whoever can guess an id can check for
+ * User ids are stored as hashes, only while a rollout or test runs, and only to count each person once. Whoever can guess an id can check for
  * it, so this is not anonymous data.
  */
 public class PostgresScreenStore(private val source: DataSource, private val dispatcher: CoroutineDispatcher = Dispatchers.IO) : ScreenStore {
@@ -39,19 +39,23 @@ public class PostgresScreenStore(private val source: DataSource, private val dis
     override suspend fun history(id: String, limit: Int): List<ScreenEvent> =
         query("SELECT data FROM weft_events WHERE screen = ? ORDER BY number DESC LIMIT ?", id, limit) { decode(ScreenEvent.serializer(), getString(1)) }
 
-    override suspend fun count(id: String, token: String, served: Set<String>, failing: Set<String>): RolloutCount = transaction {
-        val people = served.associateWith { false } + failing.associateWith { true }
+    override suspend fun count(id: String, token: String, people: Map<String, Participant>): RolloutCount = transaction {
         if (people.isNotEmpty()) {
             // Locks the row, so nobody is added to a rollout that ends at the same moment.
             val screen = select("SELECT data FROM weft_screens WHERE id = ? FOR SHARE", id) { decode(SavedScreen.serializer(), getString(1)) }.singleOrNull()
             if (screen?.next?.token != token) return@transaction RolloutCount(0, 0)
-            prepareStatement("INSERT INTO weft_people (screen, rollout, person, failing) VALUES (?, ?, ?, ?) ON CONFLICT (screen, rollout, person) DO UPDATE SET failing = true WHERE excluded.failing AND NOT weft_people.failing").use { s ->
-                // Always in the same order, or two servers could wait for each other.
-                people.map { (person, bad) -> hash(token, person) to bad }.sortedBy { it.first }.forEach { (person, bad) -> s.fill(id, token, person, bad); s.addBatch() }
+            val (seen, others) = people.map { (person, p) -> hash(token, person) to p }.partition { it.second.seen }
+            // Always in the same order, or two servers could wait for each other.
+            if (seen.isNotEmpty()) prepareStatement("INSERT INTO weft_people AS p (screen, rollout, person, old, failing, reached) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (screen, rollout, person) DO UPDATE SET failing = p.failing OR excluded.failing, reached = p.reached OR excluded.reached WHERE excluded.failing AND NOT p.failing OR excluded.reached AND NOT p.reached").use { s ->
+                seen.sortedBy { it.first }.forEach { (person, p) -> s.fill(id, token, person, p.old, p.failing, p.reached); s.addBatch() }
+                s.executeBatch()
+            }
+            if (others.isNotEmpty()) prepareStatement("UPDATE weft_people SET failing = failing OR ?, reached = reached OR ? WHERE screen = ? AND rollout = ? AND person = ?").use { s ->
+                others.sortedBy { it.first }.forEach { (person, p) -> s.fill(p.failing, p.reached, id, token, person); s.addBatch() }
                 s.executeBatch()
             }
         }
-        select("SELECT count(*), count(*) FILTER (WHERE failing) FROM weft_people WHERE screen = ? AND rollout = ?", id, token) { RolloutCount(getInt(1), getInt(2)) }.single()
+        select("SELECT count(*) FILTER (WHERE NOT old), count(*) FILTER (WHERE failing AND NOT old), count(*) FILTER (WHERE reached AND NOT old), count(*) FILTER (WHERE old), count(*) FILTER (WHERE reached AND old) FROM weft_people WHERE screen = ? AND rollout = ?", id, token) { RolloutCount(getInt(1), getInt(2), getInt(3), getInt(4), getInt(5)) }.single()
     }
 
     override suspend fun drafts(): List<ScreenDraft> = query("SELECT data FROM weft_drafts ORDER BY id") { decode(ScreenDraft.serializer(), getString(1)) }
@@ -94,7 +98,7 @@ CREATE TABLE IF NOT EXISTS weft_screens (id text PRIMARY KEY, version bigint NOT
 CREATE TABLE IF NOT EXISTS weft_events (number bigserial PRIMARY KEY, screen text NOT NULL, at bigint NOT NULL, data text NOT NULL);
 CREATE INDEX IF NOT EXISTS weft_events_screen ON weft_events (screen, number DESC);
 CREATE TABLE IF NOT EXISTS weft_drafts (id text PRIMARY KEY, version bigint NOT NULL, data text NOT NULL);
-CREATE TABLE IF NOT EXISTS weft_people (screen text, rollout text, person text, failing boolean NOT NULL, PRIMARY KEY (screen, rollout, person));
+CREATE TABLE IF NOT EXISTS weft_people (screen text, rollout text, person text, old boolean NOT NULL, failing boolean NOT NULL, reached boolean NOT NULL, PRIMARY KEY (screen, rollout, person));
 """
     }
 }
