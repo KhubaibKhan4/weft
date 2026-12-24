@@ -11,7 +11,11 @@ description = "Ktor transport, document loading and live updates for Weft server
 kotlin {
     androidLibrary {
         namespace = "dev.weft.ktor"
-        compileSdk = libs.versions.androidCompileSdk.get().toInt()
+        compileSdk {
+            version = release(libs.versions.androidCompileSdk.get().toInt()) {
+                minorApiLevel = libs.versions.androidCompileSdkMinor.get().toInt()
+            }
+        }
         minSdk = libs.versions.androidMinSdk.get().toInt()
     }
     jvm()

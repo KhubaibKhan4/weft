@@ -13,7 +13,11 @@ description = "Compose Multiplatform renderer for Weft server-driven UI"
 kotlin {
     androidLibrary {
         namespace = "dev.weft.compose"
-        compileSdk = libs.versions.androidCompileSdk.get().toInt()
+        compileSdk {
+            version = release(libs.versions.androidCompileSdk.get().toInt()) {
+                minorApiLevel = libs.versions.androidCompileSdkMinor.get().toInt()
+            }
+        }
         minSdk = libs.versions.androidMinSdk.get().toInt()
         // The shared UI tests, on a device or emulator.
         withDeviceTestBuilder { sourceSetTreeName = "test" }.configure { instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }

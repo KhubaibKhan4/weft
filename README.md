@@ -5,8 +5,8 @@
 <p align="center">
   <a href="https://github.com/KhubaibKhan4/weft/actions/workflows/ci.yml"><img src="https://github.com/KhubaibKhan4/weft/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
   <img src="https://img.shields.io/badge/version-0.2.0-0B6E4F" alt="Version 0.2.0">
-  <img src="https://img.shields.io/badge/Kotlin-2.4-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin 2.4">
-  <img src="https://img.shields.io/badge/Compose%20Multiplatform-1.12-4285F4" alt="Compose Multiplatform 1.12">
+  <img src="https://img.shields.io/badge/Kotlin-2.5-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin 2.5">
+  <img src="https://img.shields.io/badge/Compose%20Multiplatform-1.13-4285F4" alt="Compose Multiplatform 1.13">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue" alt="Apache 2.0 license"></a>
 </p>
 
@@ -179,7 +179,7 @@ To run it yourself:
 | Network monitoring | ✅ | ✅ | Local network only | ✅ | ✅ |
 | Share sheet | ✅ | ✅ | Copies the text | Where the browser has one | Where the browser has one |
 
-Android needs `minSdk` 24 and, because of Compose 1.12, `compileSdk` 37. iOS builds cover arm64 devices and Apple silicon simulators.
+Android needs `minSdk` 24 and, because of Compose 1.13, `compileSdk` 37.1. iOS builds cover arm64 devices and Apple silicon simulators.
 Weft has no video or audio player of its own; you can plug one in.
 
 ## Try the sample
