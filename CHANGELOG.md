@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Changed:** Android apps now need `compileSdk` 37.1, because of Compose 1.13.
+- **Changed:** built with Kotlin 2.5.0, Compose Multiplatform 1.13.0, Material 3 1.13.0, Ktor 3.6.3 and Coil 3.7.0.
 - **Release check:** record what each app version can show, and a test fails when a screen would break one of them. See
   [Old app versions](docs/guide.md#old-app-versions).
 - **Builder:** press **Build** in the playground to drag components onto the screen, click a part to change or move it, and undo.
