@@ -17,6 +17,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 /**
  * Sends `request` actions and data sources through your [client], so its engine, auth and logging apply.
@@ -164,4 +165,56 @@ public class KtorLiveSource(
             parameter("revision", revision())
             headers().forEach { (k, v) -> header(k, v) }
         }
+}
+
+/**
+ * Connects an app to a Weft portal at [url]: its screens, live changes, events and problem reports. [app] and [key] are on the app's
+ * Settings page there. The key is no secret.
+ *
+ * ```
+ * val portal = PortalClient(client, "https://weft.example.com", "tea-shop", key, scope, user = { installId })
+ * val config = WeftConfig(KtorTransport(client), analytics = portal::track, onProblem = portal::report)
+ * val router = Router(DocumentRepository(portal.screens, storage), "home", scope, config, live = portal.live)
+ * ```
+ */
+public class PortalClient(
+    private val client: HttpClient,
+    url: String,
+    app: String,
+    private val key: String,
+    private val scope: kotlinx.coroutines.CoroutineScope,
+    /** What the portal can aim releases at, such as `country` to `PK`. Do not send what the portal's owner should not know. */
+    private val facts: () -> Map<String, String> = { emptyMap() },
+    capabilities: Capabilities? = null,
+    /** An id that stays the same on this device, preferably one that says nothing about the person. Without it, they get no rollouts or tests. */
+    private val user: () -> String? = { null },
+) {
+    private val base = url.trimEnd('/') + "/v1/" + app
+    private fun headers(): Map<String, String> = buildMap {
+        put("Weft-Key", key); user()?.let { put("Weft-User", it) }
+        // Headers only carry plain letters, so others are written as JSON writes them.
+        facts().takeIf { it.isNotEmpty() }?.let { f -> put("Weft-Facts", kotlinx.serialization.json.JsonObject(f.mapValues { kotlinx.serialization.json.JsonPrimitive(it.value) }).toString().map { c -> if (c in ' '..'~') c.toString() else "\\u" + c.code.toString(16).padStart(4, '0') }.joinToString("")) }
+    }
+
+    public val screens: DocumentLoader = KtorDocumentLoader(client, "$base/screens", capabilities, ::headers)
+    public val live: LiveSource = KtorLiveSource(client, "$base/live", headers = ::headers)
+
+    private val waiting = MutableStateFlow<List<AnalyticsEvent>>(emptyList())
+    private val problems by lazy { ProblemReporter(KtorTransport(client) { headers() }, "$base/problems", scope) }
+
+    /** Counts [event] in the portal. Only its name and screen are sent, a few seconds later and together with others. Without a network they are dropped. */
+    public fun track(event: AnalyticsEvent) {
+        if (waiting.getAndUpdate { (it + event).takeLast(200) }.isEmpty()) scope.launch { delay(3_000); send() }
+    }
+    /** For something that happens outside a Weft screen. */
+    public fun track(name: String): Unit = track(AnalyticsEvent(name, emptyMap(), "", 0))
+    public fun report(problem: Problem): Unit = problems.report(problem)
+
+    /** Sends what [track] collected now, for example when the app goes to the background. */
+    public suspend fun send() {
+        val events = waiting.getAndUpdate { emptyList() }; if (events.isEmpty()) return
+        val body = kotlinx.serialization.json.buildJsonObject { put("events", kotlinx.serialization.json.JsonArray(events.map { e -> kotlinx.serialization.json.buildJsonObject { put("name", kotlinx.serialization.json.JsonPrimitive(e.name)); put("screen", kotlinx.serialization.json.JsonPrimitive(e.screen)) } })) }
+        try { client.post("$base/events") { expectSuccess = false; headers().forEach { (k, v) -> header(k, v) }; setBody(TextContent(body.toString(), ContentType.Application.Json)) } }
+        catch (e: CancellationException) { throw e } catch (_: Exception) { /* Counting must not get in the way of the app. */ }
+    }
 }

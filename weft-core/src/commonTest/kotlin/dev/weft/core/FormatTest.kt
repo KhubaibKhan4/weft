@@ -67,6 +67,17 @@ class FormatTest {
         assertEquals(emptySet(), setOf("expression", "unknown-action", "unknown-function", "unknown-component", "a11y-label", "a11y-contrast", "duplicate-id", "template-cycle", "machine", "missing-translation", "unknown-state", "bad-value", "unknown-prop") - rules)
         assertEquals(emptyList(), Linter().lint(Document.decode("""{"id":"t","state":{"q":""},"root":{"type":"column","children":[{"type":"search","props":{"bind":"q"}},{"type":"text","props":{"text":"{{upper(q)}}"}}]}}""")))
     }
+    @Test fun linterLooksAtDarkModeButtonsAndLongTranslations() {
+        fun lint(root: String, more: String = "") = Linter().lint(Document.decode("""{"id":"t",$more"root":$root}""")).map { it.rule to it.message }
+        val theme = """"theme":{"light":{"ink":"#111111","paper":"#FFFFFF"},"dark":{"ink":"#333333","paper":"#111111"}},"""
+        val text = """{"type":"column","modifier":{"background":"paper"},"children":[{"type":"text","props":{"text":"Hi","color":"ink"}}]}"""
+        assertEquals("Contrast in dark mode is 1.5:1; aim for 4.5:1", lint(text, theme).single { it.first == "a11y-contrast" }.second); assertEquals(emptyList(), lint(text, theme.replace("#333333", "#EEEEEE")))
+        fun button(front: String, back: String, label: String = "Buy") = lint("""{"type":"button","props":{"text":"$label","color":"$back","contentColor":"$front"},"on":{"click":[{"do":"back"}]}}""").map { it.first }
+        assertEquals(listOf("a11y-contrast"), button("#FFFFFF", "#FFDD00")); assertEquals(emptyList(), button("#000000", "#FFDD00")); assertEquals(listOf("a11y-label"), button("#000000", "#FFDD00", " ")); assertEquals(emptyList(), button("#80FFFFFF", "#FFDD00"), "how it looks depends on what is behind")
+        val strings = """"strings":{"en":{"buy":"Buy"},"de":{"buy":"Jetzt kostenpflichtig bestellen"},"fr":{"buy":"Acheter"}},"""
+        fun part(type: String, props: String = "") = lint("""{"type":"$type","props":{"text":"{{t('buy')}}"$props}}""", strings).filter { it.first == "long-translation" }.map { it.second }
+        assertEquals(listOf("'buy' is much longer in 'de' and may be cut off"), part("badge")); assertEquals(emptyList(), part("text"), "it wraps"); assertEquals(1, part("text", ""","maxLines":1""").size)
+    }
     @Test fun capabilitiesHonourFallbacks() {
         val c = Capabilities(actions = setOf("set"), functions = setOf("upper"))
         assertEquals(emptyList(), c.missing(Document("d", Node("ar", fallback = Node("text"))))); assertEquals(listOf("component ar"), c.missing(Document("d", Node("ar"))))

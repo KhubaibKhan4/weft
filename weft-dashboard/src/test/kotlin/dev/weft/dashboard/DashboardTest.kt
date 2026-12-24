@@ -25,6 +25,20 @@ class DashboardTest {
         suspend fun get(path: String = "") = send(HttpMethod.Get, path); suspend fun post(path: String, body: String) = send(HttpMethod.Post, path, body)
         suspend fun save(id: String, text: String, version: Int) = send(HttpMethod.Put, "/$id/draft", buildJsonObject { put("text", text); put("version", version) }.toString())
     }
+    @Test fun aScreenCanGoOfflineAndMove() = testApplication {
+        routing { route("/weft") { weftDashboard(rollouts, store, translate = { texts, from, to -> texts.map { if ("{" in it && "lost" in it) "x" else "$to:$it" } }) { people[it.request.headers["User"]] } } }
+        rollouts.publish(shop("one")); val rita = Page(this, "rita"); val ed = Page(this, "ed"); suspend fun api(path: String, method: HttpMethod = HttpMethod.Get, body: String? = null) = client.request("/weft/api/$path") { this.method = method; header("User", "ed"); header("Weft-Dashboard", "1"); body?.let { setBody(it) } }.bodyAsText()
+        assertEquals(403, ed.post("/shop/offline", """{"offline":true,"version":1}""").first); assertEquals(200, rita.post("/shop/offline", """{"offline":true,"version":1}""").first)
+        assertNull(rollouts.current("shop", "u")); assertTrue(rita.get("/shop").second["offline"]!!.jsonPrimitive.boolean); assertEquals(409, rita.post("/shop/offline", """{"offline":true,"version":2}""").first)
+        ed.save("shop", shop("two").encode(), 0); assertEquals(409, rita.post("/shop/release", """{"percent":5,"draft":1,"version":2}""").first)
+        assertEquals(200, rita.post("/shop/offline", """{"offline":false,"version":2}""").first); assertNotNull(rollouts.current("shop", "u"))
+        assertEquals(listOf("online", "offline", "publish"), Json.parseToJsonElement(api("activity")).jsonObject["events"]!!.jsonArray.map { it.jsonObject["action"]!!.jsonPrimitive.content })
+        // The draft goes along, and the file can be read again.
+        val file = api("export"); assertTrue("two" in file && "revision" !in file); ed.send(HttpMethod.Delete, "/shop/draft", """{"version":1}"""); assertTrue("\"saved\":true" in api("import", HttpMethod.Post, file)); assertTrue("two" in store.draft("shop")!!.text)
+        val words = """{"id":"a","strings":{"en":{"hi":"Hello {name}","bye":"Bye","lost":"lost {x}"},"ur":{"bye":"khuda hafiz"}},"root":{"type":"text","props":{"text":"{{t('hi')}}"}}}"""
+        val said = Json.parseToJsonElement(api("translate", HttpMethod.Post, buildJsonObject { put("text", words); put("language", "ur") }.toString())).jsonObject
+        assertEquals("""{"hi":"ur:Hello {name}"}""", said["texts"].toString()); assertEquals("1", said["left"].toString())
+    }
     private val Pair<Int, JsonObject>.error get() = second["error"]?.jsonPrimitive?.content.orEmpty()
     private fun test(block: suspend ApplicationTestBuilder.(vera: Page, ed: Page, rita: Page) -> Unit) = testApplication {
         routing { route("/weft") { weftDashboard(rollouts, store, goals = listOf("signed_up"), saveImage = { name, bytes -> images[name] = bytes; "https://cdn.test/$name" }) { call -> val name = call.request.headers["User"]; if (name == "login") call.respondRedirect("/login"); people[name] } } }
@@ -84,6 +98,58 @@ class DashboardTest {
         assertEquals(200, rita.post("/shop/rollback", """{"version":1}""").first, "taking back never waits"); assertEquals("This rollout has already ended.", rita.post("/shop/rollback", "{}").error)
         assertEquals(409, ed.send(HttpMethod.Delete, "/shop/draft", """{"version":9}""").first); assertEquals(200, ed.send(HttpMethod.Delete, "/shop/draft", """{"version":1}""").first)
     }
+    private fun careful(block: suspend (ann: Page, rita: Page, sam: Page) -> Unit) = testApplication {
+        val people = mapOf("ann" to DashboardUser("ann", canEdit = true, canRelease = true), "rita" to DashboardUser("rita", canEdit = true, canRelease = true), "sam" to DashboardUser("sam", canApprove = true))
+        routing { route("/weft") { weftDashboard(rollouts, store, goals = listOf("signed_up"), facts = mapOf("country" to listOf("PK", "DE"), "app_version" to emptyList()), needsApproval = true) { people[it.request.headers["User"]] } } }
+        block(Page(this, "ann"), Page(this, "rita"), Page(this, "sam"))
+    }
+    private suspend fun Page.note(kind: String, text: String = "", draft: Int = 1) = post("/shop/notes", """{"kind":"$kind","text":"$text","draft":$draft}""")
+    private suspend fun Page.review() = get("/shop").second["draft"]!!.jsonObject["review"]!!.jsonPrimitive.contentOrNull
+    @Test fun someoneElseHasToApprove() = careful { ann, rita, sam ->
+        rollouts.publish(shop("one")); val go = """{"percent":100,"draft":1,"version":1}"""; assertEquals(409, sam.note("comment", "x").first, "no draft yet")
+        ann.save("shop", shop("two").encode(), 0); assertTrue("has to approve" in ann.post("/shop/release", go).error); assertTrue("someone else has to approve" in ann.note("approve").error); assertEquals("one", title())
+        assertEquals(200, ann.note("ask", "Please look").first); assertEquals("asked", ann.review()); assertEquals(409, rita.note("approve", draft = 2).first, "not what is there"); assertEquals(200, sam.note("changes", "Shorter").first); assertEquals("changes", ann.review()); assertEquals(422, sam.note("comment", " ").first); assertEquals(400, sam.note("nice").first); assertEquals(403, sam.note("ask").first)
+        // An approval is for one text, whoever changes it.
+        assertEquals(200, sam.note("approve").first); assertEquals("approved", ann.review()); ann.note("ask"); assertEquals("approved", ann.review(), "asking takes nothing back"); ann.save("shop", shop("three").encode(), 1); assertEquals("asked", ann.review()); assertEquals(409, ann.post("/shop/release", go.replace("draft\":1", "draft\":2")).first)
+        ann.save("shop", shop("two").encode(), 2); assertEquals("approved", ann.review()); assertEquals(200, sam.note("changes").first); assertEquals("changes", ann.review()); assertEquals(200, sam.note("approve", draft = 3).first)
+        // Someone who also worked on it cannot be the second pair of eyes, not even after the approval.
+        rita.save("shop", shop("four").encode(), 3); assertTrue("You worked" in rita.note("approve", draft = 4).error); assertTrue("You worked" in ann.note("approve", draft = 4).error); assertEquals(200, sam.note("approve", draft = 4).first)
+        assertEquals(403, sam.post("/shop/release", go).first); assertEquals(200, ann.post("/shop/release", """{"percent":100,"draft":4,"version":1}""").first); assertEquals("four", title()); assertEquals("approved by sam", rollouts.history("shop")[0].detail); assertEquals(emptyList(), store.notes("shop"))
+        ann.save("shop", shop("five").encode(), 0); val soon = System.currentTimeMillis() + 60_000; assertEquals(409, ann.post("/shop/plan", """{"at":$soon,"draft":1,"version":2}""").first)
+    }
+    @Test fun aReleaseCanBeForSome() = careful { ann, _, sam ->
+        rollouts.publish(shop("one")); ann.save("shop", shop("two").encode(), 0); sam.note("approve"); fun body(rule: String, more: String = "\"percent\":100") = """{$more,"audience":{"rules":[$rule]},"draft":1,"version":1}"""
+        val pk = """{"fact":"country","compare":"is","values":["pk"]}"""
+        assertTrue("does not know" in ann.post("/shop/release", body("""{"fact":"age","compare":"is","values":["3"]}""")).error); assertTrue("It knows PK, DE" in ann.post("/shop/release", body(pk.replace("pk", "FR"))).error)
+        assertTrue("number or version" in ann.post("/shop/release", body("""{"fact":"app_version","compare":"atLeast","values":["new"]}""")).error); assertEquals(422, ann.post("/shop/release", body("")).first); assertEquals(422, ann.post("/shop/release", body("1")).first); assertEquals(1, rollouts.history("shop").size)
+        assertEquals(200, ann.post("/shop/release", body(pk)).first); fun seen(country: String) = rollouts.current("shop", "u", mapOf("country" to country))!!.root.props["text"]!!.jsonPrimitive.content
+        assertEquals("two" to "one", seen("PK") to seen("DE"))
+        val shown = ann.get("/shop").second["rollout"]!!.jsonObject["audience"]!!.jsonObject; assertEquals("country", shown["rules"]!!.jsonArray[0].jsonObject["fact"]!!.jsonPrimitive.content); assertNotNull(ann.get().second["screens"]!!.jsonArray[0].jsonObject["rollout"]!!.jsonObject["audience"])
+        assertEquals(200, ann.post("/shop/finish", """{"version":2}""").first); assertEquals("two" to "two", seen("PK") to seen("DE"))
+        ann.save("shop", shop("eid").encode(), 0); sam.note("approve"); val soon = System.currentTimeMillis() + 60_000; assertEquals(200, ann.post("/shop/plan", body(pk, "\"at\":$soon").replace("version\":1", "version\":3")).first); assertEquals("PK", store.load("shop")!!.plan!!.audience!!.rules[0].values[0].uppercase())
+    }
+    @Test fun aReviewerSeesWhatIsDifferent() = test { vera, _, _ ->
+        fun screen(root: String, more: String = "") = """{"id":"shop"$more,"root":{"type":"column","children":[$root]}}"""
+        fun part(text: String, type: String = "text", more: String = "") = """{"type":"$type","props":{"text":"$text"$more}}"""
+        val old = listOf(part("Teas"), part("Sencha"), part("Buy", "button", ""","style":"filled""""), part("Bye")); rollouts.publish(Document.decode(screen(old.joinToString(","))))
+        suspend fun check(text: String) = vera.post("/shop/check", buildJsonObject { put("text", text) }.toString()).also { assertEquals(200, it.first, it.error) }.second
+        suspend fun changes(text: String) = check(text)["changes"]!!.jsonArray.map { it.jsonObject["text"]!!.jsonPrimitive.content to it.jsonObject["at"]?.jsonPrimitive?.contentOrNull }
+        assertEquals(emptyList(), changes(screen(old.joinToString(",")))); assertEquals(listOf("“Sencha” is now “Oolong”" to "root/1"), changes(screen(listOf(old[0], part("Oolong"), old[2], old[3]).joinToString(","))))
+        assertEquals(listOf("Text “New” was added" to "root/0", "Text “Bye” was removed" to null), changes(screen((listOf(part("New")) + old.dropLast(1)).joinToString(","))))
+        assertEquals(setOf("Text “Teas” moved"), changes(screen((old.drop(1) + old[0]).joinToString(","))).map { it.first }.toSet()); assertEquals(listOf("Button “Buy”: style is now text, was filled" to "root/2"), changes(screen(old.toMutableList().also { it[2] = part("Buy", "button", ""","style":"text"""") }.joinToString(","))))
+        assertEquals(listOf("Button “Buy”: what happens on click changed" to "root/2"), changes(screen(old.toMutableList().also { it[2] = it[2].dropLast(1) + ""","on":{"click":[{"do":"back"}]}}""" }.joinToString(",")))); assertEquals(listOf("The starting values changed", "What happens when it opens changed"), changes(screen(old.joinToString(","), ""","state":{"a":1},"onLoad":[{"do":"back"}]""")).map { it.first })
+        // Moving texts into a list of translations changes nothing for the people who read them; a new wording there does.
+        val moved = screen((listOf("""{"type":"text","props":{"text":"{{t('teas')}}"}}""") + old.drop(1)).joinToString(","), ""","strings":{"en":{"teas":"TEXT"}}"""); assertEquals(listOf("English was added"), changes(moved.replace("TEXT", "Teas")).map { it.first }); assertTrue("“Teas” is now “Our teas”" in changes(moved.replace("TEXT", "Our teas")).map { it.first })
+        rollouts.publish(Document.decode(moved.replace("TEXT", "Teas"))); assertEquals(listOf("“Teas” is now “Our teas”"), changes(moved.replace("TEXT", "Our teas")).map { it.first })
+        val found = check(screen("""{"type":"icon","props":{"name":"cart"},"on":{"click":[{"do":"back"}]}}"""))["findings"]!!.jsonArray.map { it.jsonObject }; assertTrue(found.any { it["at"]!!.jsonPrimitive.content == "root/0" && !it["error"]!!.jsonPrimitive.boolean }, found.toString()); assertEquals(422, vera.post("/shop/check", """{"text":"{"}""").first)
+        val long = List(700) { part("Row $it") }; val began = System.nanoTime(); assertTrue(changes(screen(long.joinToString(","))).size == 61); assertTrue(System.nanoTime() - began < 5_000_000_000)
+    }
+    @Test fun onlyThisServerMayShowPicturesWithoutHttps() = testApplication {
+        val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0); val asked = mutableListOf<String>()
+        routing { route("/weft") { weftDashboard(rollouts, store, loadImage = { asked += it; png }) { people["vera"] } } }
+        suspend fun image(url: String) = client.get("/weft/api/image") { header("Weft-Dashboard", "1"); header("Host", "localhost:8070"); parameter("url", url) }.status.value
+        assertEquals(200, image("http://localhost:8070/a.png")); assertEquals(404, image("http://localhost:80701/a.png")); assertEquals(404, image("http://localhost:5432/")); assertEquals(404, image("http://localhost:8070@evil.test/")); assertEquals(listOf("http://localhost:8070/a.png"), asked)
+    }
     @Test fun aBrokenDraftIsKeptButNotReleased() = test { _, ed, rita ->
         suspend fun release(text: String, version: Int, percent: Int = 100) = ed.save("new", text, version - 1).let { assertEquals(200, it.first); rita.post("/new/release", """{"percent":$percent,"draft":$version,"version":0}""") }
         assertTrue("cannot be read" in release("{ oops", 1).error); assertEquals("{ oops", ed.get("/new").second["draft"]!!.jsonObject["text"]!!.jsonPrimitive.content); assertTrue("is named \"new\"" in release(shop("x").encode(), 2).error)
@@ -126,7 +192,7 @@ class DashboardTest {
     }
     @Test fun servesOnlyItsOwnFiles() = test { _, _, _ ->
         suspend fun get(path: String) = createClient { followRedirects = false }.get(path) { header("User", "vera") }
-        assertEquals("/weft/", get("/weft").headers["Location"]); val page = get("/weft/"); assertEquals(200, page.status.value); assertTrue("frame-ancestors 'none'" in page.headers["Content-Security-Policy"]!!); assertEquals("nosniff", page.headers["X-Content-Type-Options"])
+        assertEquals("/weft/", get("/weft").headers["Location"]); val page = get("/weft/"); assertEquals(200, page.status.value); assertTrue("frame-ancestors 'self'" in page.headers["Content-Security-Policy"]!!); assertEquals("nosniff", page.headers["X-Content-Type-Options"])
         assertEquals(ContentType.Text.JavaScript, get("/weft/dashboard.js").contentType()!!.withoutParameters())
         for (path in listOf("../dev/weft/dashboard/Dashboard.class", "%2e%2e/dev/weft/dashboard/DashboardUser.class", "..%2f..%2fMETA-INF/MANIFEST.MF", ".hidden", "builder", "none.js")) assertEquals(404, get("/weft/$path").status.value, path)
         assertEquals(401, client.get("/weft/dashboard.js").status.value)

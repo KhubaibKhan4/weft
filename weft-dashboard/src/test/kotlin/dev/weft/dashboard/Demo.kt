@@ -23,17 +23,25 @@ fun main(): Unit = runBlocking {
     launch(Dispatchers.Default) {
         // People open the app, and now and then something goes wrong for one of them.
         var n = 0
-        while (true) { val who = "user${n++}"; val seen = rollouts.current("home", who)!!; rollouts.current("offer", who); if (n % 100 < if (rollouts.included("offer", who)) 24 else 11) rollouts.reached("ordered", who); if (n % 400 == 0) rollouts.problem(ProblemReport("home", seen.revision, "Unknown icon"), who); delay(150) }
+        while (true) { val who = "user${n++}"; val seen = rollouts.current("home", who, facts(n))!!; rollouts.current("offer", who, facts(n)); if (n % 100 < if (rollouts.included("offer", who, facts(n))) 24 else 11) rollouts.reached("ordered", who); if (n % 400 == 0) rollouts.problem(ProblemReport("home", seen.revision, "Unknown icon"), who); delay(150) }
     }
-    embeddedServer(Netty, port = 8790, host = "127.0.0.1") { 
+    embeddedServer(Netty, port = PORT, host = "127.0.0.1") { 
         routing {
             get("/") { call.respondRedirect("/weft/") }
-            route("/weft") { weftDashboard(rollouts, store, goals = listOf("ordered", "signed_up"), saveImage = { name, bytes -> pictures[name] = bytes; "https://example.com/$name" }, loadImage = { pictures[it.removePrefix("https://example.com/")] }, linter = Linter(Catalog.Default + StoreMap + Panel)) { DashboardUser(it.request.queryParameters["as"] ?: "you", canEdit = true, canRelease = true) } }
+            // Not a real translation service. It only shows how suggestions look.
+            route("/weft") { weftDashboard(rollouts, store, translate = { texts, _, to -> texts.map { "[$to] $it" } }, goals = listOf("ordered", "signed_up"), facts = FACTS, saveImage = { name, bytes -> pictures[name] = bytes; "https://example.com/$name" }, loadImage = { pictures[it.removePrefix("https://example.com/")] }, linter = Linter(Catalog.Default + StoreMap + Panel)) { DashboardUser(it.request.queryParameters["as"] ?: "you", canEdit = true, canRelease = true) } }
             route("/look") { weftDashboard(rollouts, store) { DashboardUser("guest") } }
+            // The same screens with stricter rules: nothing goes out before a second person has approved it.
+            for (person in listOf(DashboardUser("ann", canEdit = true, canRelease = true), DashboardUser("rita", canEdit = true, canRelease = true)))
+                route("/strict/${person.name}") { weftDashboard(rollouts, store, facts = FACTS, needsApproval = true) { person } }
         }
     }.start()
-    println("Open http://localhost:8790/weft/ to try everything, or http://localhost:8790/look/ as someone who may only look.")
+    println("Open http://localhost:$PORT/weft/ to try everything, or http://localhost:$PORT/look/ as someone who may only look. /strict/ann/ and /strict/rita/ need each other's approval.")
 }
+
+private val PORT = System.getenv("PORT")?.toIntOrNull() ?: 8790
+private fun facts(n: Int) = mapOf("country" to listOf("PK", "IN", "DE", "US")[n % 4], "platform" to listOf("android", "ios", "web")[n % 3], "app_version" to "2.${n % 12}", "plan" to if (n % 5 == 0) "plus" else "free")
+private val FACTS = mapOf("country" to listOf("PK", "IN", "DE", "US"), "platform" to listOf("android", "ios", "web"), "app_version" to emptyList(), "plan" to listOf("free", "plus"))
 
 private fun welcome(title: String, line: String) = document("home") {
     theme = ThemeSpec(light = mapOf("primary" to "#7A3FA0"))
