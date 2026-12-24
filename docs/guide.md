@@ -144,6 +144,34 @@ and only changes fail. A `publish` with the same content as before does nothing,
 User ids are saved as hashes, only while a rollout runs. That is still personal data in most places, since anyone who can guess an id can
 check for it. For another database, implement `ScreenStore`; `MemoryScreenStore` is there for tests.
 
+## Edit and release in the browser
+
+`weft-dashboard` adds a page to your Ktor server. People change a screen in the builder, which saves a draft that users do not see. Then
+they release it to some users or to everyone, watch how many have a problem, and take it back if needed. Try it with
+`./gradlew :weft-dashboard:demo`.
+```kotlin
+routing {
+    route("/weft") {
+        weftDashboard(rollouts, store, linter = Linter(Catalog.Default + StoreMap.spec)) { call ->
+            // Your own login decides. Null means no access.
+            val person = call.sessions.get<Employee>() ?: return@weftDashboard null
+            DashboardUser(person.email, canEdit = person.isDesigner, canRelease = person.isLead)
+        }
+    }
+}
+```
+There is no login of its own, so never return a user without checking who it is. Someone without `canEdit` or `canRelease` can only look, and
+that includes drafts. Releases are saved in the history under the user's name.
+
+- **Screens from code:** use `rollouts.publishFirst(shop())` at startup. It publishes a screen only if the store does not have it yet.
+  `publish` would replace what people released here.
+- **Errors:** a draft that the linter finds errors in is saved, but cannot be released.
+- **Two people, one draft:** the second one to save is asked which version to keep.
+- **State from the server:** a release contains the screen as it was edited, with the state in its JSON. Values that differ per user belong in
+  a `request`, or in your code after `rollouts.current(...)`.
+- **Your own components:** the builder does not know them yet. Edit them as JSON; the preview shows their `fallback`.
+- **Tables:** drafts need a new one. Call `createTables()` again, or run `PostgresScreenStore.SCHEMA`; both keep what is there.
+
 ## Your own components
 
 Describe the props once, as a class that both the server and the app use. The compiler then finds typing mistakes on both sides.

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Weft dashboard</title>
+  <link rel="icon" href="logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="dashboard.css">
+</head>
+<body>
+  <header>
+    <a href="#/" class="home"><img src="logo.svg" alt="" width="28" height="28">Screens</a>
+    <h1 id="title"></h1>
+    <span id="saved" role="status"></span>
+    <span id="person"></span>
+  </header>
+  <p id="notice" role="alert" hidden></p>
+  <main id="list" hidden></main>
+  <main id="screen" hidden>
+    <iframe id="builder" title="Builder"></iframe>
+    <aside aria-label="Release and history">
+      <section id="running" hidden></section>
+      <section id="draft"></section>
+      <section><h2>History</h2><ol id="history"></ol></section>
+    </aside>
+  </main>
+  <dialog id="ask" aria-labelledby="ask-title">
+    <form method="dialog"><h2 id="ask-title"></h2><p id="ask-text"></p><div class="row"><button id="ask-yes" value="yes" class="primary"></button><button value="no">Cancel</button></div></form>
+  </dialog>
+  <noscript>The dashboard needs JavaScript.</noscript>
+  <script src="dashboard.js"></script>
+</body>
+</html>

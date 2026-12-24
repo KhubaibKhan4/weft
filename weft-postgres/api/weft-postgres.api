@@ -5,9 +5,13 @@ public final class dev/weft/postgres/PostgresScreenStore : dev/weft/server/Scree
 	public synthetic fun <init> (Ljavax/sql/DataSource;Lkotlinx/coroutines/CoroutineDispatcher;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun count (Ljava/lang/String;Ljava/lang/String;Ljava/util/Set;Ljava/util/Set;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun createTables (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun deleteDraft (Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun draft (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun drafts (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun history (Ljava/lang/String;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun load (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun save (Ldev/weft/server/SavedScreen;Ldev/weft/server/ScreenEvent;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun saveDraft (Ldev/weft/server/ScreenDraft;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun versions (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 

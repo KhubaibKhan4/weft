@@ -58,6 +58,13 @@ public class SavedRollouts(
             else SavedScreen(document.copy(revision = above(old)), push, old?.next, old?.version ?: 0)
         }).published
 
+    /**
+     * Publishes [document] only if the store has no such screen yet, and returns what is published. Use it at startup for screens that people
+     * change in the dashboard, where [publish] would replace their work.
+     */
+    public suspend fun publishFirst(document: Document, push: Set<String> = emptySet(), by: String = "server"): Document =
+        checkNotNull(edit(document.id, "publish", by, about = { it.published }) { old -> old ?: SavedScreen(document.copy(revision = above(null)), push, version = 0) }).published
+
     /** See [Rollouts.start]. */
     public suspend fun start(document: Document, percent: Number, name: String = "next", push: Set<String> = emptySet(), by: String = "server") {
         val share = checked(percent)

@@ -23,6 +23,10 @@ public data class SavedRollout(val document: Document, val percent: Double, val 
 @Serializable
 public data class ScreenEvent(val screen: String, val action: String, val by: String, val at: Long, val detail: String = "", val document: Document? = null)
 
+/** A change that nobody sees yet. [text] is the screen as JSON, and may be broken while someone works on it. */
+@Serializable
+public data class ScreenDraft(val screen: String, val text: String, val by: String, val at: Long, /** Rises by one with every save. */ val version: Long = 1)
+
 /** How many people have the new version, and how many of them reported a problem. */
 public data class RolloutCount(val served: Int, val failing: Int)
 
@@ -43,6 +47,16 @@ public interface ScreenStore {
 
     /** Adds people to the count of the rollout [token], each once, and returns the totals over all servers. Everyone in [failing] is served too. */
     public suspend fun count(id: String, token: String, served: Set<String>, failing: Set<String>): RolloutCount
+
+    /** All drafts, by the name of their screen. */
+    public suspend fun drafts(): List<ScreenDraft>
+    public suspend fun draft(id: String): ScreenDraft?
+
+    /** Saves [draft] if the stored version is still the one before [ScreenDraft.version]. Returns false if someone else saved in between. */
+    public suspend fun saveDraft(draft: ScreenDraft): Boolean
+
+    /** Deletes the draft if it still has this [version]. */
+    public suspend fun deleteDraft(id: String, version: Long): Boolean
 }
 
 /** A store for tests, and for trying things out. It forgets everything when the process ends. */
@@ -50,6 +64,7 @@ public class MemoryScreenStore : ScreenStore {
     private val lock = Mutex()
     private val screens = mutableMapOf<String, SavedScreen>()
     private val events = mutableListOf<ScreenEvent>()
+    private val drafts = mutableMapOf<String, ScreenDraft>()
     private val people = mutableMapOf<String, MutableMap<String, Boolean>>()
 
     override suspend fun versions(): Map<String, Long> = lock.withLock { screens.mapValues { it.value.version } }
@@ -67,4 +82,8 @@ public class MemoryScreenStore : ScreenStore {
         served.forEach { if (it !in all) all[it] = false }; failing.forEach { all[it] = true }
         RolloutCount(all.size, all.count { it.value })
     }
+    override suspend fun drafts(): List<ScreenDraft> = lock.withLock { drafts.values.sortedBy { it.screen } }
+    override suspend fun draft(id: String): ScreenDraft? = lock.withLock { drafts[id] }
+    override suspend fun saveDraft(draft: ScreenDraft): Boolean = lock.withLock { ((drafts[draft.screen]?.version ?: 0) == draft.version - 1).also { if (it) drafts[draft.screen] = draft } }
+    override suspend fun deleteDraft(id: String, version: Long): Boolean = lock.withLock { (drafts[id]?.version == version).also { if (it) drafts -= id } }
 }

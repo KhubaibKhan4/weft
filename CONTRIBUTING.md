@@ -5,7 +5,7 @@ You need JDK 21, and the Android SDK path in `local.properties` (`sdk.dir=...`).
 ## Tests
 
 ```bash
-./gradlew checkKotlinAbi jvmTest :weft-postgres:test :sample-server:test :weft-core:testAndroidHostTest jsTest wasmJsTest iosSimulatorArm64Test
+./gradlew checkKotlinAbi jvmTest :weft-postgres:test :weft-dashboard:test :sample-server:test :weft-core:testAndroidHostTest jsTest wasmJsTest iosSimulatorArm64Test
 ```
 
 With an Android device or emulator connected:
@@ -24,6 +24,7 @@ That uses every connected device. Set `ANDROID_SERIAL` to pick one.
   `./gradlew updateKotlinAbi` and look at the difference: a removed or changed line breaks apps that use the last release.
 - **A sample screen:** run `./gradlew :sample:screenshots` to refresh the pictures in the README.
 - **The playground:** `./gradlew :playground:wasmJsBrowserDevelopmentRun` opens it. The editor is `app.js`; checking, drawing and the builder's edits (`Build.kt`) are Kotlin.
+- **The dashboard:** `./gradlew :weft-dashboard:demo` runs it with made-up screens. Its editor is the playground's page in a frame, packed by `weft-builder`.
 - **A web dependency:** run `./gradlew kotlinUpgradeYarnLock kotlinWasmUpgradeYarnLock` and commit the lock files.
 
 Values in a document come from a server, so no value may crash or freeze the app. New components are covered by the

@@ -1,0 +1,198 @@
+"use strict";
+// Lists the screens, saves drafts and releases them. The editor is the playground's page in a frame; the server checks every permission again.
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k) => k != null)); return e; };
+  let user = { name: "", edit: false, release: false };
+  let id = null, data = null, draft = 0, unsaved = null, timer = 0, saving = null, round = 0;
+
+  async function ask(method, path, body) {
+    let response;
+    try { response = await fetch("api/screens" + path, { method, headers: { "Weft-Dashboard": "1" }, body: body && JSON.stringify(body) }); }
+    catch { throw new Error("The server cannot be reached."); }
+    if (response.status === 401 || response.redirected) throw new Error("You are signed out. Sign in again and reload; keep this tab open until then, so nothing is lost.");
+    const answer = await response.json().catch(() => ({}));
+    if (!response.ok) throw Object.assign(new Error([answer.error ?? "Something went wrong on the server.", ...(answer.issues ?? [])].join("\n• ")), { status: response.status });
+    return answer;
+  }
+  const at = (name) => "/" + encodeURIComponent(name);
+  function notice(text, ...actions) { $("notice").replaceChildren(text ?? "", ...actions.filter(Boolean).map(([label, onclick]) => make("button", { type: "button", textContent: label, onclick }))); $("notice").hidden = !text; }
+  const reload = ["Reload", () => location.reload()];
+
+  function ago(time) {
+    const s = (time - Date.now()) / 1000, format = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+    if (s > -45) return "just now";
+    for (const [unit, size] of [["day", 86400], ["hour", 3600], ["minute", 60]]) if (-s >= size || unit === "minute") return format.format(Math.round(s / size), unit);
+  }
+  const percent = (n) => `${Number(n.toFixed(2))}%`;
+  const people = (n) => n === 1 ? "1 person" : `${n} people`;
+
+  // ---- All screens ----
+  async function showList() {
+    const mine = ++round; const all = await ask("GET", ""); if (mine !== round) return;
+    know(all.user);
+    const rows = all.screens.map((s) => make("li", {}, make("a", { href: "#" + at(s.id) }, make("b", { textContent: s.id }),
+      s.rollout ? make("span", {}, `${percent(s.rollout.percent)} of users see a new version`, s.rollout.failing ? make("span", { className: "bad", textContent: `, ${people(s.rollout.failing)} had a problem` }) : null)
+        : make("span", { className: "soft", textContent: s.published ? "Everyone sees the same version" : "Not released yet" }),
+      make("span", { className: "soft", textContent: s.draft ? `Draft by ${s.draft.by}, ${ago(s.draft.at)}` : "" }))));
+    const name = make("input", { placeholder: "Name, such as home", pattern: "[A-Za-z0-9_\\-][A-Za-z0-9._\\-]*", maxLength: 100, required: true, title: "Letters, digits, dots, dashes and underscores" }); name.setAttribute("aria-label", "Name of the new screen");
+    const add = make("form", { className: "row", onsubmit: (e) => { e.preventDefault(); create(name.value, all.screens); } }, name, make("button", { className: "primary", textContent: "New screen" }));
+    if (document.activeElement?.closest?.("#list form")) return; // do not take the field away from someone who is typing
+    $("list").replaceChildren(...(user.edit ? [add] : []), rows.length ? make("ul", {}, ...rows) : make("p", { className: "soft", textContent: "There are no screens yet." }));
+  }
+  async function create(name, all) {
+    if (all.some((s) => s.id === name)) { location.hash = "#" + at(name); return; }
+    const text = JSON.stringify({ id: name, root: { type: "column", props: { spacing: 12, scroll: true }, modifier: { padding: 16, fillWidth: true }, children: [{ type: "text", props: { text: name, style: "headlineSmall" } }] } }, null, 2);
+    try { await ask("PUT", at(name) + "/draft", { text, version: 0 }); location.hash = "#" + at(name); } catch (e) { notice(e.message); }
+  }
+  function know(next) { user = next; $("person").textContent = user.name + (user.release ? "" : user.edit ? " (can edit)" : " (can look)"); }
+
+  // ---- One screen ----
+  async function showScreen(name) {
+    const mine = ++round; const [all, next] = await Promise.all([ask("GET", ""), ask("GET", at(name))]); if (mine !== round) return;
+    know(all.user); id = name; data = next; draft = next.draft?.version ?? 0; unsaved = null;
+    $("saved").textContent = ""; side();
+    // A new page each time, so no undo step can bring back another screen.
+    $("builder").src = "builder/index.html?embed=" + mine;
+  }
+  function toBuilder(message) { $("builder").contentWindow.postMessage(message, location.origin); }
+  addEventListener("message", (e) => {
+    if (e.origin !== location.origin || e.source !== $("builder").contentWindow || !id) return;
+    if (e.data?.weft === "ready") toBuilder({ weft: "open", text: data.draft?.text ?? data.text, edit: user.edit });
+    if (e.data?.weft === "changed" && user.edit) { unsaved = e.data.text; $("saved").textContent = "Saving…"; clearTimeout(timer); timer = setTimeout(() => save().catch(() => {}), 800); side(); }
+  });
+
+  /** Saves what is on the page. One request at a time, since each has to name the version before it. */
+  async function save() {
+    clearTimeout(timer);
+    while (saving) await saving.catch(() => {});
+    if (unsaved === null) return;
+    const text = unsaved, name = id; unsaved = null;
+    saving = ask("PUT", at(name) + "/draft", { text, version: draft });
+    try {
+      const { version } = await saving; if (name !== id) return;
+      draft = version; data.draft = { text, by: user.name, at: Date.now(), version };
+      if (unsaved === null) $("saved").textContent = "Draft saved";
+      side();
+    } catch (e) {
+      if (name === id) {
+        e.shown = true; unsaved ??= text; $("saved").textContent = "Not saved"; side();
+        if (e.status === 409) conflict(); else notice(e.message, ["Try again", () => { notice(); save().catch(() => {}); }]);
+      }
+      throw e;
+    } finally { saving = null; }
+  }
+
+  /** Someone else saved first. Neither text is lost until this person picks one. */
+  function conflict() {
+    const name = id;
+    notice("Someone else changed this draft while you were editing, so yours is not saved.",
+      ["Open theirs", async () => {
+        if (!await confirm("Open the other draft?", "Your changes since the last save are gone.", "Open theirs", true)) return;
+        unsaved = null; notice(); drawn = ""; showScreen(name).catch((e) => notice(e.message, reload));
+      }],
+      ["Keep mine", async () => {
+        if (!await confirm("Keep your version?", "It replaces the other draft.", "Keep mine", true)) return;
+        try { draft = (await ask("GET", at(name))).draft?.version ?? 0; notice(); await save(); } catch (e) { if (e.status !== 409) notice(e.message, ["Try again", conflict]); }
+      }]);
+  }
+
+  function confirm(title, text, yes, danger) {
+    const box = $("ask"); $("ask-title").textContent = title; $("ask-text").textContent = text; $("ask-yes").textContent = yes; $("ask-yes").className = danger ? "danger" : "primary"; box.returnValue = "no"; box.showModal();
+    return new Promise((done) => box.addEventListener("close", () => done(box.returnValue === "yes"), { once: true }));
+  }
+  /** [body] names the version that was on the page when the person pressed the button, not one that arrived while they were deciding. */
+  async function change(path, body, message) {
+    await ask(path === "draft" ? "DELETE" : "POST", `${at(id)}/${path}`, body);
+    wanted = null;
+    if (path === "release" || path === "draft") draft = 0; // the draft is gone; if someone saved a new one meanwhile, the next look says so
+    await refresh(true); $("saved").textContent = message;
+  }
+  const run = (work) => async (e) => { const b = e?.currentTarget; if (b) b.disabled = true; notice(); try { await work(); } catch (x) { if (!x.shown) notice(x.message, x.status === 409 && reload); } finally { if (b) b.disabled = false; } };
+
+  let wanted = null; // a percentage someone typed and has not used yet
+  function shareField(value) {
+    const input = make("input", { type: "number", min: 0, max: 100, step: "any", value: wanted ?? value, oninput: () => { wanted = input.value; } }); input.setAttribute("aria-label", "Percentage of users"); input.id = "share";
+    return { input, row: make("label", { className: "share" }, input, "% of users") };
+  }
+  function read(input) { if (input.value === "" || !input.checkValidity()) { input.reportValidity(); return null; } return Number(input.value); }
+
+  let drawn = "";
+  /** Draws the column on the right, and leaves it alone while nothing in it changed, so a field keeps what someone types. */
+  function side() {
+    const r = data.rollout, changed = unsaved !== null || data.draft;
+    const now = JSON.stringify([id, user, r, data.version, data.published, changed && (unsaved !== null || [data.draft.by, ago(data.draft.at)]), data.history]);
+    if (now === drawn) return; drawn = now;
+    const focus = document.activeElement?.closest?.("aside") ? document.activeElement : null, key = focus?.id || focus?.textContent;
+
+    $("running").hidden = !r; if (!r) $("running").replaceChildren();
+    if (r) {
+      const share = shareField(r.percent), bar = make("meter", { min: 0, max: 100, value: r.percent }); bar.setAttribute("aria-label", "Share of users with the new version");
+      $("running").replaceChildren(make("h2", { textContent: `${percent(r.percent)} of users see the new version` }), bar,
+        make("p", {}, `${people(r.served)} opened it. `, make("span", { className: r.failing ? "bad" : "soft", textContent: r.failing ? `${people(r.failing)} had a problem.` : "No problems reported." })),
+        ...(user.release ? [make("div", { className: "row" }, share.row, make("button", { type: "button", textContent: "Change", onclick: run(async () => { const p = read(share.input), version = data.version; if (p !== null) await change("percent", { percent: p, version }, "Changed"); }) })),
+          make("p"), make("div", { className: "row" },
+            make("button", { type: "button", className: "primary", textContent: "Give to everyone", onclick: run(async () => { const version = data.version; if (await confirm("Give the new version to everyone?", "It replaces the old version for all users, and the rollout ends.", "Give to everyone")) await change("finish", { version }, "Released to everyone"); }) }),
+            make("button", { type: "button", className: "danger", textContent: "Take back", onclick: run(async () => { if (await confirm("Take the new version back?", "Everyone gets the old version again, also in apps that are open now.", "Take back", true)) await change("rollback", { version: data.version }, "Taken back"); }) }))] : []));
+    }
+
+    const box = [make("h2", { textContent: "Draft" })];
+    if (!changed) box.push(make("p", { className: "soft", textContent: user.edit ? "No changes. Edit the screen and they are saved here, where users do not see them." : "No changes." }));
+    else {
+      box.push(make("p", {}, unsaved !== null ? "You are changing this screen. " : `Saved by ${data.draft.by}, ${ago(data.draft.at)}. `, make("span", { className: "soft", textContent: "Users do not see it yet." })));
+      if (user.release) {
+        const share = shareField(5), some = data.published != null;
+        const go = (p) => run(async () => {
+          const n = p ?? read(share.input); if (n === null) return;
+          const all = n === 100, version = data.version;
+          if (await confirm(all ? "Release to everyone?" : `Release to ${percent(n)} of users?`, all ? "All users get this version now, also in apps that are open." : r ? "It replaces the new version that is out now, and counting problems starts over." : "The others keep the version they have. You can take it back at any time.", "Release")) { await save(); await change("release", { percent: n, draft, version }, "Released"); }
+        });
+        if (some) box.push(make("div", { className: "row" }, r ? null : share.row, r ? make("button", { type: "button", className: "primary", textContent: `Release to the same ${percent(r.percent)}`, onclick: go(r.percent), disabled: r.percent === 100 }) : make("button", { type: "button", className: "primary", textContent: "Release", onclick: go() })), make("p"));
+        if (r) box.push(make("p", { className: "soft", textContent: "To release this to everyone, first give the version above to everyone or take it back." }));
+        else box.push(make("p", {}, make("button", { type: "button", className: some ? "" : "primary", textContent: "Release to everyone", onclick: go(100) })));
+      } else box.push(make("p", { className: "soft", textContent: "Someone who may release can show it to users." }));
+      if (user.edit) box.push(make("button", { type: "button", className: "link", textContent: "Discard draft", onclick: run(async () => {
+        if (!await confirm("Discard this draft?", "The changes are gone for everyone. This cannot be undone.", "Discard", true)) return;
+        clearTimeout(timer); while (saving) await saving.catch(() => {});
+        unsaved = null; if (draft) await change("draft", { version: draft }, "Draft discarded"); else $("saved").textContent = "Draft discarded";
+        side();
+        if (!data.text) location.hash = "#/"; else toBuilder({ weft: "open", text: data.text, edit: user.edit });
+      }) }));
+    }
+    $("draft").replaceChildren(...box);
+
+    const WORDS = { publish: "Released to everyone", start: "Released to", percent: "Changed to", finish: "Gave the new version to everyone", rollback: "Took the new version back" };
+    $("history").replaceChildren(...(data.history.length ? data.history.map((h) => make("li", {}, make("div", { textContent: `${WORDS[h.action] ?? h.action}${h.detail ? (h.action === "rollback" ? ": " : " ") + h.detail : ""}` }),
+      make("div", { className: "soft" }, `${h.by}, ${ago(h.at)}`), user.edit && h.revision != null ? make("button", { type: "button", className: "link", textContent: "Edit this version", onclick: run(async () => {
+        if (changed && !await confirm("Replace the draft?", "The current draft is replaced by this older version. You can undo this in the builder.", "Replace")) return;
+        toBuilder({ weft: "replace", text: (await ask("GET", `${at(id)}/versions/${h.revision}`)).text });
+      }) }) : null)) : [make("li", { className: "soft", textContent: "Not released yet." })]));
+    if (key) [...document.querySelectorAll("aside button, aside input")].find((e) => (e.id || e.textContent) === key)?.focus({ preventScroll: true });
+  }
+
+  /** Looks at what others did. The editor keeps its text; saving says so if someone was faster. */
+  async function refresh(mine) {
+    const name = id, before = draft, next = await ask("GET", at(name)).catch((e) => { if (mine) throw e; return null; });
+    if (!next || name !== id || !mine && (saving || draft !== before)) return; // an own save overtook this answer
+    const theirs = next.draft?.version ?? 0;
+    if (!mine && theirs !== draft && !saving && unsaved === null) notice(next.draft ? `${next.draft.by} saved a newer draft.` : "This draft was released or discarded.", reload);
+    data = next; side();
+  }
+  setInterval(() => { if (document.hidden) return; if (id) { if (!saving) refresh(false); } else showList().catch(() => {}); }, 4000);
+
+  // ---- Which page ----
+  let here = null;
+  async function open() {
+    if (here !== null && location.hash === here) return;
+    // Leaving a screen saves it first, and stays if that fails.
+    if (unsaved !== null || saving) { try { await save(); } catch { history.replaceState(null, "", here); return; } }
+    here = location.hash; wanted = null; notice(); $("saved").textContent = ""; drawn = "";
+    const name = decodeURIComponent(here.replace(/^#\/?/, ""));
+    id = null; $("list").hidden = !!name; $("screen").hidden = !name; $("title").textContent = name; document.title = name ? `${name} · Weft dashboard` : "Weft dashboard";
+    if (!name) $("builder").removeAttribute("src");
+    try { await (name ? showScreen(name) : showList()); } catch (e) { if (name) $("screen").hidden = true; notice(e.message, reload); }
+  }
+  addEventListener("hashchange", open);
+  addEventListener("beforeunload", (e) => { if (unsaved !== null || saving) e.preventDefault(); });
+  open();
+})();

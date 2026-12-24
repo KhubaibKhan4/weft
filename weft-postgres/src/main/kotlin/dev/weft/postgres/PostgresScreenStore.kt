@@ -54,6 +54,18 @@ public class PostgresScreenStore(private val source: DataSource, private val dis
         select("SELECT count(*), count(*) FILTER (WHERE failing) FROM weft_people WHERE screen = ? AND rollout = ?", id, token) { RolloutCount(getInt(1), getInt(2)) }.single()
     }
 
+    override suspend fun drafts(): List<ScreenDraft> = query("SELECT data FROM weft_drafts ORDER BY id") { decode(ScreenDraft.serializer(), getString(1)) }
+
+    override suspend fun draft(id: String): ScreenDraft? = query("SELECT data FROM weft_drafts WHERE id = ?", id) { decode(ScreenDraft.serializer(), getString(1)) }.singleOrNull()
+
+    override suspend fun saveDraft(draft: ScreenDraft): Boolean = transaction {
+        val data = WeftJson.encodeToString(ScreenDraft.serializer(), draft)
+        1 == if (draft.version == 1L) update("INSERT INTO weft_drafts (id, version, data) VALUES (?, 1, ?) ON CONFLICT (id) DO NOTHING", draft.screen, data)
+        else update("UPDATE weft_drafts SET version = ?, data = ? WHERE id = ? AND version = ?", draft.version, data, draft.screen, draft.version - 1)
+    }
+
+    override suspend fun deleteDraft(id: String, version: Long): Boolean = transaction { update("DELETE FROM weft_drafts WHERE id = ? AND version = ?", id, version) == 1 }
+
     private fun hash(token: String, person: String) = MessageDigest.getInstance("SHA-256").digest("$token\u0000$person".encodeToByteArray()).toHexString()
 
     private fun <T> decode(serializer: kotlinx.serialization.KSerializer<T>, text: String): T = WeftJson.decodeFromString(serializer, text)
@@ -81,6 +93,7 @@ public class PostgresScreenStore(private val source: DataSource, private val dis
 CREATE TABLE IF NOT EXISTS weft_screens (id text PRIMARY KEY, version bigint NOT NULL, data text NOT NULL);
 CREATE TABLE IF NOT EXISTS weft_events (number bigserial PRIMARY KEY, screen text NOT NULL, at bigint NOT NULL, data text NOT NULL);
 CREATE INDEX IF NOT EXISTS weft_events_screen ON weft_events (screen, number DESC);
+CREATE TABLE IF NOT EXISTS weft_drafts (id text PRIMARY KEY, version bigint NOT NULL, data text NOT NULL);
 CREATE TABLE IF NOT EXISTS weft_people (screen text, rollout text, person text, failing boolean NOT NULL, PRIMARY KEY (screen, rollout, person));
 """
     }

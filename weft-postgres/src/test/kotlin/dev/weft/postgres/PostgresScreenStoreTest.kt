@@ -20,6 +20,11 @@ class PostgresScreenStoreTest {
         val b = server(); b.sync(); assertEquals(users.map { a.current(id, it) }, users.map { b.current(id, it) }); assertEquals(first, b.current(id, null))
         assertEquals(listOf("start", "publish"), b.history(id).map { it.action }); assertEquals("ann", b.history(id).last().by); assertEquals(1, b.history(id, 1).size)
     }
+    @Test fun draftsAreNeverOverwrittenByAccident() = test {
+        val store = PostgresScreenStore(db.postgresDatabase); val first = ScreenDraft(id, "{ not json", "ann", 5); assertNull(store.draft(id)); assertFalse(store.saveDraft(first.copy(version = 2)))
+        assertEquals(1, List(5) { async { store.saveDraft(first.copy(by = "p$it")) } }.awaitAll().count { it }); val mine = store.draft(id)!!.copy(text = "{}", version = 2); assertTrue(store.saveDraft(mine)); assertFalse(store.saveDraft(mine))
+        assertEquals(mine, store.drafts().single { it.screen == id }); assertFalse(store.deleteDraft(id, 1)); assertTrue(store.deleteDraft(id, 2)); assertNull(store.draft(id))
+    }
     @Test fun everyChangeIsKept() = test {
         val servers = List(6) { server() }; servers[0].publish(shop("old")); servers.mapIndexed { i, s -> async(Dispatchers.IO) { repeat(3) { n -> s.publish(shop("v$i.$n")) } } }.awaitAll()
         servers.forEach { it.sync() }; assertEquals(1, servers.map { it.current(id, null) }.distinct().size); assertEquals(19, servers[0].history(id).size)
