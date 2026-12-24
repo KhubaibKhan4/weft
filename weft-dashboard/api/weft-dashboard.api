@@ -1,0 +1,21 @@
+public final class dev/weft/dashboard/DashboardKt {
+	public static final fun weftDashboard (Lio/ktor/server/routing/Route;Ldev/weft/server/SavedRollouts;Ldev/weft/server/ScreenStore;Ldev/weft/core/Linter;Ldev/weft/core/Limits;Lkotlin/jvm/functions/Function2;)V
+	public static synthetic fun weftDashboard$default (Lio/ktor/server/routing/Route;Ldev/weft/server/SavedRollouts;Ldev/weft/server/ScreenStore;Ldev/weft/core/Linter;Ldev/weft/core/Limits;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
+}
+
+public final class dev/weft/dashboard/DashboardUser {
+	public fun <init> (Ljava/lang/String;ZZ)V
+	public synthetic fun <init> (Ljava/lang/String;ZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Z
+	public final fun component3 ()Z
+	public final fun copy (Ljava/lang/String;ZZ)Ldev/weft/dashboard/DashboardUser;
+	public static synthetic fun copy$default (Ldev/weft/dashboard/DashboardUser;Ljava/lang/String;ZZILjava/lang/Object;)Ldev/weft/dashboard/DashboardUser;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCanEdit ()Z
+	public final fun getCanRelease ()Z
+	public final fun getName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+

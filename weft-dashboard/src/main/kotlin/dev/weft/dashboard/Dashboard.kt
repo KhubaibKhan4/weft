@@ -1,0 +1,108 @@
+package dev.weft.dashboard
+
+import dev.weft.core.*
+import dev.weft.server.*
+import io.ktor.http.*
+import io.ktor.server.application.*
+import io.ktor.server.request.*
+import io.ktor.server.response.*
+import io.ktor.server.routing.*
+import io.ktor.utils.io.*
+import kotlinx.io.readByteArray
+import kotlinx.serialization.json.*
+
+/** Someone who may open the dashboard. Everyone can look. [name] goes into the history. */
+public data class DashboardUser(
+    val name: String,
+    /** May change drafts, which users of the app do not see. */
+    val canEdit: Boolean = false,
+    /** May change what users of the app see. */
+    val canRelease: Boolean = false,
+)
+
+/**
+ * A page that lists the screens in [store], edits drafts in the builder, and releases them to some users or to everyone. Put it in a route
+ * of its own, such as `route("/weft") { weftDashboard(...) }`.
+ *
+ * [user] decides who gets in, from your own login. Return null to refuse. If it sends an answer itself, such as a redirect to a login page,
+ * that answer is used.
+ *
+ * [rollouts] has to use the same [store].
+ */
+public fun Route.weftDashboard(
+    rollouts: SavedRollouts,
+    store: ScreenStore,
+    /** Errors it finds block a release. Give it your own components too. */
+    linter: Linter = Linter(),
+    limits: Limits = Limits(),
+    user: suspend (ApplicationCall) -> DashboardUser?,
+) {
+    val api = DashboardApi(rollouts, store, linter, limits)
+
+    suspend fun RoutingContext.signedIn(): DashboardUser? {
+        call.response.headers.append(HttpHeaders.CacheControl, "no-store", safeOnly = false)
+        val person = user(call)
+        if (person == null && !call.response.isSent) call.respondText("Sign in to use the dashboard.", status = HttpStatusCode.Unauthorized)
+        return person
+    }
+
+    fun read(path: String, work: suspend RoutingContext.(DashboardUser) -> JsonObject) = get(path) { signedIn()?.let { answer { work(it) } } }
+
+    fun write(path: String, method: HttpMethod, allowed: (DashboardUser) -> Boolean, work: suspend RoutingContext.(DashboardUser, JsonObject) -> JsonObject) = route(path, method) {
+        handle {
+            val person = signedIn() ?: return@handle
+            answer {
+                // Another site can send a form with this person's cookies, but not this header.
+                if (call.request.headers["Weft-Dashboard"] == null || call.request.headers["Sec-Fetch-Site"].let { it != null && it != "same-origin" }) refuse(403, "This request did not come from the dashboard.")
+                if (!allowed(person)) refuse(403, "You do not have permission to do this.")
+                val bytes = call.receiveChannel().readRemaining(limits.maxPayloadChars * 4L + 1).readByteArray()
+                if (bytes.size > limits.maxPayloadChars * 4L) refuse(413, "This screen is too large.")
+                val body = try { if (bytes.isEmpty()) JsonObject(emptyMap()) else Json.parseToJsonElement(bytes.decodeToString()).jsonObject } catch (_: IllegalArgumentException) { refuse(400, "This request is not valid JSON.") }
+                work(person, body)
+            }
+        }
+    }
+
+    read("/api/screens") { api.list(it) }
+    read("/api/screens/{id}") { api.screen(id()) }
+    read("/api/screens/{id}/versions/{revision}") { api.version(id(), call.parameters["revision"]?.toLongOrNull()) }
+    write("/api/screens/{id}/draft", HttpMethod.Put, { it.canEdit }) { person, body -> api.save(id(), body, person) }
+    write("/api/screens/{id}/draft", HttpMethod.Delete, { it.canEdit }) { _, body -> api.discard(id(), body) }
+    write("/api/screens/{id}/release", HttpMethod.Post, { it.canRelease }) { person, body -> api.release(id(), body, person) }
+    write("/api/screens/{id}/percent", HttpMethod.Post, { it.canRelease }) { person, body -> api.percent(id(), body, person) }
+    write("/api/screens/{id}/finish", HttpMethod.Post, { it.canRelease }) { person, body -> api.end(id(), body, person, finish = true) }
+    write("/api/screens/{id}/rollback", HttpMethod.Post, { it.canRelease }) { person, body -> api.end(id(), body, person, finish = false) }
+
+    get("{path...}") {
+        signedIn() ?: return@get
+        val path = call.parameters.getAll("path").orEmpty().joinToString("/")
+        // The page's own links are relative, so its address has to end with a slash.
+        if (path.isEmpty() && !call.request.path().endsWith("/")) return@get call.respondRedirect(call.request.path() + "/")
+        val name = path.ifEmpty { "index.html" }
+        val bytes = name.takeIf { n -> n.split('/').all { SAFE.matches(it) } }?.let { DashboardUser::class.java.getResourceAsStream("/weft-dashboard/$it") }?.use { it.readBytes() }
+            ?: return@get call.respondText("Not found", status = HttpStatusCode.NotFound)
+        call.response.headers.append("X-Content-Type-Options", "nosniff")
+        call.response.headers.append("Referrer-Policy", "no-referrer")
+        // Only the page itself may show the builder in a frame, and nobody else may frame the page.
+        call.response.headers.append("Content-Security-Policy", if (name.startsWith("builder/")) "frame-ancestors 'self'" else "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+        call.respondBytes(bytes, TYPES[name.substringAfterLast('.')] ?: ContentType.Application.OctetStream)
+    }
+}
+
+private val SAFE = Regex("[A-Za-z0-9_-][A-Za-z0-9._-]*")
+private val TYPES = mapOf(
+    "html" to ContentType.Text.Html.withCharset(Charsets.UTF_8), "js" to ContentType.Text.JavaScript.withCharset(Charsets.UTF_8), "css" to ContentType.Text.CSS.withCharset(Charsets.UTF_8),
+    "svg" to ContentType.Image.SVG, "png" to ContentType.Image.PNG, "wasm" to ContentType("application", "wasm"), "ttf" to ContentType("font", "ttf"),
+)
+
+private fun RoutingContext.id(): String = call.parameters["id"].orEmpty().also { if (!SAFE.matches(it) || it.length > 100) refuse(400, "A screen's name can have letters, digits, dots, dashes and underscores.") }
+
+internal class Refused(val status: Int, message: String, val issues: List<Finding> = emptyList()) : Exception(message)
+internal fun refuse(status: Int, message: String, issues: List<Finding> = emptyList()): Nothing = throw Refused(status, message, issues)
+
+private suspend fun RoutingContext.answer(work: suspend () -> JsonObject) {
+    val (status, body) = try { 200 to work() } catch (e: Refused) {
+        e.status to buildJsonObject { put("error", e.message); if (e.issues.isNotEmpty()) putJsonArray("issues") { e.issues.forEach { add(it.message) } } }
+    }
+    call.respondText(body.toString(), ContentType.Application.Json, HttpStatusCode.fromValue(status))
+}

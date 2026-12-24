@@ -93,6 +93,8 @@ main:has(#device[data-device=tablet], #device[data-device=desktop]) { grid-templ
 dialog { max-width: min(600px, calc(100vw - 32px)); padding: 24px; border: 1px solid var(--line); border-radius: 18px; background: var(--card); color: var(--text); box-shadow: 0 30px 80px #0007; } dialog::backdrop { background: #0007; }
 dialog h2 { margin: 0 0 6px; font-size: 20px; } dialog pre { margin: 10px 0; padding: 12px 14px; overflow-x: auto; border-radius: 10px; background: var(--bg); font: 13px/20px var(--mono); } dialog form { display: flex; gap: 8px; margin-top: 18px; }
 [hidden] { display: none !important; }
+[data-embed] :is(header, #gallery) { display: none; }
+[data-embed]:has(#parts[hidden]) main { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr) !important; }
 @keyframes beat { 50% { opacity: .25; } } @keyframes drop { from { opacity: 0; transform: translateY(-8px); } }
 @media (max-width: 1100px) { main, main:has(#device[data-device=tablet], #device[data-device=desktop]) { grid-template-columns: 116px minmax(0, 1fr) minmax(0, 1.2fr); } .title p { display: none; } }
 @media (max-width: 800px) {
@@ -100,6 +102,6 @@ dialog h2 { margin: 0 0 6px; font-size: 20px; } dialog pre { margin: 10px 0; pad
   main { display: flex !important; flex-direction: column; }
   #gallery { flex-direction: row; overflow: auto hidden; border-right: 0; } #gallery button { width: 92px; white-space: normal; line-height: 1.25; justify-content: flex-start; }
   #parts { flex-flow: row wrap; border-right: 0; max-height: 210px; } #parts p, #parts h2 { width: 100%; } #form { flex: none; max-height: none; }
-  .right { order: 1; } #stage { height: min(700px, 82vh); flex: none; padding-inline: 12px; } .left { order: 2; border-right: 0; } #editor { flex: none; height: 60vh; }
+  .right { order: 1; } .right .bar { flex-wrap: wrap; } #stage { height: min(700px, 82vh); flex: none; padding-inline: 12px; } .left { order: 2; border-right: 0; } #editor { flex: none; height: 60vh; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }

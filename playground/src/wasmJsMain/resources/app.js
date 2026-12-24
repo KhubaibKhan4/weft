@@ -6,6 +6,10 @@
   const MAX_SHARED = 1_000_000; // characters, so a small link cannot unpack into a huge text
   const DRAFT = "weft-playground";
   let weft = null, bad = new Set(), fresh = new Set(), timer = 0;
+  // Inside the dashboard, that page hands over the text and saves it.
+  const embedded = parent !== window && new URLSearchParams(location.search).has("embed");
+  document.documentElement.toggleAttribute("data-embed", embedded);
+  let given = null;
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
   // ---- Editor ----
@@ -66,6 +70,7 @@
     record(kind); kind = "";
     if (!weft) return repaint();
     const { ok, issues, look } = JSON.parse(weft.edit(source.value));
+    if (embedded && given !== null && source.value !== given) { given = source.value; parent.postMessage({ weft: "changed", text: given }, location.origin); }
     if (look) showLook(look);
     bad = new Set(issues.filter((i) => i.severity === "error").map((i) => i.line));
     repaint();
@@ -99,7 +104,7 @@
   function typed() { timer = 0; kind = "type"; save(); apply(); }
   /** Lets the builder see what was typed a moment ago. */
   function flush() { if (timer) { clearTimeout(timer); typed(); } }
-  function save() { try { sessionStorage.setItem(DRAFT, source.value); } catch { /* private windows may refuse */ } }
+  function save() { if (!embedded) try { sessionStorage.setItem(DRAFT, source.value); } catch { /* private windows may refuse */ } }
 
   // ---- Share links: the whole screen, compressed, after the # that browsers never send to a server ----
   async function pack(text) {
@@ -120,7 +125,7 @@
   }
   async function shared() {
     const code = location.hash.match(/^#s=([\w-]+)$/)?.[1];
-    if (!code) return null;
+    if (!code || embedded) return null;
     try { return await unpack(code); } catch { status("That link is damaged, so it was not opened."); return null; }
   }
   $("share").onclick = async () => {
@@ -342,7 +347,7 @@
   };
   globalThis.playgroundReady = async (api) => {
     weft = api; setUpBuilder();
-    $("gallery").replaceChildren(...api.samples.map(({ name, image }) => {
+    if (!embedded) $("gallery").replaceChildren(...api.samples.map(({ name, image }) => {
       const b = document.createElement("button"), img = document.createElement("img");
       b.type = "button"; b.dataset.name = name; img.src = image; img.alt = ""; img.width = 312; img.height = 448;
       b.append(img, name); b.onclick = () => choose(name);
@@ -351,11 +356,19 @@
     $("live").disabled = false; api.statusBar(true);
     if (matchMedia("(prefers-color-scheme: dark)").matches) setDark(true);
     restart();
+    if (embedded) return parent.postMessage({ weft: "ready" }, location.origin);
     let draft = null; try { draft = sessionStorage.getItem(DRAFT); } catch { /* as above */ }
     const text = await shared() ?? draft ?? api.sample(api.samples[0].name);
     setText(text); mark(api.samples.find(({ name }) => api.sample(name) === text)?.name);
     $("loading").hidden = true;
   };
+  addEventListener("message", (e) => {
+    if (!embedded || e.source !== parent || e.origin !== location.origin || !weft) return;
+    if (e.data?.weft === "open") {
+      given = e.data.text; past.length = 0; at = -1; lastKind = ""; source.readOnly = !e.data.edit; $("build").disabled = $("format").disabled = $("look").disabled = !e.data.edit;
+      setText(given); restart(); $("loading").hidden = true; if (e.data.edit && !building) setBuilding(true);
+    } else if (e.data?.weft === "replace") update(e.data.text);
+  });
   const stopped = () => { const p = $("loading"); p.textContent = "The preview stopped working. Reload the page to continue; your text is kept."; p.hidden = false; $("preview").hidden = true; save(); };
   addEventListener("error", (e) => { if (e.error instanceof WebAssembly.RuntimeError || e.error instanceof WebAssembly.Exception || e.error instanceof WebAssembly.CompileError) stopped(); });
   addEventListener("unhandledrejection", stopped);

@@ -12,9 +12,13 @@ open annotation class dev.weft.server/WeftDsl : kotlin/Annotation { // dev.weft.
 
 abstract interface dev.weft.server/ScreenStore { // dev.weft.server/ScreenStore|null[0]
     abstract suspend fun count(kotlin/String, kotlin/String, kotlin.collections/Set<kotlin/String>, kotlin.collections/Set<kotlin/String>): dev.weft.server/RolloutCount // dev.weft.server/ScreenStore.count|count(kotlin.String;kotlin.String;kotlin.collections.Set<kotlin.String>;kotlin.collections.Set<kotlin.String>){}[0]
+    abstract suspend fun deleteDraft(kotlin/String, kotlin/Long): kotlin/Boolean // dev.weft.server/ScreenStore.deleteDraft|deleteDraft(kotlin.String;kotlin.Long){}[0]
+    abstract suspend fun draft(kotlin/String): dev.weft.server/ScreenDraft? // dev.weft.server/ScreenStore.draft|draft(kotlin.String){}[0]
+    abstract suspend fun drafts(): kotlin.collections/List<dev.weft.server/ScreenDraft> // dev.weft.server/ScreenStore.drafts|drafts(){}[0]
     abstract suspend fun history(kotlin/String, kotlin/Int = ...): kotlin.collections/List<dev.weft.server/ScreenEvent> // dev.weft.server/ScreenStore.history|history(kotlin.String;kotlin.Int){}[0]
     abstract suspend fun load(kotlin/String): dev.weft.server/SavedScreen? // dev.weft.server/ScreenStore.load|load(kotlin.String){}[0]
     abstract suspend fun save(dev.weft.server/SavedScreen, dev.weft.server/ScreenEvent): kotlin/Boolean // dev.weft.server/ScreenStore.save|save(dev.weft.server.SavedScreen;dev.weft.server.ScreenEvent){}[0]
+    abstract suspend fun saveDraft(dev.weft.server/ScreenDraft): kotlin/Boolean // dev.weft.server/ScreenStore.saveDraft|saveDraft(dev.weft.server.ScreenDraft){}[0]
     abstract suspend fun versions(): kotlin.collections/Map<kotlin/String, kotlin/Long> // dev.weft.server/ScreenStore.versions|versions(){}[0]
 }
 
@@ -119,9 +123,13 @@ final class dev.weft.server/MemoryScreenStore : dev.weft.server/ScreenStore { //
     constructor <init>() // dev.weft.server/MemoryScreenStore.<init>|<init>(){}[0]
 
     final suspend fun count(kotlin/String, kotlin/String, kotlin.collections/Set<kotlin/String>, kotlin.collections/Set<kotlin/String>): dev.weft.server/RolloutCount // dev.weft.server/MemoryScreenStore.count|count(kotlin.String;kotlin.String;kotlin.collections.Set<kotlin.String>;kotlin.collections.Set<kotlin.String>){}[0]
+    final suspend fun deleteDraft(kotlin/String, kotlin/Long): kotlin/Boolean // dev.weft.server/MemoryScreenStore.deleteDraft|deleteDraft(kotlin.String;kotlin.Long){}[0]
+    final suspend fun draft(kotlin/String): dev.weft.server/ScreenDraft? // dev.weft.server/MemoryScreenStore.draft|draft(kotlin.String){}[0]
+    final suspend fun drafts(): kotlin.collections/List<dev.weft.server/ScreenDraft> // dev.weft.server/MemoryScreenStore.drafts|drafts(){}[0]
     final suspend fun history(kotlin/String, kotlin/Int): kotlin.collections/List<dev.weft.server/ScreenEvent> // dev.weft.server/MemoryScreenStore.history|history(kotlin.String;kotlin.Int){}[0]
     final suspend fun load(kotlin/String): dev.weft.server/SavedScreen? // dev.weft.server/MemoryScreenStore.load|load(kotlin.String){}[0]
     final suspend fun save(dev.weft.server/SavedScreen, dev.weft.server/ScreenEvent): kotlin/Boolean // dev.weft.server/MemoryScreenStore.save|save(dev.weft.server.SavedScreen;dev.weft.server.ScreenEvent){}[0]
+    final suspend fun saveDraft(dev.weft.server/ScreenDraft): kotlin/Boolean // dev.weft.server/MemoryScreenStore.saveDraft|saveDraft(dev.weft.server.ScreenDraft){}[0]
     final suspend fun versions(): kotlin.collections/Map<kotlin/String, kotlin/Long> // dev.weft.server/MemoryScreenStore.versions|versions(){}[0]
 }
 
@@ -282,6 +290,7 @@ final class dev.weft.server/SavedRollouts { // dev.weft.server/SavedRollouts|nul
     final suspend fun percent(kotlin/String, kotlin/Number, kotlin/String = ...): kotlin/Boolean // dev.weft.server/SavedRollouts.percent|percent(kotlin.String;kotlin.Number;kotlin.String){}[0]
     final suspend fun problem(dev.weft.core/ProblemReport, kotlin/String): kotlin/Boolean // dev.weft.server/SavedRollouts.problem|problem(dev.weft.core.ProblemReport;kotlin.String){}[0]
     final suspend fun publish(dev.weft.core/Document, kotlin.collections/Set<kotlin/String> = ..., kotlin/String = ...): dev.weft.core/Document // dev.weft.server/SavedRollouts.publish|publish(dev.weft.core.Document;kotlin.collections.Set<kotlin.String>;kotlin.String){}[0]
+    final suspend fun publishFirst(dev.weft.core/Document, kotlin.collections/Set<kotlin/String> = ..., kotlin/String = ...): dev.weft.core/Document // dev.weft.server/SavedRollouts.publishFirst|publishFirst(dev.weft.core.Document;kotlin.collections.Set<kotlin.String>;kotlin.String){}[0]
     final suspend fun rollback(kotlin/String, kotlin/String = ..., kotlin/String = ...): kotlin/Boolean // dev.weft.server/SavedRollouts.rollback|rollback(kotlin.String;kotlin.String;kotlin.String){}[0]
     final suspend fun start(dev.weft.core/Document, kotlin/Number, kotlin/String = ..., kotlin.collections/Set<kotlin/String> = ..., kotlin/String = ...) // dev.weft.server/SavedRollouts.start|start(dev.weft.core.Document;kotlin.Number;kotlin.String;kotlin.collections.Set<kotlin.String>;kotlin.String){}[0]
     final suspend fun status(kotlin/String): dev.weft.server/RolloutStatus? // dev.weft.server/SavedRollouts.status|status(kotlin.String){}[0]
@@ -324,6 +333,44 @@ final class dev.weft.server/SavedScreen { // dev.weft.server/SavedScreen|null[0]
         final val $childSerializers // dev.weft.server/SavedScreen.Companion.$childSerializers|{}$childSerializers[0]
 
         final fun serializer(): kotlinx.serialization/KSerializer<dev.weft.server/SavedScreen> // dev.weft.server/SavedScreen.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class dev.weft.server/ScreenDraft { // dev.weft.server/ScreenDraft|null[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin/String, kotlin/Long, kotlin/Long = ...) // dev.weft.server/ScreenDraft.<init>|<init>(kotlin.String;kotlin.String;kotlin.String;kotlin.Long;kotlin.Long){}[0]
+
+    final val at // dev.weft.server/ScreenDraft.at|{}at[0]
+        final fun <get-at>(): kotlin/Long // dev.weft.server/ScreenDraft.at.<get-at>|<get-at>(){}[0]
+    final val by // dev.weft.server/ScreenDraft.by|{}by[0]
+        final fun <get-by>(): kotlin/String // dev.weft.server/ScreenDraft.by.<get-by>|<get-by>(){}[0]
+    final val screen // dev.weft.server/ScreenDraft.screen|{}screen[0]
+        final fun <get-screen>(): kotlin/String // dev.weft.server/ScreenDraft.screen.<get-screen>|<get-screen>(){}[0]
+    final val text // dev.weft.server/ScreenDraft.text|{}text[0]
+        final fun <get-text>(): kotlin/String // dev.weft.server/ScreenDraft.text.<get-text>|<get-text>(){}[0]
+    final val version // dev.weft.server/ScreenDraft.version|{}version[0]
+        final fun <get-version>(): kotlin/Long // dev.weft.server/ScreenDraft.version.<get-version>|<get-version>(){}[0]
+
+    final fun component1(): kotlin/String // dev.weft.server/ScreenDraft.component1|component1(){}[0]
+    final fun component2(): kotlin/String // dev.weft.server/ScreenDraft.component2|component2(){}[0]
+    final fun component3(): kotlin/String // dev.weft.server/ScreenDraft.component3|component3(){}[0]
+    final fun component4(): kotlin/Long // dev.weft.server/ScreenDraft.component4|component4(){}[0]
+    final fun component5(): kotlin/Long // dev.weft.server/ScreenDraft.component5|component5(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/Long = ..., kotlin/Long = ...): dev.weft.server/ScreenDraft // dev.weft.server/ScreenDraft.copy|copy(kotlin.String;kotlin.String;kotlin.String;kotlin.Long;kotlin.Long){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // dev.weft.server/ScreenDraft.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // dev.weft.server/ScreenDraft.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // dev.weft.server/ScreenDraft.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<dev.weft.server/ScreenDraft> { // dev.weft.server/ScreenDraft.$serializer|null[0]
+        final val descriptor // dev.weft.server/ScreenDraft.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // dev.weft.server/ScreenDraft.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // dev.weft.server/ScreenDraft.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): dev.weft.server/ScreenDraft // dev.weft.server/ScreenDraft.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, dev.weft.server/ScreenDraft) // dev.weft.server/ScreenDraft.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;dev.weft.server.ScreenDraft){}[0]
+    }
+
+    final object Companion { // dev.weft.server/ScreenDraft.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<dev.weft.server/ScreenDraft> // dev.weft.server/ScreenDraft.Companion.serializer|serializer(){}[0]
     }
 }
 

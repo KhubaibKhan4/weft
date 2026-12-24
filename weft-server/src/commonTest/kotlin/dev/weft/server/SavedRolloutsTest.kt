@@ -23,6 +23,14 @@ class SavedRolloutsTest {
         assertEquals(listOf("finish", "start", "publish"), a.history("shop").map { it.action }); assertEquals("ann" to "30%", a.history("shop")[1].let { it.by to it.detail }); assertEquals("new", a.history("shop", 1).single().document!!.title)
         assertFailsWith<IllegalArgumentException> { a.percent("shop", 101) }
     }
+    @Test fun startingAServerKeepsWhatPeopleReleased() = runTest {
+        val a = server(); assertEquals("code", a.publishFirst(shop("code")).title); a.publish(shop("dashboard"), by = "ann")
+        val b = server(); assertEquals("dashboard", b.publishFirst(shop("code 2")).title); assertEquals("dashboard", b.current("shop", null)!!.title); assertEquals(2, store.history("shop").size)
+    }
+    @Test fun draftsAreNeverOverwrittenByAccident() = runTest {
+        val first = ScreenDraft("shop", "{", "ann", 5); assertFalse(store.saveDraft(first.copy(version = 2))); assertTrue(store.saveDraft(first)); assertFalse(store.saveDraft(first)); assertTrue(store.saveDraft(first.copy(version = 2)))
+        assertEquals(listOf(2L), store.drafts().map { it.version }); assertFalse(store.deleteDraft("shop", 1)); assertTrue(store.deleteDraft("shop", 2)); assertNull(store.draft("shop"))
+    }
     @Test fun openScreensMoveBetweenServers() = runTest {
         val a = server(); val b = server(); a.publish(shop("old")); a.start(shop("new"), 0); b.sync(); val from = listOf(a, b)
         val session = WeftSession(b.current("shop", "ann")!!, WeftConfig(), backgroundScope); session["query"] = "tea"; val revisions = mutableListOf(session.document.value.revision)
