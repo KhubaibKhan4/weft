@@ -4,8 +4,10 @@ import dev.weft.core.*
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeoutConfig
 import io.ktor.client.plugins.expectSuccess
+import io.ktor.client.plugins.onUpload
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.*
+import io.ktor.client.request.forms.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.http.content.TextContent
@@ -36,8 +38,27 @@ public class KtorTransport(private val client: HttpClient, private val headers: 
                 setBody(TextContent(body, ContentType.parse(type)))
             }
         }
-        dev.weft.core.HttpResponse(response.status.value, response.bodyAsText(), response.headers.entries().associate { it.key to it.value.joinToString(",") })
+        response.plain()
     }
+
+    override suspend fun upload(request: dev.weft.core.HttpRequest, file: PickedFile, field: String, onProgress: (Float) -> Unit): dev.weft.core.HttpResponse = unreachable {
+        val extra = headers(request)
+        client.request(request.url) {
+            expectSuccess = false
+            method = HttpMethod.parse(request.method)
+            // The form sets its own type, with the boundary in it.
+            (request.headers + extra).filterKeys { !it.equals(HttpHeaders.ContentType, ignoreCase = true) }.forEach { (k, v) -> header(k, v) }
+            setBody(MultiPartFormDataContent(formData {
+                append(field, file.bytes, Headers.build {
+                    append(HttpHeaders.ContentType, runCatching { ContentType.parse(file.type) }.getOrDefault(ContentType.Application.OctetStream).toString())
+                    append(HttpHeaders.ContentDisposition, "filename=\"" + file.name.filter { it >= ' ' && it != '"' && it != '\\' }.ifEmpty { "file" } + "\"")
+                })
+            }))
+            onUpload { sent, total -> if (total != null && total > 0) onProgress(sent.toFloat() / total) }
+        }.plain()
+    }
+
+    private suspend fun io.ktor.client.statement.HttpResponse.plain() = dev.weft.core.HttpResponse(this.status.value, this.bodyAsText(), this.headers.entries().associate { it.key to it.value.joinToString(",") })
 }
 
 /** Engines report connection failures with different types per platform, so anything thrown before a reply counts as offline. */

@@ -16,6 +16,14 @@ class KtorTest {
         assertEquals(201, r.status); assertEquals("""{"m":"POST","a":"Bearer x","b":{"n":1}}""", r.body)
         assertEquals(500, KtorTransport(HttpClient(MockEngine { respondError(HttpStatusCode.InternalServerError) })).send(dev.weft.core.HttpRequest("https://a.test/")).status)
     }
+    @Test fun uploadsAsAForm() = runTest {
+        var type = ""; var body = ""; var auth: String? = null; val progress = mutableListOf<Float>()
+        val engine = MockEngine { r -> type = r.body.contentType.toString(); auth = r.headers["Authorization"]; body = r.body.toByteArray().decodeToString(); respond("""{"id":1}""") }
+        val file = PickedFile("a\"\r\nX: y.txt", "text/plain", "hello".encodeToByteArray())
+        val r = KtorTransport(HttpClient(engine)) { mapOf("Authorization" to "Bearer x", "Content-Type" to "application/json") }.upload(dev.weft.core.HttpRequest("https://a.test/x", "POST"), file, "photo") { progress += it }
+        assertEquals("""{"id":1}""", r.body); assertTrue(type.startsWith("multipart/form-data; boundary="), type); assertEquals("Bearer x", auth)
+        assertTrue("hello" in body && "name=photo" in body.replace("\"", "") && "filename=\"aX: y.txt\"" in body && "text/plain" in body, body); assertFalse("\nX: y" in body, "a name cannot add a header")
+    }
     @Test fun failuresBecomeOffline() = runTest {
         assertFailsWith<OfflineException> { KtorTransport(HttpClient(MockEngine { throw IllegalStateException("no route") })).send(dev.weft.core.HttpRequest("https://a.test/")) }
     }

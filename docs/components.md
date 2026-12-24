@@ -1,6 +1,6 @@
 # Components
 
-Generated from `Catalog.Default`: 107 components. `*` marks a required prop.
+Generated from `Catalog.Default`: 108 components. `*` marks a required prop.
 Every component also accepts the events `click`, `longPress`, `doubleClick`, `hoverStart`, `hoverEnd`, `appear` and `disappear`.
 
 | Component | What it does | Props | Events | Slots |
@@ -42,6 +42,7 @@ Every component also accepts the events `click`, `longPress`, `doubleClick`, `ho
 | `dropdown` | Menu of options. | `bind*` `label` `rules` `enabled` `options*` `placeholder` | `change` |  |
 | `emptyState` | Placeholder for empty content. | `title*` `text` `icon` |  |  |
 | `fab` | Floating action button. | `icon*` `alt*` `text` | `click` |  |
+| `filePicker` | Chooses a file or photo and uploads it as a form field. `bind` receives the server's answer. `accept` lists types such as image/png or image/*, separated by commas. `uploads` in expressions has the progress per path. | `url*` `bind*` `label` `rules` `enabled` `text` `accept` `maxBytes` `field` `offline` | `change` `error` |  |
 | `flipCard` | Two-sided card that turns when tapped. | `bind` | `change` | `front` `back` |
 | `flowColumn` | Column that wraps. | `spacing` `runSpacing` |  |  |
 | `flowRow` | Row that wraps. | `spacing` `runSpacing` |  |  |

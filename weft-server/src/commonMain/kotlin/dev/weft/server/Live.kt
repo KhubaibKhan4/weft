@@ -27,16 +27,31 @@ public class LiveDocuments(
      * New values in `state` reach only users who have not changed them. List the paths the server owns, such as a like
      * count, in [push] to overwrite what the client has. Give screens that differ per user their own [key].
      */
-    public fun publish(document: Document, push: Set<String> = emptySet(), key: String = document.id): Document {
+    public fun publish(document: Document, push: Set<String> = emptySet(), key: String = document.id): Document = publish(document, push, key, after = 0)
+
+    /** The new revision is also higher than [after]. */
+    internal fun publish(document: Document, push: Set<String>, key: String, after: Long): Document {
         lateinit var result: Document
         entries.update { all ->
             val old = all[key]; val last = old?.versions?.last()
             if (last != null && last == document.copy(revision = last.revision) && old.push == push) { result = last; return@update all }
-            result = document.copy(revision = maxOf(clock(), (last?.revision ?: 0) + 1))
+            result = document.copy(revision = maxOf(clock(), (last?.revision ?: 0) + 1, after + 1))
             all + (key to Entry((old?.versions.orEmpty() + result).takeLast(history.coerceAtLeast(1)), push))
         }
         return result
     }
+
+    /** Gives the current version a revision above [after], for clients that come from another version of the screen. */
+    internal fun lift(key: String, after: Long) = entries.update { all ->
+        val old = all[key]; val last = old?.versions?.last()
+        if (last == null || last.revision > after) all else all + (key to old.copy(versions = (old.versions + last.copy(revision = maxOf(clock(), after + 1))).takeLast(history.coerceAtLeast(1))))
+    }
+
+    /** Whether [revision] is one that clients of [key] may still have. */
+    internal fun has(key: String, revision: Long): Boolean = entries.value[key]?.versions.orEmpty().any { it.revision == revision }
+
+    /** Emits now and after every change. */
+    internal val updates: Flow<Any?> get() = entries
 
     public fun remove(key: String) { entries.update { it - key } }
 

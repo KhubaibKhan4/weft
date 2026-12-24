@@ -71,6 +71,93 @@ Router(repository, "home", scope, config, live = KtorLiveSource(client, "https:/
 ```
 Send a comment line at least once a minute, or the client treats the connection as dead and opens another.
 
+## Edit screens while the app runs
+
+`HotReload` loads your compiled screens again after each change, and the open app receives only the difference, so it keeps what you
+typed. Add a second entry point to your server, for development only:
+```kotlin
+object MyScreens : HotScreens { override fun screens() = listOf(home(), shop(sampleItems)) }
+
+fun main() {
+    val hot = HotReload(MyScreens::class.java); hot.start()
+    val server = DevServer(hot.live, port = 8787) // /ui/<screen> and /live/<screen>, on this computer only
+    println("Serving on ${server.port}")
+    Thread.currentThread().join()
+}
+```
+Run it, and let Gradle compile in a second terminal with `./gradlew -t :server:classes`. Point `KtorDocumentLoader` and `KtorLiveSource` at
+`http://127.0.0.1:8787`, or `http://10.0.2.2:8787` on the Android emulator. If the app checks signatures, pass `sign` to `DevServer`. A
+screen that fails to build is logged, and the last working one stays. To try it here, run `./gradlew :sample-server:dev`, then
+`./gradlew -t :sample-server:classes`, and choose **Local server** in the sample.
+
+Your classes are loaded anew each time, so anything they keep in memory starts over. Libraries and Weft itself are not reloaded.
+
+## Release to some users first
+
+`Rollouts` shows a new version of a screen to a share of your users. The same user always gets the same version, and raising the share only
+adds users.
+```kotlin
+val rollouts = Rollouts(onRollback = { screen, why -> alert("$screen was rolled back: $why") })
+rollouts.publish(shop())          // Everyone
+rollouts.start(newShop(), 5)      // 5% of users
+rollouts.percent("shop", 50)
+rollouts.finish("shop")           // Everyone, or rollback("shop") for nobody
+
+get("/ui/{id}") { call.respondText(rollouts.current(id, userId)!!.encode()) }
+sse("/live/{id}") { rollouts.changes(id, userId, revision).collect { send(data = it.encode()) } }
+```
+Open screens move along when the share changes, and keep what the user typed.
+
+**It can stop by itself.** Let the app send its problems, and pass them on:
+```kotlin
+val reporter = ProblemReporter(transport, "https://api.example.com/problems", scope) // In the app
+val config = WeftConfig(transport = transport, onProblem = reporter::report)
+
+post("/problems") { rollouts.problem(ProblemReport.decode(call.receiveText()), userId) }
+```
+The new version is taken back when at least 5 people, and 5% of those who have it, reported a problem with it. Change that with
+`RolloutGuard`. Take `userId` from your login, never from the request, or anyone could stop a rollout. Use one id per person: people without
+one always get the published version.
+
+Everything is in memory. After a restart, make the same `publish` and `start` calls again. With several servers, make them on each one; every
+server counts problems on its own.
+
+## Your own components
+
+Describe the props once, as a class that both the server and the app use. The compiler then finds typing mistakes on both sides.
+```kotlin
+@Serializable data class MapProps(val lat: Double, val lng: Double, val zoom: Int = 12)
+val StoreMap = typedComponent<MapProps>("map", "A map with one pin.")
+
+// Server
+node(StoreMap, MapProps(36.3, 74.6)) { fallback { text("Karimabad, Hunza Valley") } }
+node(StoreMap, MapProps(0.0, 0.0), StoreMap[MapProps::lat] to "{{shop.lat}}", StoreMap[MapProps::lng] to "{{shop.lng}}")
+
+// App
+val registry = RendererRegistry.Default.with(StoreMap) { p -> MyMap(p.lat, p.lng, p.zoom, modifier) }
+```
+A property with a default value is optional. If the app receives props it cannot use, it shows the `fallback` and reports the problem. Give
+the linter `Catalog.Default + StoreMap.spec`, so it checks this component too. `Catalog.jsonSchema()` and `prompt()` then include it.
+
+## Files and photos
+
+```kotlin
+node("filePicker", "url" to "/photos", "bind" to "photo", "label" to "Photo", "accept" to "image/*", "maxBytes" to 5_000_000, "offline" to true)
+```
+The file is sent as the form field `file`. The server's answer is written to `photo`, which is empty until then, so a `required` rule holds
+the form back. `uploads.photo` has `status`, `progress` and `error`. A failed upload offers **Retry**.
+
+With `offline`, a file chosen without a network waits in the queue. Until it is sent, `photo` is `{"queued": true, "id": "…"}`. The upload
+carries that id as its `Idempotency-Key`, and the queue keeps its order, so a form that is queued after it can refer to the file by id.
+
+- Set `maxBytes` to your server's limit. A server that stops reading a large upload looks like a lost connection to the app.
+- An upload that has not moved for a minute counts as failed, however long the whole file takes.
+- `accept` and `maxBytes` are checked in the app, which someone can get around. Check the file again on the server.
+- A file is held in memory. `Policy.maxUploadBytes` limits what any screen can ask for, 20 MB by default.
+- Browsers keep only about 5 MB, so a larger file cannot wait offline there.
+- If you wrap a `Transport`, pass on `upload` as well as `send`.
+- For a camera button or your own dialog, provide a `LocalFilePicker`.
+
 ## Old app versions
 
 People keep old builds for months, so one day your server will send a component that some of them do not have.
@@ -171,6 +258,7 @@ result from the test function; on the web the test is not finished before that.
 | `see`, `dontSee` | Check what is shown. A failure lists what was on the screen instead. |
 | `this["cart.tea"]`, `session` | Read the state. |
 | `network.on("POST /orders", json)` | Set a reply. `network.requests` has what was sent. |
+| `pick("Add a photo", file)` | Choose a file in a `filePicker`. |
 | `goOffline()`, `goOnline()` | Lose the connection, then reconnect and send the queue. |
 | `advance(1_000)` | Let time pass. Timers and retries wait for this. |
 | `effects`, `events`, `problems` | What the screen asked the app to do, tracked and reported. |
@@ -218,7 +306,7 @@ The web tests need `binaries.executable()` on the `js` and `wasmJs` targets, and
 - Undo and redo, persisted state, plural-aware translations, deterministic experiments.
 
 **UI**
-- [107 components](components.md), including charts, calendar, QR codes, drag to reorder, chat, tables and markdown.
+- [108 components](components.md), including charts, calendar, QR codes, drag to reorder, chat, tables and markdown.
 - Templates with slots, per-width overrides, enter, exit and loop animation, document theming with dark mode, RTL.
 - Visibility tracking with a threshold and dwell time. Accessibility fields on every node.
 - System back and iOS swipe back, deep links, and a back stack that survives process death.
@@ -232,6 +320,9 @@ The web tests need `binaries.executable()` on the `js` and `wasmJs` targets, and
 - `WeftBinary` is a compact binary form of the same document.
 
 **Tooling**
+- The [playground](https://khubaibkhan4.github.io/weft/) has a builder: drag components onto a screen, and copy it as Kotlin. `Document.toKotlin()`
+  does the same in code.
+- `HotReload` shows a changed screen in the running app. `Rollouts` releases it to a few users first.
 - `Releases` fails a test when a screen would not work on an app version you have released.
 - `Linter` finds broken expressions, unknown components, dead machine states, duplicate ids, low contrast, missing labels and
   missing translations. Run it in CI or in your CMS.

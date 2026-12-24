@@ -28,6 +28,7 @@ public class DocumentBuilder internal constructor(private val id: String, privat
     private val persist = mutableListOf<String>()
     private val undoable = mutableListOf<String>()
     private val sensitive = mutableListOf<String>()
+    private val meta = linkedMapOf<String, Any?>()
     private var load = emptyList<Action>()
     private var root: Node? = null
     public var theme: ThemeSpec? = null
@@ -40,12 +41,23 @@ public class DocumentBuilder internal constructor(private val id: String, privat
         if (undoable) this.undoable += path
         if (sensitive) this.sensitive += path
     }
+    /** Keeps state at these [paths] across launches. The same as `persist = true` on [state], for a path inside a value. */
+    public fun persist(vararg paths: String) { persist += paths }
+    /** Tracks these [paths] for undo and redo. */
+    public fun undoable(vararg paths: String) { undoable += paths }
+    /** Keeps these [paths] out of storage, logs and analytics. */
+    public fun sensitive(vararg paths: String) { sensitive += paths }
+    /** Data for your own tools. Weft does not read it. */
+    public fun meta(vararg values: Pair<String, Any?>) { meta += values }
     public fun computed(name: String, expression: String) { computed[name] = expression }
     public fun watch(expression: String, actions: ActionsBuilder.() -> Unit) { watch += Watcher(expression, actionsOf(actions)) }
     public fun source(name: String, url: String, into: String? = null, refreshMs: Long? = null, condition: String? = null) { sources[name] = DataSource(url, into = into, refreshMs = refreshMs, condition = condition) }
+    /** A source with a method, headers or a body. */
+    public fun source(name: String, source: DataSource) { sources[name] = source }
     public fun timer(name: String, everyMs: Long, times: Int? = null, autoStart: Boolean = true, actions: ActionsBuilder.() -> Unit) { timers[name] = TimerSpec(everyMs, times, autoStart, actionsOf(actions)) }
     public fun machine(name: String, initial: String, build: MachineBuilder.() -> Unit) { machines[name] = MachineSpec(initial, MachineBuilder().apply(build).states) }
     public fun experiment(name: String, vararg variants: Pair<String, Int>) { experiments[name] = Experiment(variants.toMap()) }
+    public fun experiment(name: String, experiment: Experiment) { experiments[name] = experiment }
     public fun template(name: String, build: NodesBuilder.() -> Unit) { templates[name] = NodesBuilder().apply(build).single("template '$name'") }
     public fun strings(locale: String, vararg entries: Pair<String, String>) { strings[locale] = strings[locale].orEmpty() + entries }
     public fun icon(name: String, path: String) { icons[name] = path }
@@ -55,7 +67,7 @@ public class DocumentBuilder internal constructor(private val id: String, privat
     internal fun build() = Document(
         id, root ?: error("Document '$id' has no content { }"), revision = revision, expiresAt = expiresAt, requires = requires, state = state.toJson() as JsonObject,
         computed = computed, watch = watch, sources = sources, timers = timers, machines = machines, experiments = experiments, templates = templates,
-        strings = strings, theme = theme, icons = icons, persist = persist, undoable = undoable, sensitive = sensitive, onLoad = load,
+        strings = strings, theme = theme, icons = icons, persist = persist, undoable = undoable, sensitive = sensitive, onLoad = load, meta = json(meta),
     )
 }
 
@@ -174,6 +186,17 @@ public open class NodesBuilder internal constructor() {
 
     /** Any component, including ones your app registered. */
     public fun node(type: String, vararg props: Pair<String, Any?>, build: NodeBuilder.() -> Unit = {}) { nodes += NodeBuilder(type, props.toMap()).apply(build).toNode() }
+
+    /** Your own component, with its props checked by the compiler. */
+    public fun <T : Any> node(component: TypedComponent<T>, props: T, build: NodeBuilder.() -> Unit = {}) { node(component, props, *emptyArray(), build = build) }
+
+    /**
+     * The same, with an expression for some of the props: `node(StoreMap, MapProps(0.0, 0.0), StoreMap[MapProps::lat] to "{{shop.lat}}")`.
+     * An expression replaces the value in [props].
+     */
+    public fun <T : Any> node(component: TypedComponent<T>, props: T, vararg expressions: Pair<String, String>, build: NodeBuilder.() -> Unit = {}) {
+        node(component.name, *(component.write(props) + expressions).toList().toTypedArray(), build = build)
+    }
 
     public fun column(spacing: Number? = null, align: String? = null, scroll: Boolean? = null, build: N) { node("column", "spacing" to spacing, "align" to align, "scroll" to scroll, build = build) }
     public fun row(spacing: Number? = null, align: String? = "center", arrange: String? = null, build: N) { node("row", "spacing" to spacing, "align" to align, "arrange" to arrange, build = build) }

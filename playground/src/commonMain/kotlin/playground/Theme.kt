@@ -25,7 +25,7 @@ fun themeFrom(color: String, radius: Float): ThemeSpec {
 
 private fun corners(medium: Float) = mapOf("small" to medium / 2, "medium" to medium, "large" to medium * 1.5f)
 
-private val pretty = Json { prettyPrint = true; @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class) run { prettyPrintIndent = "  " } }
+internal val pretty = Json { prettyPrint = true; @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class) run { prettyPrintIndent = "  " } }
 
 /** Writes the chosen look into the screen's own `theme`, and leaves everything else in the text as it is. Null when the text is broken. */
 fun retheme(text: String, color: String? = null, radius: Float? = null, fontScale: Float? = null): String? {

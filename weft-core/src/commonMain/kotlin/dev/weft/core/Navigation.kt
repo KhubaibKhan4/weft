@@ -132,7 +132,7 @@ public class Router(
 
     private suspend fun follow(screen: Screen, live: LiveSource) {
         val session = screen.status.filterIsInstance<ScreenStatus.Ready>().first().session
-        fun problem(e: Exception) = config.onProblem(Problem("Live update failed on '${screen.route}': ${e.message}", cause = e))
+        fun problem(e: Exception) = config.onProblem(Problem("Live update failed on '${screen.route}': ${e.message}", cause = e, screen = screen.route))
         var wait = 1_000L
         while (true) {
             try {
@@ -201,7 +201,7 @@ public class Router(
     private fun load(screen: Screen) {
         screen.job = scope.launch {
             try {
-                repository.load(screen.route, screen.params, onError = { config.onProblem(Problem("Could not refresh '${screen.route}': ${it.message}", cause = it)) }).collect { loaded ->
+                repository.load(screen.route, screen.params, onError = { config.onProblem(Problem("Could not refresh '${screen.route}': ${it.message}", cause = it, screen = screen.route)) }).collect { loaded ->
                     val current = screen.mutable.value
                     if (current is ScreenStatus.Ready) {
                         // On a reload the cached copy is no newer than what is showing.
@@ -218,7 +218,7 @@ public class Router(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                config.onProblem(Problem("Could not load '${screen.route}': ${e.message}", cause = e))
+                config.onProblem(Problem("Could not load '${screen.route}': ${e.message}", cause = e, screen = screen.route))
                 screen.mutable.value = ScreenStatus.Failed(e.message ?: "Could not load this screen")
             }
         }

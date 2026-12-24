@@ -1,0 +1,85 @@
+package playground
+
+import androidx.compose.ui.geometry.*
+import dev.weft.core.*
+import kotlinx.serialization.json.*
+import kotlin.test.*
+
+class BuildTest {
+    private val source = Json.parseToJsonElement("""{ "id": "a", "mine": [1, null], "state": { "text": "x" }, "root": { "type": "column", "keep": true, "children": [
+        { "type": "text", "props": { "text": "One" } },
+        { "type": "row", "children": [ { "type": "text", "props": { "text": "Left" } }, { "type": "text", "props": { "text": "Right" } } ] },
+        { "type": "card", "id": "c", "children": [ { "type": "button", "id": "b", "props": { "text": "Go" }, "on": { "click": [ { "do": "focus", "args": { "id": "b" } } ] } } ] }
+    ] } }""").jsonObject
+    private fun Edited.texts(at: String) = (json.node(at)?.get("children") as? JsonArray).orEmpty().map { c -> (c.jsonObject["props"] as? JsonObject)?.get("text")?.jsonPrimitive?.content ?: c.jsonObject.getValue("type").jsonPrimitive.content }
+    private fun clean(e: Edited): Edited { assertFalse("@" in e.text.replace("@top", ""), e.text); assertEquals(source["mine"], e.json["mine"]); Document.decode(e.text); return e }
+
+    @Test fun movesBetweenLayouts() {
+        val e = clean(assertNotNull(move(source, "root/0", "root/1", 1)))
+        assertEquals(listOf("row", "card"), e.texts("root")); assertEquals(listOf("Left", "One", "Right"), e.texts("root/0")); assertEquals("root/0/1", e.selected)
+        assertTrue("\"keep\"" in e.text)
+        assertNull(move(source, "root/1", "root/1", 0)); assertNull(move(source, "root/1", "root/1/0", 0)); assertNull(move(source, "root", "root/1", 0))
+        assertEquals(source, move(source, "root/1", "root", 1)!!.json); assertEquals(source, move(source, "root/1", "root", 2)!!.json, "next to itself changes nothing")
+        val empty = clean(move(source, "root/2/0", "root", 0)!!); assertNull(empty.json.node("root/3")!!["children"])
+    }
+    @Test fun nudgesAndRemoves() {
+        assertEquals(listOf("row", "One", "card"), clean(nudge(source, "root/0", 1)!!).texts("root")); assertEquals("root/1", nudge(source, "root/0", 1)!!.selected)
+        assertEquals(listOf("One", "card", "row"), clean(nudge(source, "root/2", -1)!!).texts("root")); assertNull(nudge(source, "root/0", -1)); assertNull(nudge(source, "root/2", 1))
+        val e = clean(remove(source, "root/1")!!); assertEquals(listOf("One", "card"), e.texts("root")); assertEquals("root", e.selected); assertNull(remove(source, "root")); assertNull(remove(source, "root/9"))
+    }
+    @Test fun copiesGetTheirOwnIds() {
+        val e = clean(duplicate(source, "root/2")!!); assertEquals("root/3", e.selected)
+        val copy = Document.decode(e.text).root.children[3]; assertEquals("c2", copy.id); assertEquals("b2", copy.children[0].id); assertEquals("b2", copy.children[0].on.getValue("click")[0].args["id"]!!.jsonPrimitive.content)
+        assertEquals(emptyList(), check(e.text).issues.filter { it.severity == "error" })
+    }
+    @Test fun everyStarterIsClean() {
+        val empty = Json.parseToJsonElement("""{ "id": "a", "root": { "type": "column" } }""").jsonObject
+        starters.forEach { (id, s) ->
+            val once = insert(empty, "root", 0, s); assertEquals("root/0", once.selected, id); val twice = insert(once.json, "root", 0, s)
+            assertEquals(emptyList(), check(twice.text).issues, id); assertEquals(2, twice.json.node("root")!!["children"]!!.jsonArray.size)
+            assertNotNull(describe(twice.json, "root/0"), id)
+        }
+        Catalog.Default.components.values.flatMap { it.slots }.toSet().forEach { slot ->
+            val e = insertSlot(insert(empty, "root", 0, starters.getValue("listItem")).json, "root/0", slot)!!
+            assertEquals("root/0/@$slot", e.selected); assertEquals(emptyList(), check(e.text).issues, slot)
+        }
+    }
+    @Test fun starterStateIsNewEachTime() {
+        val e = clean(insert(source, "root", 3, starters.getValue("textField"))); assertEquals(setOf("text", "text2"), e.json["state"]!!.jsonObject.keys)
+        assertEquals("text2", e.json.node("root/3")!!["props"]!!.jsonObject["bind"]!!.jsonPrimitive.content)
+    }
+    @Test fun aLonelyRootIsWrapped() {
+        val one = Json.parseToJsonElement("""{ "id": "a", "root": { "type": "text", "props": { "text": "Hi" } } }""").jsonObject
+        assertEquals(listOf("Hi", "New text"), insert(one, "root", 1, starters.getValue("text")).texts("root")); assertEquals(listOf("New text", "Hi"), insert(one, "root", 0, starters.getValue("text")).texts("root"))
+    }
+    @Test fun framesPassPartsOn() {
+        val framed = Json.parseToJsonElement("""{ "id": "a", "root": { "type": "scaffold", "children": [ { "type": "column", "children": [ { "type": "text", "props": { "text": "Hi" } } ] } ] } }""").jsonObject
+        assertEquals("root/0" to 1, afterSelection(framed, null)); assertEquals("root/0" to 1, afterSelection(framed, "root/0/0"))
+        val top = insertSlot(framed, "root", "topBar")!!; assertEquals("root/@topBar", top.selected); assertEquals("root/0" to 1, afterSelection(top.json, "root/@topBar"))
+        assertNull(remove(top.json, "root/@topBar")!!.json.node("root")!!["slots"])
+        assertEquals("root/0", dropAt(framed, listOf(Spot("root", Rect(0f, 0f, 300f, 600f)), Spot("root/0", Rect(0f, 0f, 300f, 20f))), Offset(50f, 500f))?.parent)
+    }
+    @Test fun changesOneThing() {
+        val e = clean(change(source, "root/0", "props", "size", JsonPrimitive(20))!!); assertEquals("""{"text":"One","size":20}""", e.json.node("root/0")!!["props"].toString())
+        assertNull(change(e.json, "root/1", "modifier", "padding", JsonPrimitive(4))!!.let { change(it.json, "root/1", "modifier", "padding", null) }!!.json.node("root/1")!!["modifier"])
+        val form = describe(source, "root/0")!!; assertEquals("text", form["fields"]!!.jsonArray[0].jsonObject["name"]!!.jsonPrimitive.content); assertNull(describe(source, "root/7"))
+    }
+
+    private val spots = listOf(
+        Spot("root", Rect(0f, 0f, 300f, 600f)), Spot("root/0", Rect(0f, 0f, 300f, 100f)), Spot("root/1", Rect(0f, 110f, 300f, 210f)), Spot("root/1/0", Rect(0f, 110f, 100f, 210f)), Spot("root/1/1", Rect(110f, 110f, 210f, 210f)),
+        Spot("root/2", Rect(0f, 220f, 300f, 400f)), Spot("root/2/0", Rect(10f, 240f, 90f, 280f)),
+    )
+    private fun at(x: Float, y: Float, moving: String? = null) = dropAt(source, spots, Offset(x, y), 1f, moving)?.let { it.parent to it.index }
+    @Test fun findsThePlaceUnderThePointer() {
+        assertEquals("root/1/1", pick(spots, Offset(150f, 150f))); assertEquals("root", pick(spots, Offset(150f, 500f))); assertNull(pick(spots, Offset(-5f, 0f)))
+        assertEquals("root" to 0, at(50f, 20f)); assertEquals("root" to 1, at(50f, 80f)); assertEquals("root" to 3, at(50f, 550f))
+        assertEquals("root/1" to 0, at(20f, 150f)); assertEquals("root/1" to 1, at(90f, 150f)); assertEquals("root/1" to 2, at(280f, 150f))
+        assertEquals("root" to 1, at(250f, 113f), "the edge of a row is outside it"); assertEquals("root" to 2, at(250f, 207f))
+        assertEquals("root/2" to 1, at(200f, 350f)); assertEquals("root" to 2, at(200f, 380f, moving = "root/2"), "a part cannot go into itself")
+        assertEquals("root" to 0, dropAt(source, emptyList(), Offset(5f, 5f))?.let { it.parent to 0 })
+    }
+    @Test fun marksEveryNodeOnce() {
+        val doc = Document.decode(source.toString()); val seen = mutableListOf<String>(); mark(doc).root.walk { seen += placeOf(it)!! }
+        assertEquals(listOf("root", "root/0", "root/1", "root/1/0", "root/1/1", "root/2", "root/2/0"), seen); seen.forEach { assertNotNull(source.node(it), it) }
+    }
+}

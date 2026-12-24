@@ -13,6 +13,8 @@ public data class SessionState(
     val sources: Map<String, Map<String, Any?>> = emptyMap(),
     val overlay: Overlay? = null,
     val message: Message? = null,
+    /** `name`, `size`, `type`, `status` (`uploading`, `queued`, `done` or `error`), `progress` and `error` per bound path. */
+    val uploads: Map<String, Map<String, Any?>> = emptyMap(),
 )
 
 /** A dialog or sheet opened by an action. */
@@ -181,6 +183,7 @@ public class WeftSession(
             "machine" -> memo.state.machines
             "errors" -> memo.state.errors
             "source" -> memo.state.sources
+            "uploads" -> memo.state.uploads
             "exp" -> Assignments(memo.document.experiments.keys.associateWith(::variant))
             "now" -> config.clock().toDouble()
             "canUndo" -> undo.isNotEmpty()
@@ -495,6 +498,102 @@ public class WeftSession(
         }
     }
 
+    // ---- Uploads ----
+
+    private companion object { const val STALLED_UPLOAD_MS = 60_000L; const val SILENT_UPLOAD_MS = 600_000L }
+
+    private class Upload(val file: PickedFile, val target: UploadTarget, val onChange: List<Action>, val onError: List<Action>, val locals: Map<String, Any?>) { val id = randomId(); var job: Job? = null }
+    private val uploads = mutableMapOf<String, Upload>()
+
+    /**
+     * Sends [file] and writes the server's answer to [path]. Until then the path is null, so a `required` rule holds the form back. How far it
+     * is can be read from `uploads` in expressions. The upload goes on when its input scrolls away, and stops when the screen closes.
+     *
+     * Without a network and with [UploadTarget.offline], the file is queued and the path gets `{"queued": true, "id": …}`. The id is the
+     * `Idempotency-Key` that the file will be sent with. The queue keeps its order, so a form that is queued later can refer to it.
+     */
+    public fun upload(path: String, file: PickedFile, target: UploadTarget, onChange: List<Action> = emptyList(), onError: List<Action> = emptyList(), locals: Map<String, Any?> = emptyMap()) {
+        val at = StatePath.parse(path)
+        removeUpload(path)
+        val upload = Upload(file, target, onChange, onError, locals)
+        uploads[at.toString()] = upload
+        send(at, upload)
+    }
+
+    /** Tries a failed upload again. */
+    public fun retryUpload(path: String) { val at = StatePath.parse(path); uploads[at.toString()]?.let { if (it.job?.isActive != true) send(at, it) } }
+
+    /** Stops an upload if it is running, and empties the path. */
+    public fun removeUpload(path: String) {
+        val at = StatePath.parse(path)
+        val old = uploads.remove(at.toString()); old?.job?.cancel()
+        // After a restart, the queued file is known only by the id in the state.
+        val id = old?.id ?: stateFlow.value.data.getPath(at).asMap().let { v -> v["id"]?.asText()?.takeIf { v["queued"] == true } }
+        if (id != null) sessionScope.launch { config.queue.remove(id) }
+        stateFlow.update { it.copy(uploads = it.uploads - at.toString(), errors = it.errors - at.toString()) }
+        write(at, null, null)
+    }
+
+    /** Gives up when nothing moves any more, since a large file may rightly take longer than any fixed limit. */
+    private suspend fun deliver(request: HttpRequest, file: PickedFile, field: String, onProgress: (Float) -> Unit): HttpResponse = coroutineScope {
+        val moved = MutableStateFlow(-1f)
+        val answer = async { config.transport.upload(request, file, field) { if (moved.value < it) { moved.value = it } } }
+        val shown = launch { moved.collect { if (it >= 0) onProgress(it) } }
+        // Not every platform reports progress. Without it, only a long silence means something.
+        val watch = launch { moved.collectLatest { delay(if (it < 0) SILENT_UPLOAD_MS else STALLED_UPLOAD_MS); answer.cancel(Stalled()) } }
+        try { answer.await() } catch (_: Stalled) { throw OfflineException("The server stopped responding") } finally { shown.cancel(); watch.cancel() }
+    }
+    private class Stalled : CancellationException("stalled")
+
+    private fun send(at: StatePath, upload: Upload) {
+        val key = at.toString(); val file = upload.file; val target = upload.target
+        var shown = -1
+        fun status(status: String, progress: Float, error: String? = null) {
+            // An answer can arrive after the user picked another file.
+            if (uploads[key] !== upload) return
+            val percent = (progress.coerceIn(0f, 1f) * 100).toInt()
+            if (status == "uploading" && percent == shown) return
+            shown = percent
+            stateFlow.update { it.copy(uploads = it.uploads + (key to mapOf("name" to file.name, "size" to file.size.toDouble(), "type" to file.type, "status" to status, "progress" to percent / 100.0, "error" to error))) }
+            if (status != "uploading" || percent == 0) watchers()
+        }
+        suspend fun failed(e: Exception) {
+            status("error", 0f, redact(e.message ?: "The upload failed").asText())
+            if (e !is OfflineException) report("Upload to '${target.url}' failed: ${e.message}", cause = e)
+            run(upload.onError, upload.locals + ("error" to mapOf("message" to (e.message ?: "The upload failed"), "offline" to (e is OfflineException), "status" to (e as? HttpException)?.status?.toDouble())))
+        }
+        suspend fun answered(response: HttpResponse) {
+            if (!response.isSuccess) return failed(HttpException(response.status, response.body))
+            val value = runCatching { WeftJson.parseToJsonElement(response.body).toValue() }.getOrElse { response.body }.takeUnless { it == null || it == "" } ?: true
+            status("done", 1f); trace("network", "uploaded $key")
+            if (uploads[key] === upload) { write(at, value, null); run(upload.onChange, upload.locals + ("value" to value)) }
+        }
+        status("uploading", 0f)
+        upload.job = sessionScope.launch {
+            try {
+                val max = minOf(target.maxBytes ?: Long.MAX_VALUE, config.policy.maxUploadBytes)
+                // What the user can fix is shown to them and is not a problem of the screen.
+                val refusal = if (!file.matches(target.accept)) "This kind of file is not accepted" else if (file.size > max) "The file is larger than ${fileSize(max)}" else null
+                if (refusal != null) { status("error", 0f, refusal); run(upload.onError, upload.locals + ("error" to mapOf("message" to refusal, "offline" to false, "status" to null))); return@launch }
+                val request = HttpRequest(config.policy.resolveRequestUrl(target.url, config.baseUrl), "POST", mapOf(OfflineQueue.IDEMPOTENCY_HEADER to upload.id))
+                val response = try { deliver(request, file, target.field) { status("uploading", it) } } catch (e: OfflineException) {
+                    if (!target.offline) throw e
+                    if (isSensitive(at)) throw WeftException("Refusing to store a sensitive file")
+                    // Listening starts first, or a queue that empties at once would go unnoticed.
+                    val settled = async(start = CoroutineStart.UNDISPATCHED) { config.queue.settled.first { it.id == upload.id } }
+                    try { config.queue.enqueue(request, file, target.field) } catch (e: Exception) { settled.cancel(); throw e }
+                    status("queued", 0f); trace("network", "queued $key")
+                    val value = mapOf("queued" to true, "id" to upload.id)
+                    write(at, value, null); launch { run(upload.onChange, upload.locals + ("value" to value)) }
+                    settled.await().response ?: throw WeftException("The file could not be sent")
+                }
+                answered(response)
+            } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                if (uploads[key] === upload) { write(at, null, null); failed(e) }
+            }
+        }
+    }
+
     // ---- Validation ----
 
     /** Validates bound inputs under [formId], or the whole screen, and publishes the messages. */
@@ -585,7 +684,7 @@ public class WeftSession(
     public fun report(message: String, nodeId: String? = null, cause: Throwable? = null) {
         val safe = redact(message).asText()
         trace("problem", safe)
-        config.onProblem(Problem(safe, nodeId, cause))
+        config.onProblem(documentFlow.value.let { Problem(safe, nodeId, cause, it.id, it.revision) })
     }
 
     internal fun trace(kind: String, label: String) { config.recorder?.record(config.clock(), kind, label, stateFlow.value) }

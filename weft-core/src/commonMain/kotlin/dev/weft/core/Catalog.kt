@@ -163,6 +163,7 @@ public class Catalog(public val components: Map<String, ComponentSpec>) {
             component("quantity", "Minus and plus stepper.", "$INPUT min:number max:number step:number", "change"),
             component("datePicker", "Date input bound to a yyyy-MM-dd string.", "$INPUT placeholder:text min:text max:text", "change"),
             component("timePicker", "Time input bound to an HH:mm string.", "$INPUT placeholder:text", "change"),
+            component("filePicker", "Chooses a file or photo and uploads it as a form field. `bind` receives the server's answer. `accept` lists types such as image/png or image/*, separated by commas. `uploads` in expressions has the progress per path.", "url:text! $INPUT text:text accept:text maxBytes:number field:text offline:bool", "change error"),
             component("signature", "Freehand signature bound to SVG path data.", "$INPUT height:number color:color", "change"),
             component("masonry", "Grid whose cells keep their own height.", "columns:number minCell:number spacing:number padding:number", container = true),
             component("section", "Titled group. Inside `sections` its title sticks while scrolling.", "title:text! spacing:number", slots = "header", container = true),
