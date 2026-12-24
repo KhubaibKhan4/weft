@@ -46,8 +46,19 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - name: Build before the emulator needs the memory
+        run: ./gradlew :weft-compose:assembleAndroidDeviceTest :weft-test:assembleAndroidDeviceTest
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
           arch: x86_64
-          script: ./gradlew :weft-compose:connectedAndroidDeviceTest :weft-test:connectedAndroidDeviceTest --continue
+          ram-size: 4096M
+          # One after the other. Two test apps at once were too much for this small emulator, and it went offline.
+          script: |
+            ./gradlew :weft-compose:connectedAndroidDeviceTest
+            ./gradlew :weft-test:connectedAndroidDeviceTest
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: android-device-reports
+          path: weft-*/build/reports/androidTests

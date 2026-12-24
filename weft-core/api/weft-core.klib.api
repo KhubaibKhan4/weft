@@ -1306,6 +1306,9 @@ final class dev.weft.core/Limits { // dev.weft.core/Limits|null[0]
 final class dev.weft.core/Linter { // dev.weft.core/Linter|null[0]
     constructor <init>(dev.weft.core/Catalog = ..., dev.weft.core/Capabilities = ...) // dev.weft.core/Linter.<init>|<init>(dev.weft.core.Catalog;dev.weft.core.Capabilities){}[0]
 
+    final val catalog // dev.weft.core/Linter.catalog|{}catalog[0]
+        final fun <get-catalog>(): dev.weft.core/Catalog // dev.weft.core/Linter.catalog.<get-catalog>|<get-catalog>(){}[0]
+
     final fun lint(dev.weft.core/Document): kotlin.collections/List<dev.weft.core/Finding> // dev.weft.core/Linter.lint|lint(dev.weft.core.Document){}[0]
 }
 

@@ -84,10 +84,11 @@
     // A new page each time, so no undo step can bring back another screen.
     $("builder").src = "builder/index.html?embed=" + mine;
   }
+  function hand(text) { toBuilder({ weft: "open", text, edit: user.edit, components: data.components, pictures: data.pictures }); }
   function toBuilder(message) { $("builder").contentWindow.postMessage(message, location.origin); }
   addEventListener("message", (e) => {
     if (e.origin !== location.origin || e.source !== $("builder").contentWindow || !id) return;
-    if (e.data?.weft === "ready") toBuilder({ weft: "open", text: data.draft?.text ?? data.text, edit: user.edit });
+    if (e.data?.weft === "ready") hand(data.draft?.text ?? data.text);
     if (e.data?.weft === "changed" && user.edit) { unsaved = e.data.text; $("saved").textContent = "Saving…"; clearTimeout(timer); timer = setTimeout(() => save().catch(() => {}), 800); side(); }
   });
 
@@ -276,7 +277,7 @@
         clearTimeout(timer); while (saving) await saving.catch(() => {});
         unsaved = null; if (draft) await change("draft", { version: draft }, "Draft discarded"); else $("saved").textContent = "Draft discarded";
         side();
-        if (!data.text) location.hash = "#/"; else toBuilder({ weft: "open", text: data.text, edit: user.edit });
+        if (!data.text) location.hash = "#/"; else hand(data.text);
       }) }));
     }
     $("draft").replaceChildren(...box);

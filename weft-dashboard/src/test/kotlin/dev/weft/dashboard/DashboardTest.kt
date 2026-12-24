@@ -68,6 +68,16 @@ class DashboardTest {
         val text = shop("x", "new").copy(meta = buildJsonObject { put("team", "tea"); putJsonObject("replies") { put("GET /people", "a real name") } }).encode(); ed.save("new", text, 0)
         assertEquals(200, rita.post("/new/release", """{"percent":100,"draft":1,"version":0}""").first); assertEquals(setOf("team"), rollouts.current("new", null)!!.meta.keys)
     }
+    @Test fun theBuilderLearnsYourComponentsAndPictures() = testApplication {
+        rollouts.publish(shop("one")); val png = byteArrayOf(0x89.toByte(), 80, 78, 71, 13, 10, 26, 10); val asked = mutableListOf<String>()
+        routing { route("/weft") { weftDashboard(rollouts, store, Linter(Catalog.Default + StoreMap), loadImage = { asked += it; if ("svg" in it) "<svg onload='x'/>".toByteArray() else if ("none" in it) null else png }) { c -> people[c.request.headers["User"]] } } }
+        val screen = Page(this, "vera").get("/shop").second; val map = screen["components"]!!.jsonArray.single().jsonObject; assertEquals("storeMap", map["name"]!!.jsonPrimitive.content); assertTrue(screen["pictures"]!!.jsonPrimitive.boolean)
+        assertEquals(listOf("lat" to true, "lng" to true, "zoom" to false, "style" to false), map["props"]!!.jsonArray.map { it.jsonObject["name"]!!.jsonPrimitive.content to it.jsonObject["required"]!!.jsonPrimitive.boolean })
+        suspend fun image(url: String, user: String? = "vera", header: Boolean = true) = client.get("/weft/api/image") { parameter("url", url); user?.let { header("User", it) }; if (header) header("Weft-Dashboard", "1") }
+        val good = image("https://cdn.test/a.png?w=1&h=2"); assertEquals(200, good.status.value); assertEquals(ContentType.Image.PNG, good.contentType()); assertContentEquals(png, good.readRawBytes()); assertEquals(listOf("https://cdn.test/a.png?w=1&h=2"), asked)
+        assertEquals(404, image("https://cdn.test/x.svg").status.value); assertEquals(404, image("https://cdn.test/none").status.value); asked.clear()
+        assertEquals(401, image("https://cdn.test/a.png", null).status.value); assertEquals(403, image("https://cdn.test/a.png", header = false).status.value); assertEquals(404, image("http://localhost/a.png").status.value); assertEquals(404, image("file:///etc/hosts").status.value); assertEquals(emptyList(), asked)
+    }
     private val figma = java.io.File("../figma-plugin/example.weft.json").readText()
     private suspend fun Page.import(body: String): Pair<Int, JsonObject> = test.client.post("/weft/api/import") { header("User", as_); header("Weft-Dashboard", "1"); setBody(body) }.let { it.status.value to Json.parseToJsonElement(it.bodyAsText()).jsonObject }
     @Test fun aFigmaDesignBecomesDraftsThatCanBeReleased() = test { vera, ed, rita ->

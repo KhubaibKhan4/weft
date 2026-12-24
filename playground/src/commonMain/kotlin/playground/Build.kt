@@ -76,7 +76,7 @@ private fun JsonObject.edit(place: String, change: (JsonObject) -> JsonObject?):
 }
 
 private fun type(node: JsonObject?): String = (node?.get("type") as? JsonPrimitive)?.contentOrNull.orEmpty()
-fun holdsChildren(type: String): Boolean = type == "fragment" || Catalog.Default.components[type]?.container == true
+fun holdsChildren(type: String): Boolean = type == "fragment" || catalog.components[type]?.container == true
 /** Frames that show one child. A second one would cover it. */
 private val FRAMES = setOf("scaffold", "pullToRefresh")
 
@@ -308,7 +308,7 @@ private val LAYOUT = listOf("padding" to "number", "margin" to "number", "width"
 /** Everything the page needs to draw the form, or null when [place] is gone. */
 fun describe(document: JsonObject, place: String): JsonObject? {
     val node = document.node(place) ?: return null
-    val type = type(node); val spec = Catalog.Default.components[type]
+    val type = type(node); val spec = catalog.components[type]
     val props = (node["props"] as? JsonObject).orEmpty(); val modifier = (node["modifier"] as? JsonObject).orEmpty()
     fun field(group: String, name: String, kind: String, value: JsonElement?, required: Boolean = false, options: List<String> = emptyList()) = buildJsonObject {
         put("group", group); put("name", name); put("type", kind); put("required", required); put("options", JsonArray(options.map(::JsonPrimitive))); value?.let { put("value", it) }

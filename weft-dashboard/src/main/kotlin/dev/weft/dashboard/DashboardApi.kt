@@ -7,7 +7,18 @@ import java.security.MessageDigest
 import java.util.Base64
 
 /** What the page can ask for. Every change names the version the person was looking at, so nobody acts on something they have not seen. */
-internal class DashboardApi(private val rollouts: SavedRollouts, private val store: ScreenStore, private val linter: Linter, private val limits: Limits, private val saveImage: (suspend (String, ByteArray) -> String)?) {
+internal class DashboardApi(private val rollouts: SavedRollouts, private val store: ScreenStore, private val linter: Linter, private val limits: Limits, private val saveImage: (suspend (String, ByteArray) -> String)?, private val loadsImages: Boolean = false) {
+    /** The team's own components, or its own idea of a built-in one, for the builder. */
+    private val components = buildJsonArray {
+        linter.catalog.components.values.filter { it != Catalog.Default.components[it.name] }.forEach { c ->
+            addJsonObject {
+                put("name", c.name); put("description", c.description); put("container", c.container)
+                putJsonArray("events") { c.events.forEach { add(it) } }; putJsonArray("slots") { c.slots.forEach { add(it) } }
+                putJsonArray("props") { c.props.forEach { p -> addJsonObject { put("name", p.name); put("type", p.type); put("required", p.required); putJsonArray("options") { p.options.forEach { add(it) } } } } }
+            }
+        }
+    }
+
     private val pretty = Json(WeftJson) { prettyPrint = true; prettyPrintIndent = "  " }
 
     suspend fun list(user: DashboardUser): JsonObject {
@@ -32,7 +43,7 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
         val saved = store.load(id); val draft = store.draft(id)
         if (saved == null && draft == null) refuse(404, "There is no screen named '$id'.")
         return buildJsonObject {
-            put("id", id); put("version", saved?.version ?: 0)
+            put("id", id); put("version", saved?.version ?: 0); put("components", components); put("pictures", loadsImages)
             // What someone would change next: the newest version that is out.
             (saved?.next?.document ?: saved?.published)?.let { put("text", text(it)) }
             put("published", saved?.published?.revision)

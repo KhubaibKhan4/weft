@@ -11,8 +11,9 @@ import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import dev.weft.compose.ImageLoader
+import kotlinx.coroutines.delay
 
-/** Drawn pictures for `picture:<name>`, because the playground never loads anything from the network. */
+/** Drawn pictures for `picture:<name>`, because the public playground never loads anything from the network. */
 val pictures: Map<String, DrawScope.() -> Unit> = mapOf(
     "tea" to { backdrop(0xFFDDEBD3, 0xFFB5D3A5); tin() },
     "cup" to { backdrop(0xFFF3E3D3, 0xFFE0BFA0); cup() },
@@ -22,7 +23,23 @@ val pictures: Map<String, DrawScope.() -> Unit> = mapOf(
     "mountain" to { mountain() },
 )
 
-internal val pictureLoader: ImageLoader = { url, description, _, modifier ->
+/** Draws `picture:<name>`, and shows what [load] finds for an `https` address. Anything else gets a placeholder with the description. */
+internal fun pictureLoader(load: (suspend (url: String) -> ImageBitmap?)?): ImageLoader {
+    val recent = LinkedHashMap<String, ImageBitmap>()
+    return { url, description, scale, modifier ->
+        val found by produceState(recent[url], url) {
+            value = recent[url]
+            if (value == null && load != null && url.startsWith("https://", ignoreCase = true)) {
+                delay(300) // someone may still be typing the address
+                value = load(url)?.also { recent[url] = it; if (recent.size > 30) recent.remove(recent.keys.first()) }
+            }
+        }
+        found?.let { Image(it, description?.ifEmpty { null }, modifier, contentScale = scale) } ?: Placeholder(url, description, modifier)
+    }
+}
+
+@Composable
+private fun Placeholder(url: String, description: String?, modifier: Modifier) {
     val draw = url.takeIf { it.startsWith("picture:") }?.let { pictures[it.removePrefix("picture:")] }
     val named = modifier.semantics { if (!description.isNullOrEmpty()) { contentDescription = description; role = Role.Image } }
     if (draw != null) Canvas(named.clipToBounds()) { draw() }

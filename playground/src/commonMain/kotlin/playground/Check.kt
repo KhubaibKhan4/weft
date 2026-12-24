@@ -24,7 +24,7 @@ fun check(text: String): Checked {
             ?: Regex("at path:? (\\$\\S*)").find(message)?.groupValues?.get(1)?.let { positions(text)[it.removePrefix("$").removePrefix(".")] }
         return Checked(null, listOf(Issue("error", message.removePrefix("Not a valid Weft document: "), line(offset ?: 0))))
     }
-    val findings = try { Linter().lint(document) } catch (e: Exception) { return Checked(document, listOf(Issue("error", "The linter stopped: ${e.message}", 1))) }
+    val findings = try { Linter(catalog).lint(document) } catch (e: Exception) { return Checked(document, listOf(Issue("error", "The linter stopped: ${e.message}", 1))) }
     val places = if (findings.isEmpty()) emptyMap() else positions(text)
     return Checked(document, findings.map { Issue(it.severity.name.lowercase(), it.message, line(locate(it.at, text, places))) })
 }

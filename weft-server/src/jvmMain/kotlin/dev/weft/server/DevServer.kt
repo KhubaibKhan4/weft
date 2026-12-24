@@ -27,7 +27,7 @@ public class DevServer(private val live: LiveDocuments, port: Int = 8787, /** Wr
     /** The port in use, which the system picks when you ask for 0. */
     public val port: Int get() = server.address.port
 
-    private fun HttpExchange.answer(work: HttpExchange.(String) -> Unit) = use {
+    private fun HttpExchange.answer(work: HttpExchange.(String) -> Unit) {
         // A web app on another local port may read this. Other sites may not.
         requestHeaders.getFirst("Origin")?.takeIf { runCatching { URI(it).host }.getOrNull() in LOCAL }?.let { responseHeaders["Access-Control-Allow-Origin"] = it; responseHeaders["Vary"] = "Origin"; responseHeaders["Access-Control-Allow-Headers"] = "*" }
         try {
@@ -36,7 +36,7 @@ public class DevServer(private val live: LiveDocuments, port: Int = 8787, /** Wr
                 "GET" -> work(requestURI.path.substringAfter('/').substringAfter('/'))
                 else -> text(405, "Only GET")
             }
-        } catch (_: IOException) { /* The app went away. */ }
+        } catch (_: IOException) { /* The app went away. */ } finally { this@answer.close() } // Not `use`: on Java 11 that would close the whole server.
     }
 
     private operator fun Headers.set(name: String, value: String) = set(name, listOf(value)).let { }

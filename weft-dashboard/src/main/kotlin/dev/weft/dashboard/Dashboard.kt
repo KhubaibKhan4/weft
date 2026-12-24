@@ -32,7 +32,7 @@ public data class DashboardUser(
 public fun Route.weftDashboard(
     rollouts: SavedRollouts,
     store: ScreenStore,
-    /** Errors it finds block a release. Give it your own components too. */
+    /** Errors it finds block a release. The builder offers the components of its catalog, so give it your own too. */
     linter: Linter = Linter(),
     limits: Limits = Limits(),
     /**
@@ -40,9 +40,14 @@ public fun Route.weftDashboard(
      * content, so the same picture always has the same one. Without this, designs are imported without their pictures.
      */
     saveImage: (suspend (name: String, bytes: ByteArray) -> String)? = null,
+    /**
+     * Loads the picture at an `https` address for the preview, or returns null. Without it, the preview shows a placeholder. Everyone who
+     * may open the dashboard can ask for any address, so check it first and load only from your own picture server.
+     */
+    loadImage: (suspend (url: String) -> ByteArray?)? = null,
     user: suspend (ApplicationCall) -> DashboardUser?,
 ) {
-    val api = DashboardApi(rollouts, store, linter, limits, saveImage)
+    val api = DashboardApi(rollouts, store, linter, limits, saveImage, loadImage != null)
 
     suspend fun RoutingContext.signedIn(): DashboardUser? {
         call.response.headers.append(HttpHeaders.CacheControl, "no-store", safeOnly = false)
@@ -81,6 +86,17 @@ public fun Route.weftDashboard(
     write("/api/screens/{id}/finish", HttpMethod.Post, { it.canRelease }) { person, body -> api.end(id(), body, person, finish = true) }
     write("/api/screens/{id}/rollback", HttpMethod.Post, { it.canRelease }) { person, body -> api.end(id(), body, person, finish = false) }
 
+    get("/api/image") {
+        signedIn() ?: return@get
+        // Another site cannot send this header, so it cannot make someone's browser ask.
+        if (call.request.headers["Weft-Dashboard"] == null) return@get call.respondText("This request did not come from the dashboard.", status = HttpStatusCode.Forbidden)
+        val url = call.request.queryParameters["url"].orEmpty()
+        val bytes = if (url.startsWith("https://", ignoreCase = true)) loadImage?.invoke(url) else null
+        val type = bytes?.takeIf { it.size <= MAX_PICTURE }?.let(::pictureType) ?: return@get call.respondText("Not found", status = HttpStatusCode.NotFound)
+        call.response.headers.append("X-Content-Type-Options", "nosniff")
+        call.respondBytes(bytes, type)
+    }
+
     get("{path...}") {
         signedIn() ?: return@get
         val path = call.parameters.getAll("path").orEmpty().joinToString("/")
@@ -98,6 +114,20 @@ public fun Route.weftDashboard(
 }
 
 private const val MAX_IMPORT = 50_000_000L
+private const val MAX_PICTURE = 10_000_000
+
+/** Only formats that cannot hold a script, by what the bytes say. */
+private fun pictureType(bytes: ByteArray): ContentType? {
+    val start = String(bytes, 0, minOf(bytes.size, 12), Charsets.ISO_8859_1)
+    return when {
+        start.startsWith("\u0089PNG") -> ContentType.Image.PNG
+        start.startsWith("\u00FF\u00D8\u00FF") -> ContentType.Image.JPEG
+        start.startsWith("GIF8") -> ContentType.Image.GIF
+        start.startsWith("RIFF") && start.endsWith("WEBP") -> ContentType("image", "webp")
+        start.drop(4).let { it == "ftypavif" } -> ContentType("image", "avif")
+        else -> null
+    }
+}
 internal val SAFE = Regex("[A-Za-z0-9_-][A-Za-z0-9._-]*")
 private val TYPES = mapOf(
     "html" to ContentType.Text.Html.withCharset(Charsets.UTF_8), "js" to ContentType.Text.JavaScript.withCharset(Charsets.UTF_8), "css" to ContentType.Text.CSS.withCharset(Charsets.UTF_8),

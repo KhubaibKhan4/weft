@@ -9,7 +9,8 @@ public data class Finding(val severity: Severity, val rule: String, val message:
 
 /** Catches broken payloads before users do. Run it in CI, in a CMS, or on every publish. */
 public class Linter(
-    private val catalog: Catalog = Catalog.Default,
+    /** The components it knows. The dashboard's builder offers the same ones. */
+    public val catalog: Catalog = Catalog.Default,
     private val capabilities: Capabilities = Capabilities(actions = BuiltInActions.keys, functions = FunctionRegistry.Default.names + "t"),
 ) {
     public fun lint(document: Document): List<Finding> {
