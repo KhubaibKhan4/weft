@@ -184,10 +184,11 @@ The plugin in `figma-plugin` turns selected frames into screens, and the dashboa
 | In Figma | In Weft |
 |---|---|
 | Auto layout | Rows, columns and wrapping rows that adapt to the phone |
-| Frames without auto layout | Rows and columns worked out from the positions; parts that overlap keep their places |
+| Frames without auto layout | Rows and columns worked out from the positions. A rectangle with parts on it becomes their card; other parts that overlap keep their places |
+| Cards that wrap in equal columns | The same number side by side on every phone, sharing the width |
 | Layers named `Button`, `Text field`, `Search`, `Checkbox`, `Switch` or `Slider` | The real component. Fields keep what people type in `form` |
 | Icons and other vectors | Drawings, or a picture if they are very large or use a mask |
-| Color variables | Theme colors, with their dark mode |
+| Color variables | Theme colors, with their dark mode. `Text/Default/Secondary` becomes `textSecondary` |
 | Prototype links on tap | `navigate`, `back` and `openUrl` |
 
 Requests, live data, validation and error messages are not part of a design, so add those yourself. A text such as `{{user.name}}` in the

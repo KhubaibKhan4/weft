@@ -244,9 +244,7 @@
               "size": 18,
               "color": "#17201C"
              },
-             "modifier": {
-              "align": "center"
-             }
+             "modifier": {}
             },
             {
              "type": "text",
@@ -354,9 +352,7 @@
               "size": 18,
               "color": "#17201C"
              },
-             "modifier": {
-              "align": "center"
-             }
+             "modifier": {}
             },
             {
              "type": "text",
@@ -515,8 +511,7 @@
          "horizontal": 48,
          "vertical": 0
         },
-        "fillWidth": true,
-        "minHeight": 80
+        "fillWidth": true
        }
       }
      }
@@ -532,16 +527,16 @@
      "light": {
       "background": "#FFFFFF",
       "surface": "#FFFFFF",
-      "onBackground": "#55635C",
-      "onSurface": "#55635C",
+      "onBackground": "#17201C",
+      "onSurface": "#17201C",
       "primary": "#0B6E4F",
       "onPrimary": "#FFFFFF"
      },
      "dark": {
       "background": "#FFFFFF",
       "surface": "#FFFFFF",
-      "onBackground": "#55635C",
-      "onSurface": "#55635C",
+      "onBackground": "#17201C",
+      "onSurface": "#17201C",
       "primary": "#0B6E4F",
       "onPrimary": "#FFFFFF"
      }

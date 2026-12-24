@@ -94,6 +94,43 @@ test("variables become the theme, with their dark mode", async () => {
   const brand = rgb("#0B6E4F", { boundVariables: { color: { id: "v1" } } }), r = await go_(frame("A", 0, 0, 300, 300, column({ fills: [rgb("#FFFFFF", { boundVariables: { color: { id: "v2" } } })] }), [text("Hi", 0, 60, 30, 20, 16, brand)]), { variable: async (id) => id === "v1" ? { name: "Color/Brand Main", light: "#0B6E4F", dark: "#7FDBB6" } : { name: "background", light: "#FFFFFF", dark: "#000000" } });
   assert.equal(r.find("text")[0].props.color, "brandMain"); assert.equal(r.document.root.props.color, "background"); assert.deepEqual(r.document.theme.dark, { background: "#000000", brandMain: "#7FDBB6", surface: "#000000", onBackground: "#7FDBB6", onSurface: "#7FDBB6" });
 });
+// ---- Found with a design made from Figma's Simple Design System ----
+test("colors of a design system that all end in Default keep their own names", async () => {
+  const VARS = { bg: ["Background/Default/Default", "#FFFFFF", "#1E1E1E"], ink: ["Text/Default/Default", "#1E1E1E", "#FFFFFF"], quiet: ["Text/Default/Secondary", "#757575", "#B3FFFFFF"], soft: ["Background/Default/Secondary", "#F5F5F5", "#2C2C2C"], blue: ["Blue/500", "#0000FF", null], on: ["Text/Brand/On Brand", "#F5F5F5", "#1E1E1E"] };
+  const use = (id) => rgb(VARS[id][1], { boundVariables: { color: { id } } });
+  const r = await go_(frame("A", 0, 0, 300, 300, column({ fills: [use("bg")] }), [text("Title", 0, 0, 30, 20, 28, use("ink")), text("A much longer line that explains it", 0, 30, 30, 20, 16, use("quiet")), node("FRAME", "Box", 0, 60, 300, 40, column({ fills: [use("soft")] }), [text("x", 0, 0, 9, 9, 16, use("blue")), text("y", 0, 0, 9, 9, 16, use("on"))])]), { variable: async (id) => ({ name: VARS[id][0], light: VARS[id][1], dark: VARS[id][2] }) });
+  assert.deepEqual(r.find("text").map((t) => t.props.color), ["text", "textSecondary", "blue500", "onBrand"]); assert.equal(r.document.root.props.color, "background"); assert.equal(r.find("column").at(-1).modifier.background, "backgroundSecondary");
+  const { light, dark } = r.document.theme; assert.deepEqual([light.text, dark.text, dark.background, light.onBackground, dark.onBackground], ["#1E1E1E", "#FFFFFF", "#1E1E1E", "#1E1E1E", "#FFFFFF"], "text stays readable in dark mode");
+});
+test("controls of a kit keep their explanations", async () => {
+  const kit = (name, y, children, more = {}) => node("INSTANCE", name, 0, y, 300, 46, column({ ...more }), children), line = { strokes: [rgb("#D9D9D9")] };
+  const r = await go_(frame("A", 0, 0, 300, 600, column(), [
+    kit("Input Field", 0, [text("Password", 0, 0, 90, 20), text("Use letters and numbers.", 0, 22, 200, 20), node("FRAME", "Input", 0, 44, 300, 40, row(line), [text("At least 8", 12, 10, 90, 20)])]),
+    kit("Switch Field", 100, [node("FRAME", "Checkbox and Label", 0, 0, 300, 24, row(), [text("Updates", 0, 0, 90, 20), rect("Switch", 260, 0, 40, 24, [])]), text("We tell you.", 0, 24, 90, 20)], { componentProperties: { "Value Type": { type: "VARIANT", value: "Checked" } } }),
+    kit("Checkbox Field", 200, [text("I agree", 28, 0, 90, 20), text("Read them.", 28, 24, 90, 20)], { componentProperties: { "Has Description#1:2": { type: "BOOLEAN", value: true }, "Value Type": { type: "VARIANT", value: "Unchecked" } } }),
+    kit("Slider Field", 300, [text("Sugar", 0, 0, 90, 20), rect("Knob Start", 0, 30, 16, 16, []), rect("Knob End", 284, 30, 16, 16, [])]),
+    node("FRAME", "Search row", 0, 400, 300, 40, column({ paddingLeft: 20, paddingRight: 20 }), [node("INSTANCE", "Search", 20, 0, 260, 40, row(), [text("Search teas", 0, 0, 90, 20)])]),
+    node("FRAME", "Icons", 0, 460, 64, 24, row({ itemSpacing: 16 }), [node("INSTANCE", "Search", 0, 0, 24, 24, {}, [vector("Icon", 0, 0, 24, 24, "M 0 0 L 24 24 Z", "#000000")]), heart(40, 0, "#000000")])]), {});
+  assert.deepEqual(r.find("textField")[0].props, { bind: "form.password", label: "Password", placeholder: "At least 8", helper: "Use letters and numbers.", kind: "password" });
+  assert.deepEqual([r.find("toggle")[0].props, r.find("checkbox")[0].props, r.find("rangeSlider")[0].props], [{ bind: "form.updates", label: "Updates" }, { bind: "form.iAgree", label: "I agree" }, { bind: "form.sugar", label: "Sugar", min: 0, max: 100 }]);
+  assert.deepEqual(r.document.state.form, { password: "", updates: true, iAgree: false, sugar: [0, 100], search: "" });
+  assert.deepEqual(r.find("text").map((t) => [t.props.text, t.modifier?.margin]), [["We tell you.", undefined], ["Read them.", { start: 28 }]]);
+  assert.equal(r.find("search").length, 1, "an icon named Search is not a field"); assert.deepEqual(r.body.children[4].modifier.padding, { horizontal: 20, vertical: 0 }); assert.equal(r.find("canvas").length, 2, "icons side by side stay apart");
+});
+test("a screen placed by hand scrolls, also when a sheet covers the edge of a photo", async () => {
+  const photo = [{ type: "IMAGE", visible: true, opacity: 1, scaleMode: "FILL", imageHash: "p" }];
+  const r = await go_(frame("A", 0, 0, 390, 844, { fills: [rgb("#FFFFFF")] }, [rect("Hero", 0, 0, 390, 320, photo), text("Back", 20, 56, 40, 20, 16, "#000000", { reactions: tap({ type: "BACK" }) }), rect("Sheet", 0, 288, 390, 556, [rgb("#EEEEEE")], { topLeftRadius: 24, topRightRadius: 24, cornerRadius: undefined }),
+    text("Chai", 24, 316, 60, 30, 26), text("$3.90", 312, 320, 54, 24, 20), node("GROUP", "Avatar", 24, 452, 48, 48, {}, [node("ELLIPSE", "Mask", 24, 452, 48, 48, { isMask: true }), rect("Me", 24, 452, 48, 48, photo)])]));
+  assert.equal(r.body.props.scroll, true); const [hero, sheet] = r.body.children; assert.equal(r.body.children.length, 2); assert.equal(hero.children[0].type, "image"); assert.equal(hero.children[0].modifier.fillWidth, true);
+  assert.deepEqual([sheet.modifier.background, sheet.modifier.radius, sheet.modifier.offset, sheet.modifier.fillWidth], ["#EEEEEE", [24, 24, 0, 0], { x: 0, y: -32 }, true]); assert.equal(sheet.children[0].type, "row"); assert.deepEqual(r.images.map((i) => i.key).length, 2, "only the avatar becomes a picture"); assert.equal(r.find("text").length, 3);
+});
+test("cards share the width, one line stays one line, and hover effects are left out", async () => {
+  const card = (n, x, y) => node("INSTANCE", "Tea card", x, y, 167, 60, column({ layoutSizingHorizontal: "FIXED", reactions: [{ trigger: { type: "ON_HOVER" }, actions: [{ type: "NODE", destinationId: "9:9", navigation: "CHANGE_TO" }] }] }), [text(n, 0, 0, 60, 20)]);
+  const r = await go_(frame("A", 0, 0, 390, 844, column(), [node("FRAME", "Grid", 0, 0, 390, 200, row({ layoutWrap: "WRAP", itemSpacing: 16, counterAxisSpacing: 20, paddingLeft: 20, paddingRight: 20 }), [card("a", 20, 0), card("b", 203, 0), card("c", 20, 80)]),
+    node("FRAME", "Bar", 0, 300, 390, 40, row({ strokes: [rgb("#D9D9D9")], strokeWeight: Symbol("mixed"), strokeTopWeight: 1, strokeRightWeight: 0, strokeBottomWeight: 0, strokeLeftWeight: 0 }), [text("Shop", 0, 0, 40, 20)])]));
+  const [grid, bar] = r.body.children; assert.deepEqual(grid.children.map((l) => l.children.map((c) => [c.type, c.modifier.weight, c.modifier.width])), [[["column", 1, undefined], ["column", 1, undefined]], [["column", 1, undefined], ["spacer", 1, undefined]]]);
+  assert.deepEqual(bar.children.map((c) => c.type), ["divider", "row"]); assert.equal(bar.children[1].modifier.border, undefined); assert.deepEqual(r.notes, []);
+});
 test("hidden layers, empty frames and names that look alike", async () => {
   const r = await go_(frame("A", 0, 0, 300, 300, column(), [text("Secret", 0, 0, 10, 10, 16, "#000000", { visible: false }), node("FRAME", "Gap", 0, 0, 300, 24, { layoutSizingHorizontal: "FILL", layoutSizingVertical: "FIXED" }, [])]));
   assert.equal(JSON.stringify(r.document).includes("Secret"), false); assert.equal(r.body.children[0].modifier.height, 24); assert.equal((await go_(frame("B", 0, 0, 10, 10, {}, []))).body.type, "column");
