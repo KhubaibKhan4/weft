@@ -1,0 +1,635 @@
+{
+ "weft": "figma",
+ "version": 1,
+ "screens": [
+  {
+   "id": "sign-in",
+   "document": {
+    "id": "sign-in",
+    "state": {
+     "form": {
+      "email": "",
+      "password": "",
+      "keepMeSignedIn": false
+     }
+    },
+    "theme": {
+     "light": {
+      "background": "#FFFFFF",
+      "surface": "#FFFFFF",
+      "onBackground": "#17201C",
+      "onSurface": "#17201C",
+      "primary": "#0B6E4F",
+      "onPrimary": "#FFFFFF"
+     },
+     "dark": {
+      "background": "#FFFFFF",
+      "surface": "#FFFFFF",
+      "onBackground": "#17201C",
+      "onSurface": "#17201C",
+      "primary": "#0B6E4F",
+      "onPrimary": "#FFFFFF"
+     }
+    },
+    "root": {
+     "type": "scaffold",
+     "props": {
+      "color": "#FFFFFF"
+     },
+     "children": [
+      {
+       "type": "column",
+       "props": {
+        "scroll": true,
+        "spacing": 16
+       },
+       "children": [
+        {
+         "type": "text",
+         "props": {
+          "text": "Welcome back",
+          "size": 32,
+          "color": "#17201C"
+         },
+         "a11y": {
+          "heading": true
+         }
+        },
+        {
+         "type": "textField",
+         "props": {
+          "bind": "form.email",
+          "label": "Email",
+          "placeholder": "you@example.com",
+          "kind": "email"
+         },
+         "modifier": {
+          "fillWidth": true
+         }
+        },
+        {
+         "type": "textField",
+         "props": {
+          "bind": "form.password",
+          "label": "Password",
+          "placeholder": "At least 8 characters",
+          "kind": "password"
+         },
+         "modifier": {
+          "fillWidth": true
+         }
+        },
+        {
+         "type": "checkbox",
+         "props": {
+          "bind": "form.keepMeSignedIn",
+          "label": "Keep me signed in"
+         },
+         "modifier": {
+          "fillWidth": true
+         }
+        },
+        {
+         "type": "button",
+         "props": {
+          "text": "Sign in",
+          "color": "#0B6E4F",
+          "contentColor": "#FFFFFF"
+         },
+         "modifier": {
+          "radius": 12,
+          "fillWidth": true,
+          "minHeight": 48
+         },
+         "on": {
+          "click": [
+           {
+            "do": "navigate",
+            "args": {
+             "route": "home"
+            }
+           }
+          ]
+         }
+        },
+        {
+         "type": "text",
+         "props": {
+          "text": "Forgot your password?",
+          "size": 14,
+          "color": "#0B6E4F"
+         },
+         "on": {
+          "click": [
+           {
+            "do": "openUrl",
+            "args": {
+             "url": "https://example.com/reset"
+            }
+           }
+          ]
+         },
+         "a11y": {
+          "role": "button"
+         }
+        }
+       ],
+       "modifier": {
+        "padding": {
+         "start": 24,
+         "top": 64,
+         "end": 24,
+         "bottom": 24
+        },
+        "fillWidth": true
+       }
+      }
+     ]
+    }
+   },
+   "notes": [
+    "The form keeps what people type, but is not sent anywhere yet."
+   ]
+  },
+  {
+   "id": "home",
+   "document": {
+    "id": "home",
+    "theme": {
+     "light": {
+      "background": "#FFFFFF",
+      "surface": "#FFFFFF",
+      "onBackground": "#17201C",
+      "onSurface": "#17201C"
+     },
+     "dark": {
+      "background": "#FFFFFF",
+      "surface": "#FFFFFF",
+      "onBackground": "#17201C",
+      "onSurface": "#17201C"
+     }
+    },
+    "root": {
+     "type": "scaffold",
+     "props": {
+      "color": "#FFFFFF"
+     },
+     "children": [
+      {
+       "type": "column",
+       "props": {
+        "scroll": true
+       },
+       "children": [
+        {
+         "type": "text",
+         "props": {
+          "text": "Good morning",
+          "size": 28,
+          "color": "#17201C"
+         },
+         "a11y": {
+          "heading": true
+         },
+         "modifier": {
+          "margin": {
+           "start": 16
+          }
+         }
+        },
+        {
+         "type": "text",
+         "props": {
+          "text": "Fresh tea, ready in 5 minutes",
+          "size": 14,
+          "color": "#55635C"
+         },
+         "modifier": {
+          "margin": {
+           "top": 6,
+           "start": 16
+          }
+         }
+        },
+        {
+         "type": "row",
+         "props": {
+          "align": "center"
+         },
+         "children": [
+          {
+           "type": "image",
+           "props": {
+            "url": "figma:aa11",
+            "alt": "Photo of Green tea",
+            "fit": "cover"
+           },
+           "modifier": {
+            "radius": 12,
+            "width": 72,
+            "height": 72,
+            "margin": {
+             "start": 12
+            }
+           }
+          },
+          {
+           "type": "column",
+           "props": {},
+           "children": [
+            {
+             "type": "text",
+             "props": {
+              "text": "Green tea",
+              "size": 18,
+              "color": "#17201C"
+             },
+             "modifier": {
+              "align": "center"
+             }
+            },
+            {
+             "type": "text",
+             "props": {
+              "text": "$4.50",
+              "size": 14,
+              "color": "#55635C"
+             },
+             "modifier": {
+              "margin": {
+               "top": 6
+              }
+             }
+            }
+           ],
+           "modifier": {
+            "margin": {
+             "start": 12
+            }
+           }
+          },
+          {
+           "type": "spacer",
+           "modifier": {
+            "weight": 1
+           }
+          },
+          {
+           "type": "canvas",
+           "props": {
+            "ops": [
+             {
+              "op": "path",
+              "d": "M 12 21 L 2 11 C 2 3 12 3 12 8 C 12 3 22 3 22 11 Z",
+              "fill": "#B3261E"
+             }
+            ],
+            "width": 24,
+            "height": 24
+           },
+           "modifier": {
+            "width": 24,
+            "height": 24,
+            "margin": {
+             "end": 16
+            }
+           }
+          }
+         ],
+         "modifier": {
+          "background": "#F3F6F4",
+          "radius": 16,
+          "fillWidth": true,
+          "minHeight": 96,
+          "margin": {
+           "top": 24,
+           "start": 16,
+           "end": 16
+          }
+         },
+         "on": {
+          "click": [
+           {
+            "do": "navigate",
+            "args": {
+             "route": "green-tea-details"
+            }
+           }
+          ]
+         },
+         "a11y": {
+          "role": "button"
+         }
+        },
+        {
+         "type": "row",
+         "props": {
+          "align": "center"
+         },
+         "children": [
+          {
+           "type": "image",
+           "props": {
+            "url": "figma:aa11",
+            "alt": "Photo of Masala chai",
+            "fit": "cover"
+           },
+           "modifier": {
+            "radius": 12,
+            "width": 72,
+            "height": 72,
+            "margin": {
+             "start": 12
+            }
+           }
+          },
+          {
+           "type": "column",
+           "props": {},
+           "children": [
+            {
+             "type": "text",
+             "props": {
+              "text": "Masala chai",
+              "size": 18,
+              "color": "#17201C"
+             },
+             "modifier": {
+              "align": "center"
+             }
+            },
+            {
+             "type": "text",
+             "props": {
+              "text": "$3.90",
+              "size": 14,
+              "color": "#55635C"
+             },
+             "modifier": {
+              "margin": {
+               "top": 6
+              }
+             }
+            }
+           ],
+           "modifier": {
+            "margin": {
+             "start": 12
+            }
+           }
+          },
+          {
+           "type": "spacer",
+           "modifier": {
+            "weight": 1
+           }
+          },
+          {
+           "type": "canvas",
+           "props": {
+            "ops": [
+             {
+              "op": "path",
+              "d": "M 12 21 L 2 11 C 2 3 12 3 12 8 C 12 3 22 3 22 11 Z",
+              "fill": "#B3261E"
+             }
+            ],
+            "width": 24,
+            "height": 24
+           },
+           "modifier": {
+            "width": 24,
+            "height": 24,
+            "margin": {
+             "end": 16
+            }
+           }
+          }
+         ],
+         "modifier": {
+          "background": "#F3F6F4",
+          "radius": 16,
+          "fillWidth": true,
+          "minHeight": 96,
+          "margin": {
+           "top": 16,
+           "start": 16,
+           "end": 16
+          }
+         },
+         "on": {
+          "click": [
+           {
+            "do": "navigate",
+            "args": {
+             "route": "green-tea-details"
+            }
+           }
+          ]
+         },
+         "a11y": {
+          "role": "button"
+         }
+        },
+        {
+         "type": "column",
+         "props": {},
+         "children": [
+          {
+           "type": "text",
+           "props": {
+            "text": "Second cup free",
+            "size": 18,
+            "color": "#FFFFFF"
+           }
+          }
+         ],
+         "modifier": {
+          "background": {
+           "colors": [
+            "#00664D",
+            "#009966"
+           ],
+           "angle": 0
+          },
+          "radius": 16,
+          "padding": 16,
+          "fillWidth": true,
+          "minHeight": 80,
+          "margin": {
+           "top": 24,
+           "start": 16,
+           "end": 16
+          }
+         }
+        }
+       ],
+       "modifier": {
+        "padding": {
+         "top": 16
+        },
+        "fillWidth": true
+       }
+      }
+     ],
+     "slots": {
+      "bottomBar": {
+       "type": "row",
+       "props": {
+        "arrange": "spaceBetween",
+        "align": "center"
+       },
+       "children": [
+        {
+         "type": "text",
+         "props": {
+          "text": "Home",
+          "size": 14,
+          "color": "#17201C"
+         }
+        },
+        {
+         "type": "text",
+         "props": {
+          "text": "Orders",
+          "size": 14,
+          "color": "#17201C"
+         }
+        },
+        {
+         "type": "text",
+         "props": {
+          "text": "Profile",
+          "size": 14,
+          "color": "#17201C"
+         }
+        }
+       ],
+       "modifier": {
+        "background": "#FFFFFF",
+        "border": {
+         "width": 1,
+         "color": "#D5DFD9"
+        },
+        "padding": {
+         "horizontal": 48,
+         "vertical": 0
+        },
+        "fillWidth": true,
+        "minHeight": 80
+       }
+      }
+     }
+    }
+   },
+   "notes": []
+  },
+  {
+   "id": "green-tea-details",
+   "document": {
+    "id": "green-tea-details",
+    "theme": {
+     "light": {
+      "background": "#FFFFFF",
+      "surface": "#FFFFFF",
+      "onBackground": "#55635C",
+      "onSurface": "#55635C",
+      "primary": "#0B6E4F",
+      "onPrimary": "#FFFFFF"
+     },
+     "dark": {
+      "background": "#FFFFFF",
+      "surface": "#FFFFFF",
+      "onBackground": "#55635C",
+      "onSurface": "#55635C",
+      "primary": "#0B6E4F",
+      "onPrimary": "#FFFFFF"
+     }
+    },
+    "root": {
+     "type": "scaffold",
+     "props": {
+      "color": "#FFFFFF"
+     },
+     "children": [
+      {
+       "type": "column",
+       "props": {
+        "scroll": true,
+        "spacing": 12
+       },
+       "children": [
+        {
+         "type": "text",
+         "props": {
+          "text": "Back",
+          "size": 16,
+          "color": "#0B6E4F"
+         },
+         "on": {
+          "click": [
+           {
+            "do": "back"
+           }
+          ]
+         },
+         "a11y": {
+          "role": "button"
+         }
+        },
+        {
+         "type": "text",
+         "props": {
+          "text": "Green tea",
+          "size": 28,
+          "color": "#17201C"
+         },
+         "a11y": {
+          "heading": true
+         }
+        },
+        {
+         "type": "text",
+         "props": {
+          "text": "Bright and grassy, from the first harvest.",
+          "size": 16,
+          "color": "#55635C"
+         },
+         "modifier": {
+          "fillWidth": true
+         }
+        },
+        {
+         "type": "button",
+         "props": {
+          "text": "Add to cart",
+          "color": "#0B6E4F",
+          "contentColor": "#FFFFFF"
+         },
+         "modifier": {
+          "radius": 12,
+          "fillWidth": true,
+          "minHeight": 48
+         }
+        }
+       ],
+       "modifier": {
+        "padding": 16,
+        "fillWidth": true
+       }
+      }
+     ]
+    }
+   },
+   "notes": [
+    "The button “Add to cart” does nothing yet."
+   ]
+  }
+ ],
+ "images": [
+  {
+   "key": "aa11",
+   "data": "iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAIAAADYYG7QAAABcUlEQVR42s3ONVaEURCE0cpxd3d33QTu7j7uhrsM7uyDrbAbgj+ZBLrnzQv6nBtXfYgz9YmCeHO/KEiwDIiCROugKEiyDYmCZPuwKEhxjIiCVOeoKEhzjYmCdPe4KMjwTIiCTO+kKMjyTSkL/3z/RXkT2f5pBf+kRFJYRk5gJirMlEhR7SM3OMunUGPgXyAvNMekXGNgviB/d54pxiDmCwr2FjhirDFwjlC4v8ihJYhzhKKDJZKWGgP5heLDZZLGIPILJUcrJI1B5BdKj1dJGoPIL5SdrJE0BpFfKD9dJ2kMIr9QcbZB0hhEfqHyfJOkMYj8QtXFFkljEPmF6sttDi01nCPUXO1waAniHKH22sQUYw3zBXU3ZqYYg5gvqA9b+JRr+BdouLVGRaEmqn003tkUMFMUltF0b1f2T4ryJpofHKKg5dEpClqfXKKg7dktCtpfPKKg49UrCjrffKKg690vCro/AqKg5zMoCnq/QqL8AiVUqHbgjeyZAAAAAElFTkSuQmCC"
+  }
+ ]
+}

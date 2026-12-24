@@ -3,9 +3,11 @@ package dev.weft.dashboard
 import dev.weft.core.*
 import dev.weft.server.*
 import kotlinx.serialization.json.*
+import java.security.MessageDigest
+import java.util.Base64
 
 /** What the page can ask for. Every change names the version the person was looking at, so nobody acts on something they have not seen. */
-internal class DashboardApi(private val rollouts: SavedRollouts, private val store: ScreenStore, private val linter: Linter, private val limits: Limits) {
+internal class DashboardApi(private val rollouts: SavedRollouts, private val store: ScreenStore, private val linter: Linter, private val limits: Limits, private val saveImage: (suspend (String, ByteArray) -> String)?) {
     private val pretty = Json(WeftJson) { prettyPrint = true; prettyPrintIndent = "  " }
 
     suspend fun list(user: DashboardUser): JsonObject {
@@ -79,6 +81,59 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
         // If someone saved in the meantime, their draft stays.
         store.deleteDraft(id, draft.version)
         return DONE
+    }
+
+    /** Saves what the Figma plugin made as drafts: all of it, or nothing. Asks first if that would replace someone's draft. */
+    suspend fun import(body: JsonObject, user: DashboardUser): JsonObject {
+        if (body["weft"] != JsonPrimitive("figma") || body["version"] != JsonPrimitive(1)) refuse(400, "This did not come from the Weft plugin for Figma, or from a newer version of it.")
+        val replace = (body["replace"] as? JsonPrimitive)?.booleanOrNull == true
+        val screens = (body["screens"] as? JsonArray).orEmpty().map { s ->
+            val screen = s as? JsonObject; val id = (screen?.get("id") as? JsonPrimitive)?.contentOrNull; val document = screen?.get("document") as? JsonObject
+            if (id == null || !SAFE.matches(id) || id.length > 100 || document == null) refuse(400, "This file is damaged.")
+            val decoded = try { Document.decode(document.toString(), limits) } catch (e: WeftException) { refuse(422, "\"$id\" cannot be read: ${e.message}") }
+            if (decoded.id != id) refuse(400, "This file is damaged.")
+            Imported(id, decoded, (screen["notes"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull })
+        }
+        if (screens.isEmpty() || screens.size > 200 || screens.distinctBy { it.id }.size < screens.size) refuse(400, "This file has no screens, or too many.")
+        val old = store.drafts().associateBy { it.screen }; val taken = screens.mapNotNull { old[it.id] }
+        if (taken.isNotEmpty() && !replace) return buildJsonObject { putJsonArray("taken") { taken.forEach { addJsonObject { put("id", it.screen); put("by", it.by) } } } }
+
+        val pictures = (body["images"] as? JsonArray).orEmpty().map { i ->
+            val key = ((i as? JsonObject)?.get("key") as? JsonPrimitive)?.contentOrNull ?: refuse(400, "This file is damaged.")
+            val bytes = try { Base64.getDecoder().decode((i["data"] as? JsonPrimitive)?.contentOrNull.orEmpty()) } catch (_: IllegalArgumentException) { refuse(400, "This file is damaged.") }
+            key to bytes
+        }
+        val names = pictures.associate { (key, bytes) -> key to "${MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }.take(32)}.${kind(bytes) ?: refuse(422, "One of the pictures is not a PNG, JPEG, GIF or WebP.")}" }
+        val addresses = saveImage?.let { save -> pictures.associate { (key, bytes) -> "figma:$key" to save(names.getValue(key), bytes) } }.orEmpty()
+        return buildJsonObject {
+            putJsonArray("screens") {
+                screens.forEach { s ->
+                    val document = Document.decode(addressed(Json.parseToJsonElement(s.document.encode()), addresses).toString(), limits)
+                    val saved = store.saveDraft(ScreenDraft(s.id, text(document), user.name, System.currentTimeMillis(), (old[s.id]?.version ?: 0) + 1))
+                    addJsonObject {
+                        put("id", s.id); put("saved", saved)
+                        putJsonArray("notes") {
+                            s.notes.forEach { add(it) }
+                            linter.lint(document).filter { it.severity == Severity.Error }.forEach { add(it.message) }
+                            if (saveImage == null && "\"figma:" in document.encode()) add("Its pictures are missing, because this server has no place to keep them.")
+                        }
+                    }
+                }
+            }
+        }
+    }
+    private class Imported(val id: String, val document: Document, val notes: List<String>)
+
+    private fun addressed(e: JsonElement, addresses: Map<String, String>): JsonElement = when (e) {
+        is JsonObject -> JsonObject(e.mapValues { addressed(it.value, addresses) })
+        is JsonArray -> JsonArray(e.map { addressed(it, addresses) })
+        is JsonPrimitive -> if (e.isString) addresses[e.content]?.let(::JsonPrimitive) ?: e else e
+    }
+
+    /** By the first bytes, because a name proves nothing. SVG is refused: it can hold scripts. */
+    private fun kind(b: ByteArray): String? {
+        fun at(offset: Int, text: String) = b.size >= offset + text.length && text.indices.all { b[offset + it] == text[it].code.toByte() }
+        return when { at(0, "\u0089PNG\r\n") -> "png"; at(0, "\u00FF\u00D8\u00FF") -> "jpg"; at(0, "GIF8") -> "gif"; at(0, "RIFF") && at(8, "WEBP") -> "webp"; else -> null }
     }
 
     suspend fun percent(id: String, body: JsonObject, user: DashboardUser): JsonObject {

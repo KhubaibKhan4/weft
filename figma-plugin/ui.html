@@ -1,0 +1,37 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; padding: 16px; font: 12px/1.5 Inter, system-ui, sans-serif; color: var(--figma-color-text, #222); background: var(--figma-color-bg, #fff); }
+  h1 { font-size: 13px; margin: 14px 0 2px; } p { margin: 0 0 10px; } ul { margin: 0 0 8px; padding-left: 18px; color: var(--figma-color-text-secondary, #666); }
+  .row { display: flex; gap: 8px; margin: 4px 0 12px; } [hidden] { display: none !important; }
+  button { font: inherit; font-weight: 600; padding: 7px 12px; border-radius: 6px; border: 1px solid var(--figma-color-border, #ccc); background: none; color: inherit; cursor: pointer; }
+  button.main { background: var(--figma-color-bg-brand, #0b6e4f); color: var(--figma-color-text-onbrand, #fff); border-color: transparent; } button:disabled { opacity: .5; }
+  textarea { position: absolute; left: -9999px; }
+</style>
+<p id="say" role="status">Select one or more screens.</p>
+<div class="row" id="actions" hidden><button id="copy" class="main">Copy for Weft</button><button id="save">Save as file</button><button id="again">Read again</button></div>
+<div id="screens"></div>
+<script>
+  const $ = (id) => document.getElementById(id); let bundle = "";
+  const send = (m) => parent.postMessage({ pluginMessage: m }, "*");
+  const base64 = (bytes) => { let s = ""; for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192)); return btoa(s); };
+  onmessage = ({ data: { pluginMessage: m } }) => {
+    if (!m) return;
+    $("actions").hidden = m.kind !== "done" || !m.screens.length;
+    if (m.kind === "working") { $("say").textContent = m.count ? "Reading the design…" : "Select one or more screens."; $("screens").replaceChildren(); return; }
+    if (m.kind === "failed") { $("say").textContent = "This design could not be read: " + m.message; return; }
+    if (!m.screens.length) { $("say").textContent = "Select one or more screens."; return; }
+    const pictures = Object.entries(m.images);
+    bundle = JSON.stringify({ weft: "figma", version: 1, screens: m.screens, images: pictures.map(([key, bytes]) => ({ key, data: base64(bytes) })) });
+    $("say").textContent = `${m.screens.length === 1 ? "1 screen is" : m.screens.length + " screens are"} ready${pictures.length ? `, with ${pictures.length === 1 ? "1 picture" : pictures.length + " pictures"}` : ""}. Paste it into the Weft dashboard, or save it as a file there.`;
+    $("screens").replaceChildren(...m.screens.flatMap((s) => {
+      const h = document.createElement("h1"), ul = document.createElement("ul"); h.textContent = s.id;
+      ul.append(...s.notes.map((n) => { const li = document.createElement("li"); li.textContent = n; return li; }));
+      return s.notes.length ? [h, ul] : [h];
+    }));
+  };
+  $("copy").onclick = () => { const t = document.createElement("textarea"); t.value = bundle; document.body.append(t); t.select(); document.execCommand("copy"); t.remove(); send("copied"); };
+  $("save").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([bundle], { type: "application/json" })); a.download = "screens.weft.json"; a.click(); };
+  $("again").onclick = () => send("again");
+  send("ready");
+</script>

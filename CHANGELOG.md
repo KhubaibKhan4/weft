@@ -8,6 +8,9 @@
 - **Dashboard:** `weft-dashboard` adds a page to your Ktor server for editing screens in the builder, saving drafts, releasing them to some
   users or everyone, and taking them back. Your own login decides who may do what. See
   [Edit and release in the browser](docs/guide.md#edit-and-release-in-the-browser).
+- **Import from Figma:** a plugin turns frames into screens with real fields, buttons, theme colors and links between them, and the
+  dashboard saves them as drafts. See [Start from a Figma design](docs/guide.md#start-from-a-figma-design).
+- **Changed:** `radius` on a `button` now shapes the button. Before, it only cut off the round ends.
 
 ## 0.2.0
 

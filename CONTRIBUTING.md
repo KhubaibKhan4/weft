@@ -25,6 +25,7 @@ That uses every connected device. Set `ANDROID_SERIAL` to pick one.
 - **A sample screen:** run `./gradlew :sample:screenshots` to refresh the pictures in the README.
 - **The playground:** `./gradlew :playground:wasmJsBrowserDevelopmentRun` opens it. The editor is `app.js`; checking, drawing and the builder's edits (`Build.kt`) are Kotlin.
 - **The dashboard:** `./gradlew :weft-dashboard:demo` runs it with made-up screens. Its editor is the playground's page in a frame, packed by `weft-builder`.
+- **The Figma plugin:** `node --test figma-plugin/test.js`. After a change to its output, run it once with `WEFT_UPDATE_DOCS=1`: the dashboard's tests import that file.
 - **A web dependency:** run `./gradlew kotlinUpgradeYarnLock kotlinWasmUpgradeYarnLock` and commit the lock files.
 
 Values in a document come from a server, so no value may crash or freeze the app. New components are covered by the

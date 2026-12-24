@@ -26,6 +26,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       - run: ./gradlew ${{ matrix.tasks }} --continue
 
+  figma-plugin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: node --test figma-plugin/test.js
+
   android-device:
     runs-on: ubuntu-latest
     timeout-minutes: 30

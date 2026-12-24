@@ -14,6 +14,7 @@ fun main(): Unit = runBlocking {
     rollouts.publish(welcome("Good morning", "Your usual is ready in 5 minutes."), by = "ann")
     rollouts.start(welcome("Good morning", "Order now and skip the line."), 25, by = "ann")
     rollouts.publish(document("help") { content { column(spacing = 12) { modifier("padding" to 16); text("How can we help?", "headlineSmall"); listOf("My order is late", "Something is missing", "Another question").forEach { node("listItem", "title" to it) } } } }, by = "ben")
+    val pictures = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
     launch(Dispatchers.Default) {
         // People open the app, and now and then something goes wrong for one of them.
         var n = 0
@@ -22,7 +23,7 @@ fun main(): Unit = runBlocking {
     embeddedServer(Netty, port = 8790, host = "127.0.0.1") { 
         routing {
             get("/") { call.respondRedirect("/weft/") }
-            route("/weft") { weftDashboard(rollouts, store) { DashboardUser(it.request.queryParameters["as"] ?: "you", canEdit = true, canRelease = true) } }
+            route("/weft") { weftDashboard(rollouts, store, saveImage = { name, bytes -> pictures[name] = bytes; "https://example.com/$name" }) { DashboardUser(it.request.queryParameters["as"] ?: "you", canEdit = true, canRelease = true) } }
             route("/look") { weftDashboard(rollouts, store) { DashboardUser("guest") } }
         }
     }.start()
