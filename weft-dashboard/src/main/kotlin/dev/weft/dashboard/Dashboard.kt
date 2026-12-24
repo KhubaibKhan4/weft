@@ -11,13 +11,15 @@ import io.ktor.utils.io.*
 import kotlinx.io.readByteArray
 import kotlinx.serialization.json.*
 
-/** Someone who may open the dashboard. Everyone can look. [name] goes into the history. */
+/** Someone who may open the dashboard. Everyone can look. [name] goes into the history, and has to be a different one for everybody. */
 public data class DashboardUser(
     val name: String,
     /** May change drafts, which users of the app do not see. */
     val canEdit: Boolean = false,
     /** May change what users of the app see. */
     val canRelease: Boolean = false,
+    /** May approve a draft that someone else made, or ask for changes. */
+    val canApprove: Boolean = canRelease,
 )
 
 /**
@@ -42,28 +44,63 @@ public fun Route.weftDashboard(
      */
     saveImage: (suspend (name: String, bytes: ByteArray) -> String)? = null,
     /**
-     * Loads the picture at an `https` address for the preview, or returns null. Without it, the preview shows a placeholder. Everyone who
+     * Loads the picture at an `https` address, or one on this server, for the preview, or returns null. Without it, the preview shows a placeholder. Everyone who
      * may open the dashboard can ask for any address, so check it first and load only from your own picture server.
      */
     loadImage: (suspend (url: String) -> ByteArray?)? = null,
     /** What A/B tests can be about: the names your server calls [SavedRollouts.reached] with, such as `signed_up`. Without any, the page offers no tests. */
     goals: List<String> = emptyList(),
+    /**
+     * What a release can be aimed at: the names of the facts your server gives to [SavedRollouts.current], such as `country`, and the values
+     * each can have. An empty list allows any value.
+     */
+    facts: Map<String, List<String>> = emptyMap(),
+    /** Whether a draft has to be approved by someone who did not work on it before it can go out. */
+    needsApproval: Boolean = false,
+    /** Suggests translations, which a person checks before they are saved. It returns one text for each it gets, in the same order. */
+    translate: Translate? = null,
     user: suspend (ApplicationCall) -> DashboardUser?,
 ) {
-    val api = DashboardApi(rollouts, store, linter, limits, saveImage, loadImage != null, goals)
+    val only = Dashboard(rollouts, store, linter, limits, saveImage, loadImage, goals, facts, needsApproval, translate)
+    weftDashboards(limits) { call -> user(call)?.let { only to it } }
+}
 
-    suspend fun RoutingContext.signedIn(): DashboardUser? {
+/** Translates [texts] between two languages, given as codes such as `en` and `pt-BR`. Names in {braces} have to stay as they are. */
+public typealias Translate = suspend (texts: List<String>, from: String, to: String) -> List<String>
+
+/** The screens of one app, for a server with several. See [weftDashboard] for what each part does. */
+public class Dashboard(
+    rollouts: SavedRollouts,
+    store: ScreenStore,
+    linter: Linter = Linter(),
+    limits: Limits = Limits(),
+    saveImage: (suspend (name: String, bytes: ByteArray) -> String)? = null,
+    internal val loadImage: (suspend (url: String) -> ByteArray?)? = null,
+    goals: List<String> = emptyList(),
+    facts: Map<String, List<String>> = emptyMap(),
+    needsApproval: Boolean = false,
+    translate: Translate? = null,
+) {
+    internal val api = DashboardApi(rollouts, store, linter, limits, saveImage, loadImage != null, goals, facts, needsApproval, translate)
+}
+
+/**
+ * Like [weftDashboard], for many apps in one route, such as `route("/apps/{app}/screens") { weftDashboards { ... } }`. [find] looks at each
+ * request, and returns the app it is about together with the person. Return null to refuse.
+ */
+public fun Route.weftDashboards(limits: Limits = Limits(), find: suspend (ApplicationCall) -> Pair<Dashboard, DashboardUser>?) {
+    suspend fun RoutingContext.signedIn(): Pair<Dashboard, DashboardUser>? {
         call.response.headers.append(HttpHeaders.CacheControl, "no-store", safeOnly = false)
-        val person = user(call)
-        if (person == null && !call.response.isSent) call.respondText("Sign in to use the dashboard.", status = HttpStatusCode.Unauthorized)
-        return person
+        val found = find(call)
+        if (found == null && !call.response.isSent) call.respondText("Sign in to use the dashboard.", status = HttpStatusCode.Unauthorized)
+        return found
     }
 
-    fun read(path: String, work: suspend RoutingContext.(DashboardUser) -> JsonObject) = get(path) { signedIn()?.let { answer { work(it) } } }
+    fun read(path: String, work: suspend RoutingContext.(DashboardApi, DashboardUser) -> JsonObject) = get(path) { signedIn()?.let { (app, person) -> answer { work(app.api, person) } } }
 
-    fun write(path: String, method: HttpMethod, allowed: (DashboardUser) -> Boolean, maxBytes: Long = limits.maxPayloadChars * 4L, work: suspend RoutingContext.(DashboardUser, JsonObject) -> JsonObject) = route(path, method) {
+    fun write(path: String, method: HttpMethod, allowed: (DashboardUser) -> Boolean, maxBytes: Long = limits.maxPayloadChars * 4L, work: suspend RoutingContext.(DashboardApi, DashboardUser, JsonObject) -> JsonObject) = route(path, method) {
         handle {
-            val person = signedIn() ?: return@handle
+            val (app, person) = signedIn() ?: return@handle
             answer {
                 // Another site can send a form with this person's cookies, but not this header.
                 if (call.request.headers["Weft-Dashboard"] == null || call.request.headers["Sec-Fetch-Site"].let { it != null && it != "same-origin" }) refuse(403, "This request did not come from the dashboard.")
@@ -71,36 +108,45 @@ public fun Route.weftDashboard(
                 val bytes = call.receiveChannel().readRemaining(maxBytes + 1).readByteArray()
                 if (bytes.size > maxBytes) refuse(413, "This is too large. The most is ${maxBytes / 1_000_000} MB.")
                 val body = try { if (bytes.isEmpty()) JsonObject(emptyMap()) else Json.parseToJsonElement(bytes.decodeToString()).jsonObject } catch (_: IllegalArgumentException) { refuse(400, "This request is not valid JSON.") }
-                work(person, body)
+                work(app.api, person, body)
             }
         }
     }
 
-    read("/api/screens") { api.list(it) }
-    read("/api/screens/{id}") { api.screen(id()) }
-    read("/api/screens/{id}/versions/{revision}") { api.version(id(), call.parameters["revision"]?.toLongOrNull()) }
-    write("/api/import", HttpMethod.Post, { it.canEdit }, MAX_IMPORT) { person, body -> api.import(body, person) }
-    write("/api/picture", HttpMethod.Post, { it.canEdit }, MAX_PICTURE * 4L / 3 + 1_000) { _, body -> api.picture(body) }
+    read("/api/screens") { api, it -> api.list(it) }
+    read("/api/screens/{id}") { api, _ -> api.screen(id()) }
+    read("/api/screens/{id}/versions/{revision}") { api, _ -> api.version(id(), call.parameters["revision"]?.toLongOrNull()) }
+    read("/api/activity") { api, _ -> api.activity() }
+    read("/api/export") { api, _ -> api.export() }
+    write("/api/translate", HttpMethod.Post, { it.canEdit }) { api, _, body -> api.suggest(body) }
+    write("/api/screens/{id}/offline", HttpMethod.Post, { it.canRelease }) { api, person, body -> api.offline(id(), body, person) }
+    write("/api/import", HttpMethod.Post, { it.canEdit }, MAX_IMPORT) { api, person, body -> api.import(body, person) }
+    write("/api/picture", HttpMethod.Post, { it.canEdit }, MAX_PICTURE * 4L / 3 + 1_000) { api, _, body -> api.picture(body) }
     // Only changes the text it was given. The page puts the result into the builder, where it can be undone, and saves it like any other change.
-    write("/api/wiring", HttpMethod.Post, { it.canEdit }) { _, body -> api.wire(body) }
-    write("/api/languages", HttpMethod.Post, { it.canEdit }) { _, body -> api.languages(body) }
-    write("/api/screens/{id}/draft", HttpMethod.Put, { it.canEdit }) { person, body -> api.save(id(), body, person) }
-    write("/api/screens/{id}/draft", HttpMethod.Delete, { it.canEdit }) { _, body -> api.discard(id(), body) }
-    write("/api/screens/{id}/release", HttpMethod.Post, { it.canRelease }) { person, body -> api.release(id(), body, person) }
-    write("/api/screens/{id}/percent", HttpMethod.Post, { it.canRelease }) { person, body -> api.percent(id(), body, person) }
-    write("/api/screens/{id}/finish", HttpMethod.Post, { it.canRelease }) { person, body -> api.end(id(), body, person, finish = true) }
-    write("/api/screens/{id}/rollback", HttpMethod.Post, { it.canRelease }) { person, body -> api.end(id(), body, person, finish = false) }
+    write("/api/wiring", HttpMethod.Post, { it.canEdit }) { api, _, body -> api.wire(body) }
+    write("/api/languages", HttpMethod.Post, { it.canEdit }) { api, _, body -> api.languages(body) }
+    // Reads only. The screen comes along because it may not be saved yet.
+    write("/api/screens/{id}/check", HttpMethod.Post, { true }) { api, _, body -> api.check(id(), body) }
+    write("/api/screens/{id}/notes", HttpMethod.Post, { it.canEdit || it.canApprove }) { api, person, body -> api.note(id(), body, person) }
+    write("/api/screens/{id}/draft", HttpMethod.Put, { it.canEdit }) { api, person, body -> api.save(id(), body, person) }
+    write("/api/screens/{id}/draft", HttpMethod.Delete, { it.canEdit }) { api, _, body -> api.discard(id(), body) }
+    write("/api/screens/{id}/release", HttpMethod.Post, { it.canRelease }) { api, person, body -> api.release(id(), body, person) }
+    write("/api/screens/{id}/percent", HttpMethod.Post, { it.canRelease }) { api, person, body -> api.percent(id(), body, person) }
+    write("/api/screens/{id}/finish", HttpMethod.Post, { it.canRelease }) { api, person, body -> api.end(id(), body, person, finish = true) }
+    write("/api/screens/{id}/rollback", HttpMethod.Post, { it.canRelease }) { api, person, body -> api.end(id(), body, person, finish = false) }
 
-    write("/api/screens/{id}/plan", HttpMethod.Post, { it.canRelease }) { person, body -> api.plan(id(), body, person) }
-    write("/api/screens/{id}/plan/end", HttpMethod.Post, { it.canRelease }) { person, body -> api.endPlan(id(), body, person, keep = false) }
-    write("/api/screens/{id}/plan/cancel", HttpMethod.Post, { it.canRelease }) { person, body -> api.endPlan(id(), body, person, keep = true) }
+    write("/api/screens/{id}/plan", HttpMethod.Post, { it.canRelease }) { api, person, body -> api.plan(id(), body, person) }
+    write("/api/screens/{id}/plan/end", HttpMethod.Post, { it.canRelease }) { api, person, body -> api.endPlan(id(), body, person, keep = false) }
+    write("/api/screens/{id}/plan/cancel", HttpMethod.Post, { it.canRelease }) { api, person, body -> api.endPlan(id(), body, person, keep = true) }
 
     get("/api/image") {
-        signedIn() ?: return@get
+        val (app) = signedIn() ?: return@get
         // Another site cannot send this header, so it cannot make someone's browser ask.
         if (call.request.headers["Weft-Dashboard"] == null) return@get call.respondText("This request did not come from the dashboard.", status = HttpStatusCode.Forbidden)
         val url = call.request.queryParameters["url"].orEmpty()
-        val bytes = if (url.startsWith("https://", ignoreCase = true)) loadImage?.invoke(url) else null
+        // This server itself may not have https yet, as on a developer's computer. No other address without it is ever asked for.
+        val here = call.request.headers["Host"]?.let { url.startsWith("http://$it/", ignoreCase = true) } == true
+        val bytes = if (here || url.startsWith("https://", ignoreCase = true)) app.loadImage?.invoke(url) else null
         val type = bytes?.takeIf { it.size <= MAX_PICTURE }?.let(::pictureType) ?: return@get call.respondText("Not found", status = HttpStatusCode.NotFound)
         call.response.headers.append("X-Content-Type-Options", "nosniff")
         call.respondBytes(bytes, type)
@@ -116,8 +162,8 @@ public fun Route.weftDashboard(
             ?: return@get call.respondText("Not found", status = HttpStatusCode.NotFound)
         call.response.headers.append("X-Content-Type-Options", "nosniff")
         call.response.headers.append("Referrer-Policy", "no-referrer")
-        // Only the page itself may show the builder in a frame, and nobody else may frame the page.
-        call.response.headers.append("Content-Security-Policy", if (name.startsWith("builder/")) "frame-ancestors 'self'" else "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+        // Only pages of this server may show these in a frame.
+        call.response.headers.append("Content-Security-Policy", if (name.startsWith("builder/")) "frame-ancestors 'self'" else "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
         call.respondBytes(bytes, TYPES[name.substringAfterLast('.')] ?: ContentType.Application.OctetStream)
     }
 }

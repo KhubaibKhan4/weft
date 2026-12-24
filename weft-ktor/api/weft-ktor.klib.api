@@ -25,5 +25,19 @@ final class dev.weft.ktor/KtorTransport : dev.weft.core/Transport { // dev.weft.
     final suspend fun upload(dev.weft.core/HttpRequest, dev.weft.core/PickedFile, kotlin/String, kotlin/Function1<kotlin/Float, kotlin/Unit>): dev.weft.core/HttpResponse // dev.weft.ktor/KtorTransport.upload|upload(dev.weft.core.HttpRequest;dev.weft.core.PickedFile;kotlin.String;kotlin.Function1<kotlin.Float,kotlin.Unit>){}[0]
 }
 
+final class dev.weft.ktor/PortalClient { // dev.weft.ktor/PortalClient|null[0]
+    constructor <init>(io.ktor.client/HttpClient, kotlin/String, kotlin/String, kotlin/String, kotlinx.coroutines/CoroutineScope, kotlin/Function0<kotlin.collections/Map<kotlin/String, kotlin/String>> = ..., dev.weft.core/Capabilities? = ..., kotlin/Function0<kotlin/String?> = ...) // dev.weft.ktor/PortalClient.<init>|<init>(io.ktor.client.HttpClient;kotlin.String;kotlin.String;kotlin.String;kotlinx.coroutines.CoroutineScope;kotlin.Function0<kotlin.collections.Map<kotlin.String,kotlin.String>>;dev.weft.core.Capabilities?;kotlin.Function0<kotlin.String?>){}[0]
+
+    final val live // dev.weft.ktor/PortalClient.live|{}live[0]
+        final fun <get-live>(): dev.weft.core/LiveSource // dev.weft.ktor/PortalClient.live.<get-live>|<get-live>(){}[0]
+    final val screens // dev.weft.ktor/PortalClient.screens|{}screens[0]
+        final fun <get-screens>(): dev.weft.core/DocumentLoader // dev.weft.ktor/PortalClient.screens.<get-screens>|<get-screens>(){}[0]
+
+    final fun report(dev.weft.core/Problem) // dev.weft.ktor/PortalClient.report|report(dev.weft.core.Problem){}[0]
+    final fun track(dev.weft.core/AnalyticsEvent) // dev.weft.ktor/PortalClient.track|track(dev.weft.core.AnalyticsEvent){}[0]
+    final fun track(kotlin/String) // dev.weft.ktor/PortalClient.track|track(kotlin.String){}[0]
+    final suspend fun send() // dev.weft.ktor/PortalClient.send|send(){}[0]
+}
+
 final fun (io.ktor.client/HttpClient).dev.weft.ktor/livePatches(kotlin/String, kotlin/Long = ..., kotlin.coroutines/SuspendFunction1<kotlin/String, dev.weft.core/Patch> = ..., kotlin/Function1<kotlin/Throwable, kotlin/Unit> = ..., kotlin/Function1<io.ktor.client.request/HttpRequestBuilder, kotlin/Unit> = ...): kotlinx.coroutines.flow/Flow<dev.weft.core/Patch> // dev.weft.ktor/livePatches|livePatches@io.ktor.client.HttpClient(kotlin.String;kotlin.Long;kotlin.coroutines.SuspendFunction1<kotlin.String,dev.weft.core.Patch>;kotlin.Function1<kotlin.Throwable,kotlin.Unit>;kotlin.Function1<io.ktor.client.request.HttpRequestBuilder,kotlin.Unit>){}[0]
 final fun (io.ktor.client/HttpClient).dev.weft.ktor/serverEvents(kotlin/String, kotlin/Long = ..., kotlin/Function1<io.ktor.client.request/HttpRequestBuilder, kotlin/Unit> = ...): kotlinx.coroutines.flow/Flow<kotlin/String> // dev.weft.ktor/serverEvents|serverEvents@io.ktor.client.HttpClient(kotlin.String;kotlin.Long;kotlin.Function1<io.ktor.client.request.HttpRequestBuilder,kotlin.Unit>){}[0]

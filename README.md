@@ -66,7 +66,7 @@ Weft turns a Figma design into a screen that people can use. You do not have to 
 
 1. **Copy it.** Select your frames in the Figma desktop app, run the [Weft plugin](docs/guide.md#start-from-a-figma-design), and press
    **Copy for Weft**.
-2. **Import it.** In the dashboard, press **Import from Figma** and paste. Each frame becomes a draft that users do not see yet.
+2. **Import it.** In the dashboard, press **Import** and paste. Each frame becomes a draft that users do not see yet.
 3. **Connect it.** The dashboard lists what a design cannot say, such as where a form is sent or where a list comes from. Fill that in
    without writing JSON, then release the screen.
 
@@ -162,6 +162,7 @@ flowchart TB
 | `weft-server` | The Kotlin DSL, `LiveDocuments`, and HTML output for search engines. |
 | `weft-postgres` | Keeps screens and rollouts in PostgreSQL, for several servers. |
 | `weft-dashboard` | A page on your Ktor server to edit screens, translate them, compare versions, and release them step by step or at a set time. It also [imports designs from Figma](docs/guide.md#start-from-a-figma-design). |
+| `weft-portal` | A website for a whole team: accounts, several apps, a map of how screens connect, A/B tests and events. [Run it](docs/guide.md#run-a-portal-for-several-apps) as its own program or in your Ktor server. |
 | `weft-ktor` | HTTP, screen loading and live updates. |
 | `weft-coil` | Optional image loading with Coil 3. |
 | `weft-lottie` | Optional [Lottie animations](docs/guide.md#animations) on every platform. |

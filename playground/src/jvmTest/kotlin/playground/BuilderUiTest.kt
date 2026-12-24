@@ -49,7 +49,7 @@ class BuilderUiTest {
         val inside = Playground({ asked += it; androidx.compose.ui.graphics.ImageBitmap(8, 8) }) { _, _ -> }; val outside = Playground { _, _ -> }; inside.edit(screen); outside.edit(screen)
         setContent { Row { Box(Modifier.size(200.dp)) { inside.Preview() }; Box(Modifier.size(200.dp)) { outside.Preview() } } }
         waitUntil(timeoutMillis = 5_000) { asked.isNotEmpty() }; mainClock.advanceTimeBy(1_000); waitForIdle()
-        assertEquals(listOf("https://cdn.test/a.png"), asked); onAllNodesWithContentDescription("Tea").assertCountEquals(2)
+        assertEquals(setOf("https://cdn.test/a.png", "http://cdn.test/b.png"), asked.toSet()); onAllNodesWithContentDescription("Tea").assertCountEquals(2)
     }
     @Test fun aFingerSelectsAndNeverMoves() = page(simple) {
         val add = center("Add"); val last = center("Last"); val before = root.children.map { it.type }

@@ -51,4 +51,10 @@ class PostgresScreenStoreTest {
         all(); now = 2_000; all(); all(); assertEquals(1, servers.map { it.current(id, null) }.distinct().size); now = 3_000; all()
         assertEquals(listOf("end", "begin", "plan", "publish"), servers[0].history(id).map { it.action })
     }
+    @Test fun notesAndAudiencesAreKept() = test {
+        val store = PostgresScreenStore(db.postgresDatabase); val note = DraftNote(id, "ann", 5, DraftNote.Kind.Approve, "it's \u00e9 \ud83c\udf75", "abc"); assertFalse(store.addNote(note)); store.saveDraft(ScreenDraft(id, "{}", "ann", 5, authors = setOf("ann", "ed")))
+        assertTrue(store.addNote(note)); assertTrue(store.addNote(note.copy(by = "bob"))); assertEquals(listOf("ann", "bob"), store.notes(id).map { it.by }); assertEquals(note, store.notes().first { it.screen == id }); assertEquals(setOf("ann", "ed"), store.draft(id)!!.authors)
+        assertFalse(store.deleteDraft(id, 9)); assertEquals(2, store.notes(id).size); assertTrue(store.deleteDraft(id, 1)); assertEquals(emptyList(), store.notes(id))
+        val a = server(); a.publish(shop("old")); a.start(shop("new"), 100, audience = Audience(Rule("country", Compare.Is, "PK"))); val b = server(); b.sync(); assertNotEquals(b.current(id, "u", mapOf("country" to "PK")), b.current(id, "u", mapOf("country" to "DE")))
+    }
 }

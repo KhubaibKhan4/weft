@@ -1,0 +1,107 @@
+package dev.weft.portal
+
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.*
+import kotlinx.serialization.*
+import kotlinx.serialization.json.Json
+import java.security.*
+import java.util.Base64
+import java.util.concurrent.ConcurrentHashMap
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
+
+/** [stamp] changes with the password, which ends every session from before. The first account is [admin]. */
+@Serializable internal data class Account(val email: String, val name: String, val password: String, val stamp: String, val admin: Boolean = false, val at: Long = 0)
+@Serializable internal data class Session(val email: String, val stamp: String, val until: Long)
+/** An invitation to an app, or without one to choose a new password for [email]. */
+@Serializable internal data class Ticket(val until: Long, val by: String, val app: String? = null, val role: Role? = null, val email: String? = null)
+
+@Serializable
+public enum class Role { Viewer, Reviewer, Editor, Releaser, Owner }
+
+/** Accounts, passwords and sessions. Secrets are only stored as hashes: whoever reads the database cannot sign in with it. */
+internal class Accounts(private val store: PortalStore, private val clock: () -> Long, private val rounds: Int) {
+    private val slow = Semaphore(4) // each hash keeps a processor busy, so a flood of guesses cannot take all of them
+    private class Tries(val count: Int, val since: Long)
+    private val tries = ConcurrentHashMap<String, Tries>()
+    private val dummy by lazy { hash("nobody", ByteArray(16), rounds) }
+
+    suspend fun find(email: String) = read("account", key(email), Account.serializer())?.first
+    suspend fun any() = store.get("setup", "done") != null
+
+    suspend fun create(email: String, name: String, password: String, first: Boolean = false): Account {
+        val mail = key(email); if (!MAIL.matches(mail) || mail.length > 200) refuse(422, "This is not an email address.")
+        val shown = name.trim(); if (shown.isEmpty() || shown.length > 80) refuse(422, "Enter your name, with at most 80 characters.")
+        check(password); val account = Account(mail, shown, protect(password), secret(), first, clock())
+        // Of two people with the code, only one becomes the first.
+        if (first && !store.put("setup", "done", 0, mail)) refuse(409, "The portal is already set up. Sign in instead.")
+        if (!store.put("account", mail, 0, Json.encodeToString(account))) { if (first) store.delete("setup", "done"); refuse(409, "There is already an account with this address. Sign in instead.") }
+        return account
+    }
+
+    suspend fun signIn(email: String, password: String): Account {
+        val mail = key(email).take(200); val now = clock()
+        val t = tries.compute(mail) { _, old -> if (old == null || now - old.since > WINDOW) Tries(1, now) else Tries(old.count + 1, old.since) }!!
+        if (tries.size > 10_000) tries.values.removeIf { now - it.since > WINDOW }
+        if (t.count > MOST_TRIES) refuse(429, "Too many attempts. Try again in 15 minutes.")
+        val account = find(mail)
+        // As much work without an account, so the time it takes does not tell which addresses exist.
+        val right = matches(password.take(1_000), account?.password ?: dummy)
+        if (account == null || !right) refuse(401, "The address or the password is wrong.")
+        tries.remove(mail)
+        return account
+    }
+
+    suspend fun setPassword(email: String, password: String): Account {
+        check(password); val (account, version) = read("account", key(email), Account.serializer()) ?: refuse(404, "There is no such account.")
+        val next = account.copy(password = protect(password), stamp = secret())
+        if (!store.put("account", account.email, version, Json.encodeToString(next))) refuse(409, "This account was changed in the meantime. Try again.")
+        tries.remove(account.email)
+        return next
+    }
+
+    /** Returns the secret for the cookie. */
+    suspend fun begin(account: Account): String = secret().also { store.put("session", digest(it), 0, Json.encodeToString(Session(account.email, account.stamp, clock() + SESSION))) }
+    suspend fun of(cookie: String?): Account? {
+        val id = digest(cookie?.takeIf { it.length in 20..100 } ?: return null); val session = read("session", id, Session.serializer())?.first ?: return null
+        val account = if (session.until > clock()) find(session.email) else null
+        if (account == null || account.stamp != session.stamp) { store.delete("session", id); return null }
+        return account
+    }
+    suspend fun end(cookie: String?) { if (cookie != null) store.delete("session", digest(cookie)) }
+
+    suspend fun ticket(ticket: Ticket): String = secret().also { store.put("ticket", digest(it), 0, Json.encodeToString(ticket)) }
+    suspend fun look(secret: String): Ticket = read("ticket", digest(secret.take(100)), Ticket.serializer())?.first?.takeIf { it.until > clock() } ?: refuse(404, "This link was already used, or it is too old. Ask for a new one.")
+    /** Each link works once. */
+    suspend fun use(secret: String): Ticket = look(secret).also { if (!store.delete("ticket", digest(secret))) refuse(404, "This link was already used.") }
+
+    /** Removes what is too old to be of use. */
+    suspend fun clean() {
+        val now = clock()
+        store.all("session").forEach { if (Json.decodeFromString<Session>(it.data).until < now) store.delete("session", it.id) }
+        store.all("ticket").forEach { if (Json.decodeFromString<Ticket>(it.data).until < now) store.delete("ticket", it.id) }
+    }
+
+    private suspend fun <T> read(kind: String, id: String, serializer: KSerializer<T>): Pair<T, Long>? = store.get(kind, id)?.let { Json.decodeFromString(serializer, it.data) to it.version }
+    private fun check(password: String) { if (password.length < 10) refuse(422, "Use at least 10 characters. A few words are fine."); if (password.length > 1_000) refuse(422, "This password is too long.") }
+    private suspend fun protect(password: String) = slow.withPermit { withContext(Dispatchers.Default) { hash(password, ByteArray(16).also(RANDOM::nextBytes), rounds) } }
+    private suspend fun matches(password: String, saved: String): Boolean = slow.withPermit {
+        withContext(Dispatchers.Default) { val (n, salt) = saved.split('$'); MessageDigest.isEqual(hash(password, Base64.getDecoder().decode(salt), n.toInt()).toByteArray(), saved.toByteArray()) }
+    }
+
+    companion object {
+        private val RANDOM = SecureRandom()
+        private const val MOST_TRIES = 10; private const val WINDOW = 15 * 60_000L; private const val SESSION = 30 * 86_400_000L
+        private val MAIL = Regex("[^\\s@/]+@[^\\s@/]+\\.[^\\s@/]+")
+        fun key(email: String) = email.trim().lowercase()
+        fun secret(): String = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(32).also(RANDOM::nextBytes))
+        fun digest(secret: String): String = MessageDigest.getInstance("SHA-256").digest(secret.toByteArray()).joinToString("") { "%02x".format(it) }
+        private fun hash(password: String, salt: ByteArray, rounds: Int): String {
+            val bytes = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(PBEKeySpec(password.toCharArray(), salt, rounds, 256)).encoded
+            return "$rounds$${Base64.getEncoder().encodeToString(salt)}$${Base64.getEncoder().encodeToString(bytes)}"
+        }
+    }
+}
+
+internal class Refused(val status: Int, message: String) : Exception(message)
+internal fun refuse(status: Int, message: String): Nothing = throw Refused(status, message)

@@ -1,0 +1,201 @@
+package dev.weft.portal
+
+import dev.weft.core.*
+import dev.weft.dashboard.*
+import dev.weft.server.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.*
+import kotlinx.serialization.*
+import kotlinx.serialization.json.*
+import java.time.*
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.time.Duration.Companion.seconds
+
+/** [key] is inside every copy of the app, so it is no secret: it only keeps the counts of one app apart from those of others. */
+@Serializable
+internal data class App(
+    val id: String, val name: String, val key: String, val members: Map<String, Role>, val goals: List<String> = emptyList(),
+    val facts: Map<String, List<String>> = mapOf("platform" to listOf("android", "ios", "web", "desktop"), "country" to emptyList(), "language" to emptyList(), "app_version" to emptyList()),
+    val needsApproval: Boolean = false, val start: String? = null, val closed: Boolean = false, val at: Long = 0,
+    /** User ids that get drafts, by the name someone gave them. */
+    val testers: Map<String, String> = emptyMap(),
+)
+
+/**
+ * Accounts, and for each app its screens, flows, tests and events. Mount it with [weftPortal].
+ *
+ * [url] is the address people use, such as `https://weft.example.com`. Apps load their screens from it as well.
+ */
+public class Portal(
+    internal val store: PortalStore,
+    url: String,
+    /** Looks at plans and other servers' changes until it ends. */
+    private val scope: CoroutineScope,
+    /** Whoever has it can make the first account. After that it is of no use. */
+    public val setupCode: String = newCode(),
+    /** Lets anyone make an account, and apps of their own. Otherwise people need an invitation. */
+    internal val openSignUp: Boolean = false,
+    /** For the builder and the checks. Give it the catalog with your own components. */
+    private val linter: Linter = Linter(),
+    internal val clock: () -> Long = System::currentTimeMillis,
+    /** Suggests translations. See [weftDashboard]. */
+    private val translate: Translate? = null,
+    /** How much work each guess at a password takes. Only tests should lower it. */
+    passwordRounds: Int = 600_000,
+) {
+    internal val url = url.trimEnd('/')
+    internal val accounts = Accounts(store, clock, passwordRounds)
+
+    internal class Running(val rollouts: SavedRollouts, val screens: ScreenStore, val drafts: LiveDocuments)
+    private val running = ConcurrentHashMap<String, Running>(); private val starting = Mutex()
+    private val versions = object : ScreenStore by store.screens {
+        // Every app looks for changes each second. They share one look at the database.
+        private val lock = Mutex(); private var last: Map<String, Long> = emptyMap(); private var at = Long.MIN_VALUE
+        override suspend fun versions() = lock.withLock { val now = System.nanoTime(); if (at == Long.MIN_VALUE || now - at > 500_000_000) { last = store.screens.versions(); at = System.nanoTime() }; last }
+    }
+
+    init {
+        scope.launch { while (true) { delay(5.seconds); quietly { flush() } } }
+        scope.launch { while (true) { quietly { accounts.clean() }; delay(3600.seconds) } }
+        // Plans have to begin on time, also in an app nobody has looked at since this server started.
+        scope.launch { while (true) { quietly { store.all("app").forEach { r -> app(r.id)?.let { if (!it.closed) running(it.id) } } }; delay(30.seconds) } }
+    }
+    private suspend fun quietly(work: suspend () -> Unit) { try { work() } catch (e: CancellationException) { throw e } catch (e: Exception) { System.err.println("Weft portal: $e") } }
+
+    public suspend fun needsSetup(): Boolean = !accounts.any()
+
+    // ---- Apps ----
+    private class Kept(val app: App?, val at: Long); private val kept = ConcurrentHashMap<String, Kept>()
+    internal suspend fun app(id: String): App? = store.get("app", id)?.let { Json.decodeFromString<App>(it.data) }
+    /** For apps in people's hands, which ask often. A change takes up to two seconds to arrive. */
+    internal suspend fun appSoon(id: String): App? {
+        val now = clock(); kept[id]?.let { if (now - it.at in 0..2_000) return it.app }
+        if (kept.size > 10_000) kept.clear()
+        return app(id).also { kept[id] = Kept(it, now) }
+    }
+    internal suspend fun appsOf(email: String): List<App> = store.all("app").map { Json.decodeFromString<App>(it.data) }.filter { email in it.members }
+
+    /** Leaves every team, and then deletes the account. An app never stays behind without an owner. */
+    internal suspend fun delete(email: String) {
+        val apps = appsOf(email); apps.find { a -> a.members.none { it.key != email && it.value == Role.Owner } }?.let { refuse(409, "${it.name} would have no owner. Make someone else its owner first.") }
+        apps.forEach { a -> edit(a.id) { it.copy(members = it.members - email) } }
+        if (!store.delete("account", email)) refuse(404, "There is no such account.")
+    }
+    internal suspend fun create(name: String, owner: Account): App {
+        val shown = name.trim(); if (shown.isEmpty() || shown.length > 60) refuse(422, "Give the app a name, with at most 60 characters.")
+        val wish = java.text.Normalizer.normalize(shown, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').take(40).trim('-').ifEmpty { "app" }
+        for (n in 1..200) {
+            val app = App(if (n == 1) wish else "$wish-$n", shown, Accounts.secret().take(24), mapOf(owner.email to Role.Owner), at = clock())
+            if (store.put("app", app.id, 0, Json.encodeToString(app))) return app
+        }
+        refuse(409, "There are too many apps with this name.")
+    }
+    internal suspend fun edit(id: String, change: (App) -> App): App {
+        repeat(5) {
+            val old = store.get("app", id) ?: refuse(404, "There is no such app."); val next = change(Json.decodeFromString<App>(old.data))
+            if (next.members.none { it.value == Role.Owner }) refuse(409, "An app needs an owner. Make someone else the owner first.")
+            if (store.put("app", id, old.version, Json.encodeToString(next))) { kept.remove(id); return next }
+        }
+        refuse(409, "Someone else is changing this app. Try again.")
+    }
+
+    internal suspend fun running(id: String): Running = running[id] ?: starting.withLock {
+        running[id] ?: Running(SavedRollouts(AppScreens(versions, id), clock = clock), AppScreens(store.screens, id), LiveDocuments(clock = clock)).also {
+            it.rollouts.sync(); it.rollouts.follow(scope) { e -> System.err.println("Weft portal, $id: $e") }; running[id] = it
+        }
+    }
+    internal suspend fun dashboard(app: App): Dashboard = running(app.id).let { r ->
+        val pictures = "$url/pictures/${app.id}/"
+        Dashboard(r.rollouts, r.screens, linter, saveImage = { name, bytes -> store.savePicture(app.id, name, bytes); pictures + name },
+            loadImage = { address -> if (address.startsWith(pictures)) store.picture(app.id, address.removePrefix(pictures)) else null }, goals = app.goals, facts = app.facts, needsApproval = app.needsApproval, translate = translate)
+    }
+
+    // ---- Events ----
+    private val waiting = ConcurrentHashMap<Pair<String, EventCount>, Long>(); private val names = ConcurrentHashMap<String, MutableSet<String>>(); private val flushing = Mutex()
+    private fun today() = Instant.ofEpochMilli(clock()).atZone(ZoneOffset.UTC).toLocalDate()
+
+    /** Counts one event, unless its name cannot be one. The key of an app is public, so the number of different names has a limit. */
+    internal fun count(app: String, name: String, screen: String): Boolean {
+        if (!EVENT.matches(name) || screen.isNotEmpty() && (!SCREEN.matches(screen))) return false
+        val day = today().toString(); val known = names.computeIfAbsent("$app/$day") { ConcurrentHashMap.newKeySet() }
+        if ("$name/$screen" !in known) { if (known.size >= MOST_NAMES) return false; known += "$name/$screen" }
+        waiting.merge(app to EventCount(day, name, screen, 0), 1, Long::plus)
+        return true
+    }
+    /** Saves what was counted since the last time. Call it before the server stops. */
+    public suspend fun flush(): Unit = flushing.withLock {
+        val now = waiting.keys.mapNotNull { k -> waiting.remove(k)?.let { k.first to k.second.copy(count = it) } }
+        now.groupBy({ it.first }, { it.second }).forEach { (app, counts) ->
+            try { store.addCounts(app, counts) } catch (e: Exception) { counts.forEach { waiting.merge(app to it.copy(count = 0), it.count, Long::plus) }; throw e }
+        }
+        val day = today().toString(); names.keys.removeIf { !it.endsWith(day) }
+    }
+    internal suspend fun events(app: String, days: Int): Pair<List<String>, List<EventCount>> {
+        flush(); val all = List(days) { today().minusDays((days - 1L) - it).toString() }
+        return all to store.counts(app, all.first())
+    }
+
+    // ---- Flows ----
+    internal suspend fun flow(app: App): JsonObject {
+        val r = running(app.id); val drafts = r.screens.drafts().associateBy { it.screen }; val saved = r.screens.versions().keys; val ids = (saved + drafts.keys).sorted()
+        val opened = events(app.id, 7).second.filter { it.name == OPENED }.groupBy { it.screen }.mapValues { (_, c) -> c.sumOf { it.count } }
+        val documents = ids.associateWith { id ->
+            drafts[id]?.let { d -> runCatching { Json.parseToJsonElement(d.text).jsonObject }.getOrNull() } ?: r.screens.load(id)?.let { Json.parseToJsonElement((it.next?.document ?: it.published).encode()).jsonObject }
+        }
+        val links = documents.flatMap { (id, d) -> d?.let { Flows.links(id, it) }.orEmpty() }
+        return buildJsonObject {
+            put("start", app.start?.takeIf { it in ids } ?: ids.firstOrNull { it == "home" } ?: ids.firstOrNull { id -> links.none { it.to == id } } ?: ids.firstOrNull())
+            putJsonArray("screens") { ids.forEach { id -> addJsonObject { put("id", id); put("released", id in saved); put("draft", id in drafts); put("opened", opened[id] ?: 0) } } }
+            putJsonArray("links") { links.forEach { l -> addJsonObject { put("from", l.from); put("to", l.to); put("by", l.by); put("at", l.at); put("known", l.to in ids) } } }
+        }
+    }
+
+    // ---- Tests ----
+    internal suspend fun tests(app: App): JsonObject {
+        val r = running(app.id); r.rollouts.sync()
+        return buildJsonObject {
+            putJsonArray("goals") { app.goals.forEach { add(it) } }
+            val ids = r.screens.versions().keys.sorted()
+            putJsonArray("screens") { ids.forEach { add(it) } }
+            putJsonArray("running") {
+                ids.forEach { id -> r.rollouts.status(id)?.let { s -> s.test?.let { t -> addJsonObject {
+                    put("screen", id); put("percent", s.percent); put("failing", s.failing); s.audience?.let { put("audience", it.toString()) }
+                    put("goal", t.goal); put("people", t.people); put("reached", t.reached); put("oldPeople", t.oldPeople); put("oldReached", t.oldReached); put("verdict", t.verdict.name)
+                } } } }
+            }
+            putJsonArray("ended") {
+                ids.flatMap { id ->
+                    // From the oldest on, so each end finds the start before it.
+                    var start: ScreenEvent? = null
+                    r.screens.history(id, 200).reversed().mapNotNull { e -> when { e.action == "test" -> { start = e; null }; e.action in ENDS && start != null -> { val s = start!!; start = null; s to e }; else -> null } }
+                }.sortedByDescending { it.second.at }.take(50).forEach { (s, e) -> addJsonObject { put("screen", e.screen); put("from", s.at); put("to", e.at); put("by", e.by); put("kept", e.action == "finish"); put("about", s.detail); put("result", e.detail) } }
+            }
+        }
+    }
+
+    // ---- What apps get ----
+    internal fun facts(app: App, header: String?): Map<String, String> {
+        if (header == null || header.length > 4_000) return emptyMap()
+        val given = try { Json.parseToJsonElement(header) as? JsonObject } catch (_: SerializationException) { null } ?: return emptyMap()
+        return given.filterKeys { it in app.facts }.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.contentOrNull?.let { k to it.take(200) } }.toMap()
+    }
+    /** What a tester sees: the draft if there is one that works, and otherwise what anyone would get. Each tester has their own line of versions. */
+    private suspend fun forTester(app: App, id: String, user: String, facts: Map<String, String>): Document? {
+        val r = running(app.id); val draft = r.screens.draft(id)?.let { d -> try { Document.decode(d.text) } catch (_: WeftException) { null } }?.takeIf { d -> d.id == id && linter.lint(d).none { it.severity == Severity.Error } }
+        return (draft ?: r.rollouts.current(id, user, facts))?.let { r.drafts.publish(it, key = "$user/$id") }
+    }
+    internal suspend fun current(app: App, id: String, user: String?, facts: Map<String, String>): Document? = if (user != null && user in app.testers.values) forTester(app, id, user, facts) else running(app.id).rollouts.current(id, user, facts)
+    internal suspend fun changes(app: App, id: String, user: String?, revision: Long, facts: Map<String, String>): Flow<Patch> {
+        val r = running(app.id); if (user == null || user !in app.testers.values) return r.rollouts.changes(id, user, revision, facts)
+        return channelFlow { launch { while (true) { delay(2.seconds); quietly { forTester(app, id, user, facts) } } }; r.drafts.changes("$user/$id", revision).collect { send(it) } }
+    }
+
+    public companion object {
+        /** A code for [setupCode], easy to type. */
+        public fun newCode(): String = Accounts.secret().filter { it.isLetterOrDigit() }.uppercase().take(16).chunked(4).joinToString("-")
+        internal const val OPENED = "screen_opened"; internal const val PROBLEM = "problem"
+        private const val MOST_NAMES = 500; private val ENDS = setOf("finish", "rollback")
+        internal val EVENT = Regex("[A-Za-z0-9_][A-Za-z0-9_.:-]{0,63}"); internal val SCREEN = Regex("[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}")
+    }
+}

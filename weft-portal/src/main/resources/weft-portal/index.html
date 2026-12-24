@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Weft portal</title>
+  <link rel="icon" href="logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="portal.css">
+</head>
+<body>
+  <header>
+    <a href="#/" class="home"><img src="logo.svg" alt="" width="28" height="28"><span>Weft</span></a>
+    <select id="switch" aria-label="App" hidden></select>
+    <nav id="tabs" aria-label="App pages"></nav>
+    <span id="who"></span>
+  </header>
+  <p id="notice" role="alert" hidden></p>
+  <main id="page"></main>
+  <iframe id="frame" title="Screens" hidden></iframe>
+  <dialog id="dialog" aria-labelledby="dialog-title">
+    <form method="dialog" id="dialog-form"><h2 id="dialog-title"></h2><div id="dialog-body"></div><p id="dialog-say" role="alert"></p><div class="row"><button id="dialog-yes" class="primary"></button><button id="dialog-no" type="button">Cancel</button></div></form>
+  </dialog>
+  <noscript>The portal needs JavaScript.</noscript>
+  <script src="portal.js"></script>
+</body>
+</html>

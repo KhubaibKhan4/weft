@@ -22,7 +22,7 @@ It says **Nothing here yet**. Leave it open. Everything below appears in it by i
 ## 2. Import the design
 
 1. Open the dashboard at <http://localhost:8070/weft/>.
-2. Press **Import from Figma**, choose the file [`figma-plugin/example.weft.json`](../figma-plugin/example.weft.json), and press
+2. Press **Import**, choose the file [`figma-plugin/example.weft.json`](../figma-plugin/example.weft.json), and press
    **Import as drafts**.
 
 You now have three drafts: `sign-in`, `home` and `green-tea-details`. Users do not see drafts. For a design of your own, the
@@ -71,7 +71,6 @@ With real users, type a percentage next to **Release** instead. Only that share 
 - **Login:** this dashboard lets everyone in, which is only safe because the server listens on your own computer. Return a `DashboardUser`
   from [your own login](guide.md#edit-and-release-in-the-browser).
 - **Storage:** the sample forgets everything when it stops. Use [`weft-postgres`](guide.md#save-screens-and-rollouts).
-- **Pictures:** keep them on a picture server with `https`. `coilImages()` loads nothing else unless you allow it, as this app does. The
-  dashboard only shows `https` pictures, so here you see a label in their place.
+- **Pictures:** keep them on a picture server with `https`. `coilImages()` loads nothing else unless you allow it, as this app does.
 - **Phones:** the app here runs on the desktop to keep the setup short. `WeftHost` and the rest are the same on Android, iOS and the web.
 - **Trust:** [sign your screens](guide.md#signed-documents), so nobody in between can change them.

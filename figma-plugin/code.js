@@ -506,5 +506,5 @@ else {
     } catch (e) { if (mine === round_) figma.ui.postMessage({ kind: "failed", message: String(e && e.message || e) }); }
   }
   figma.on("selectionchange", run);
-  figma.ui.onmessage = (m) => { if (m === "ready" || m === "again") run(); if (m === "copied") figma.notify("Copied. Paste it into the dashboard under Import from Figma."); };
+  figma.ui.onmessage = (m) => { if (m === "ready" || m === "again") run(); if (m === "copied") figma.notify("Copied. Paste it into the dashboard under Import."); };
 }

@@ -1,0 +1,126 @@
+package dev.weft.portal
+
+import dev.weft.postgres.PostgresScreenStore
+import dev.weft.server.*
+import kotlinx.coroutines.*
+import java.sql.*
+import java.util.concurrent.ConcurrentHashMap
+import javax.sql.DataSource
+
+/** How often [name] happened on [screen] on [day], which is a date such as `2026-12-24` in UTC. [screen] is empty if there was none. */
+public data class EventCount(val day: String, val name: String, val screen: String, val count: Long)
+
+/** Where the portal keeps accounts, apps, events and pictures. Screens are in [screens], for all apps together. */
+public interface PortalStore {
+    public val screens: ScreenStore
+
+    /** A saved record and its version, which starts at 1. */
+    public class Record(public val id: String, public val version: Long, public val data: String)
+
+    public suspend fun get(kind: String, id: String): Record?
+    public suspend fun all(kind: String): List<Record>
+    /** Saves [data] if the stored version is still [before], which is 0 for a new record. */
+    public suspend fun put(kind: String, id: String, before: Long, data: String): Boolean
+    /** Returns false if there was nothing to delete, so of two that try at once only one succeeds. */
+    public suspend fun delete(kind: String, id: String): Boolean
+
+    public suspend fun addCounts(app: String, counts: List<EventCount>)
+    /** From the day [since] on. */
+    public suspend fun counts(app: String, since: String): List<EventCount>
+
+    public suspend fun savePicture(app: String, name: String, bytes: ByteArray)
+    public suspend fun picture(app: String, name: String): ByteArray?
+}
+
+/** Forgets everything when the server stops. */
+public class MemoryPortalStore : PortalStore {
+    override val screens: ScreenStore = MemoryScreenStore()
+    private val records = ConcurrentHashMap<Pair<String, String>, PortalStore.Record>()
+    private val counts = ConcurrentHashMap<List<String>, Long>()
+    private val pictures = ConcurrentHashMap<Pair<String, String>, ByteArray>()
+
+    override suspend fun get(kind: String, id: String): PortalStore.Record? = records[kind to id]
+    override suspend fun all(kind: String): List<PortalStore.Record> = records.filterKeys { it.first == kind }.values.sortedBy { it.id }
+    override suspend fun put(kind: String, id: String, before: Long, data: String): Boolean {
+        val next = PortalStore.Record(id, before + 1, data)
+        return records.compute(kind to id) { _, old -> if ((old?.version ?: 0) == before) next else old } === next
+    }
+    override suspend fun delete(kind: String, id: String): Boolean = records.remove(kind to id) != null
+    override suspend fun addCounts(app: String, counts: List<EventCount>): Unit = counts.forEach { c -> this.counts.merge(listOf(app, c.day, c.name, c.screen), c.count, Long::plus) }
+    override suspend fun counts(app: String, since: String): List<EventCount> = counts.filterKeys { it[0] == app && it[1] >= since }.map { (k, n) -> EventCount(k[1], k[2], k[3], n) }
+    override suspend fun savePicture(app: String, name: String, bytes: ByteArray) { pictures[app to name] = bytes }
+    override suspend fun picture(app: String, name: String): ByteArray? = pictures[app to name]
+}
+
+/** Keeps everything in PostgreSQL. [source] should be a connection pool. Call [createTables] once, or run [SCHEMA] with your own migration tool. */
+public class PostgresPortalStore(private val source: DataSource, private val dispatcher: CoroutineDispatcher = Dispatchers.IO) : PortalStore {
+    private val postgres = PostgresScreenStore(source, dispatcher)
+    override val screens: ScreenStore get() = postgres
+
+    public suspend fun createTables() {
+        postgres.createTables()
+        run { createStatement().use { it.execute("SELECT pg_advisory_xact_lock(${"weft-portal".hashCode()})"); it.execute(SCHEMA) } }
+    }
+
+    override suspend fun get(kind: String, id: String): PortalStore.Record? = run { select("SELECT id, version, data FROM weft_portal WHERE kind = ? AND id = ?", kind, id) { record() }.singleOrNull() }
+    override suspend fun all(kind: String): List<PortalStore.Record> = run { select("SELECT id, version, data FROM weft_portal WHERE kind = ? ORDER BY id", kind) { record() } }
+    override suspend fun put(kind: String, id: String, before: Long, data: String): Boolean = run {
+        1 == if (before == 0L) update("INSERT INTO weft_portal (kind, id, version, data) VALUES (?, ?, 1, ?) ON CONFLICT DO NOTHING", kind, id, data)
+        else update("UPDATE weft_portal SET version = version + 1, data = ? WHERE kind = ? AND id = ? AND version = ?", data, kind, id, before)
+    }
+    override suspend fun delete(kind: String, id: String): Boolean = run { update("DELETE FROM weft_portal WHERE kind = ? AND id = ?", kind, id) == 1 }
+
+    override suspend fun addCounts(app: String, counts: List<EventCount>): Unit = run {
+        prepareStatement("INSERT INTO weft_counts AS c (app, day, name, screen, count) VALUES (?, ?, ?, ?, ?) ON CONFLICT (app, day, name, screen) DO UPDATE SET count = c.count + excluded.count").use { s ->
+            // Always in the same order, or two servers could wait for each other.
+            counts.sortedWith(compareBy({ it.day }, { it.name }, { it.screen })).forEach { s.fill(app, it.day, it.name, it.screen, it.count); s.addBatch() }
+            s.executeBatch()
+        }
+    }
+    override suspend fun counts(app: String, since: String): List<EventCount> = run { select("SELECT day, name, screen, count FROM weft_counts WHERE app = ? AND day >= ?", app, since) { EventCount(getString(1), getString(2), getString(3), getLong(4)) } }
+    override suspend fun savePicture(app: String, name: String, bytes: ByteArray) { run { update("INSERT INTO weft_pictures (app, name, bytes) VALUES (?, ?, ?) ON CONFLICT DO NOTHING", app, name, bytes) } }
+    override suspend fun picture(app: String, name: String): ByteArray? = run { select("SELECT bytes FROM weft_pictures WHERE app = ? AND name = ?", app, name) { getBytes(1) }.singleOrNull() }
+
+    private fun ResultSet.record() = PortalStore.Record(getString(1), getLong(2), getString(3))
+    private suspend fun <T> run(work: Connection.() -> T): T = withContext(dispatcher) {
+        source.connection.use { c ->
+            val before = c.autoCommit
+            c.autoCommit = false
+            try { c.work().also { c.commit() } } catch (e: Throwable) { runCatching { c.rollback() }.onFailure(e::addSuppressed); throw e } finally { runCatching { c.autoCommit = before } }
+        }
+    }
+    private fun <T> Connection.select(sql: String, vararg values: Any, row: ResultSet.() -> T): List<T> = prepareStatement(sql).use { s -> s.fill(*values); s.executeQuery().use { r -> buildList { while (r.next()) add(r.row()) } } }
+    private fun Connection.update(sql: String, vararg values: Any): Int = prepareStatement(sql).use { it.fill(*values); it.executeUpdate() }
+    private fun PreparedStatement.fill(vararg values: Any) = values.forEachIndexed { i, v -> setObject(i + 1, v) }
+
+    public companion object {
+        /** The portal's own tables. [PostgresScreenStore.SCHEMA] has the ones for screens. */
+        public const val SCHEMA: String = """
+CREATE TABLE IF NOT EXISTS weft_portal (kind text, id text, version bigint NOT NULL, data text NOT NULL, PRIMARY KEY (kind, id));
+CREATE TABLE IF NOT EXISTS weft_counts (app text, day text, name text, screen text, count bigint NOT NULL, PRIMARY KEY (app, day, name, screen));
+CREATE TABLE IF NOT EXISTS weft_pictures (app text, name text, bytes bytea NOT NULL, PRIMARY KEY (app, name));
+"""
+    }
+}
+
+/** The screens of one app in a store that holds those of all. Their names there start with the app's, and a slash that no name can have. */
+internal class AppScreens(private val all: ScreenStore, app: String) : ScreenStore {
+    private val prefix = "$app/"
+    private fun out(id: String) = prefix + id
+    private fun mine(id: String) = id.startsWith(prefix)
+    private fun back(id: String) = id.removePrefix(prefix)
+    private fun named(s: SavedScreen, id: String) = s.copy(published = s.published.copy(id = id))
+
+    override suspend fun versions(): Map<String, Long> = all.versions().filterKeys(::mine).mapKeys { back(it.key) }
+    override suspend fun load(id: String): SavedScreen? = all.load(out(id))?.let { named(it, id) }
+    override suspend fun save(screen: SavedScreen, event: ScreenEvent): Boolean = all.save(named(screen, out(screen.id)), event.copy(screen = out(event.screen)))
+    override suspend fun history(id: String, limit: Int): List<ScreenEvent> = all.history(out(id), limit).map { it.copy(screen = id) }
+    override suspend fun recent(limit: Int, prefix: String): List<ScreenEvent> = all.recent(limit, out(prefix)).map { it.copy(screen = back(it.screen)) }
+    override suspend fun count(id: String, token: String, people: Map<String, Participant>): RolloutCount = all.count(out(id), token, people)
+    override suspend fun drafts(): List<ScreenDraft> = all.drafts().filter { mine(it.screen) }.map { it.copy(screen = back(it.screen)) }
+    override suspend fun draft(id: String): ScreenDraft? = all.draft(out(id))?.copy(screen = id)
+    override suspend fun saveDraft(draft: ScreenDraft): Boolean = all.saveDraft(draft.copy(screen = out(draft.screen)))
+    override suspend fun deleteDraft(id: String, version: Long): Boolean = all.deleteDraft(out(id), version)
+    override suspend fun notes(screen: String?): List<DraftNote> = if (screen != null) all.notes(out(screen)).map { it.copy(screen = screen) } else all.notes().filter { mine(it.screen) }.map { it.copy(screen = back(it.screen)) }
+    override suspend fun addNote(note: DraftNote): Boolean = all.addNote(note.copy(screen = out(note.screen)))
+}

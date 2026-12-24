@@ -32,11 +32,11 @@ public class SavedRollouts(
     public val screens: List<SavedScreen> get() = seen.value.values.toList()
 
     /** See [Rollouts.current]. */
-    public fun current(id: String, userId: String?): Document? = local.current(id, userId)
+    public fun current(id: String, userId: String?, facts: Map<String, String> = emptyMap()): Document? = if (seen.value[id]?.offline == true) null else local.current(id, userId, facts)
     /** See [Rollouts.changes]. */
-    public fun changes(id: String, userId: String?, revision: Long): Flow<Patch> = local.changes(id, userId, revision)
+    public fun changes(id: String, userId: String?, revision: Long, facts: Map<String, String> = emptyMap()): Flow<Patch> = local.changes(id, userId, revision, facts)
     /** See [Rollouts.included]. */
-    public fun included(id: String, userId: String?): Boolean = local.included(id, userId)
+    public fun included(id: String, userId: String?, facts: Map<String, String> = emptyMap()): Boolean = local.included(id, userId, facts)
 
     /** Loads what changed, begins and ends what is [scheduled][schedule], and adds the people this server has counted. */
     public suspend fun sync() {
@@ -53,11 +53,11 @@ public class SavedRollouts(
         }
     }
 
-    /** See [Rollouts.publish]. [by] goes into the [history]. */
-    public suspend fun publish(document: Document, push: Set<String> = emptySet(), by: String = "server"): Document =
-        checkNotNull(edit(document.id, "publish", by, about = { it.published }) { old ->
-            if (old != null && old.push == push && old.published == document.copy(revision = old.published.revision)) old
-            else old?.copy(published = document.copy(revision = above(old)), push = push) ?: SavedScreen(document.copy(revision = above(null)), push, version = 0)
+    /** See [Rollouts.publish]. [by] and [note] go into the [history]. */
+    public suspend fun publish(document: Document, push: Set<String> = emptySet(), by: String = "server", note: String = ""): Document =
+        checkNotNull(edit(document.id, "publish", by, note, about = { it.published }) { old ->
+            if (old != null && !old.offline && old.push == push && old.published == document.copy(revision = old.published.revision)) old
+            else old?.copy(published = document.copy(revision = above(old)), push = push, offline = false) ?: SavedScreen(document.copy(revision = above(null)), push, version = 0)
         }).published
 
     /**
@@ -67,13 +67,28 @@ public class SavedRollouts(
     public suspend fun publishFirst(document: Document, push: Set<String> = emptySet(), by: String = "server"): Document =
         checkNotNull(edit(document.id, "publish", by, about = { it.published }) { old -> old ?: SavedScreen(document.copy(revision = above(null)), push, version = 0) }).published
 
+    /**
+     * Stops giving a screen to anyone: [current] returns null for it. Apps that have it open or saved keep it until they load it again.
+     * Nothing is deleted. End a rollout or a plan first. Returns false if there is no such screen, or it is offline already.
+     */
+    public suspend fun takeOffline(id: String, by: String = "server"): Boolean = edit(id, "offline", by) { old ->
+        old?.takeIf { !it.offline }?.also { check(it.next == null && it.plan == null) { "'$id' has a rollout or a plan. End it first" } }?.copy(offline = true)
+    } != null
+
+    /** Undoes [takeOffline]. So does [publish]. */
+    public suspend fun bringBack(id: String, by: String = "server"): Boolean = edit(id, "online", by) { old -> old?.takeIf { it.offline }?.let { it.copy(published = it.published.copy(revision = above(it)), offline = false) } } != null
+
+    /** Who changed any screen, the newest first. */
+    public suspend fun recent(limit: Int = 100): List<ScreenEvent> = store.recent(limit)
+
     /** See [Rollouts.start]. A screen cannot have a rollout and a [schedule] at the same time. */
-    public suspend fun start(document: Document, percent: Number, name: String? = null, push: Set<String> = emptySet(), by: String = "server", goal: String? = null) {
+    public suspend fun start(document: Document, percent: Number, name: String? = null, push: Set<String> = emptySet(), by: String = "server", goal: String? = null, audience: Audience? = null, note: String = "") {
         val share = checked(percent); checkGoal(goal, percent)
-        val token = "${clock()}-${kotlin.random.Random.nextLong().toULong().toString(36)}"
-        checkNotNull(edit(document.id, if (goal == null) "start" else "test", by, percentText(share) + goal?.let { ", $it" }.orEmpty(), { it.next?.document }) { old ->
+        val token = token()
+        checkNotNull(edit(document.id, if (goal == null) "start" else "test", by, list(percentText(share), goal, audience, note), { it.next?.document }) { old ->
+            check(old?.offline != true) { OFFLINE.replace("%", document.id) }
             check(old?.plan == null) { "'${document.id}' has a planned version. Cancel it before starting a rollout" }
-            old?.copy(next = SavedRollout(document.copy(revision = above(old)), share, name ?: startName(goal), push, token, goal))
+            old?.copy(next = SavedRollout(document.copy(revision = above(old)), share, name ?: startName(goal), push, token, goal, audience))
         }) { "Publish a version of '${document.id}' before rolling out the next one" }
     }
 
@@ -91,14 +106,14 @@ public class SavedRollouts(
 
     /** See [Rollouts.finish]. */
     public suspend fun finish(id: String, by: String = "server"): Boolean = edit(id, "finish", by, result(id), { it.published }) { old ->
-        old?.next?.let { old.copy(published = it.document.copy(revision = above(old)), push = it.push, next = null) }
+        old?.next?.let { old.copy(published = it.document.copy(revision = above(old)), push = it.push, next = null, plan = old.plan?.takeIf { p -> p.audience == null }) }
     } != null
 
     /** See [Rollouts.rollback]. */
     public suspend fun rollback(id: String, by: String = "server", reason: String = ""): Boolean = rollback(id, null, by, reason)
 
     private suspend fun rollback(id: String, token: String?, by: String, reason: String) = edit(id, "rollback", by, listOf(reason, result(id)).filter { it.isNotEmpty() }.joinToString(" ")) { old ->
-        old?.takeIf { it.next != null && (token == null || it.next.token == token) }?.let { it.copy(published = it.published.copy(revision = above(it)), next = null) }
+        old?.takeIf { it.next != null && (token == null || it.next.token == token) }?.let { it.copy(published = it.published.copy(revision = above(it)), next = null, plan = it.plan?.takeIf { p -> p.audience == null }) }
     } != null
 
     /** The people of a test are forgotten when it ends, so the history keeps what came out. */
@@ -116,13 +131,16 @@ public class SavedRollouts(
      *
      * Any server that calls [sync] begins and ends it. If none was running at that time, the first one to start does. A version that is
      * published while a plan runs replaces the planned one, and still ends when planned.
+     *
+     * With an [audience], only those people get it. Once begun, it is a rollout to all of them, with a [status].
      */
-    public suspend fun schedule(document: Document, at: Long, until: Long? = null, by: String = "server") {
+    public suspend fun schedule(document: Document, at: Long, until: Long? = null, by: String = "server", push: Set<String> = emptySet(), audience: Audience? = null, note: String = "") {
         require(until == null || until > maxOf(at, clock())) { "A plan has to end after it begins, and in the future" }
-        val saved = checkNotNull(edit(document.id, "plan", by, time(at) + until?.let { " – ${time(it)}" }.orEmpty(), { it.plan?.document }) { old ->
+        val saved = checkNotNull(edit(document.id, "plan", by, list(time(at) + until?.let { " – ${time(it)}" }.orEmpty(), audience, note), { it.plan?.document }) { old ->
+            check(old?.offline != true) { OFFLINE.replace("%", document.id) }
             check(old?.next == null) { "'${document.id}' has a rollout. End it before planning a version" }
             check(old?.plan?.back == null) { "Another planned version is showing now. End it first" }
-            old?.copy(plan = SavedPlan(document.copy(revision = above(old)), at, until, by))
+            old?.copy(plan = SavedPlan(document.copy(revision = above(old)), at, until, by, push = push, audience = audience))
         }) { "Publish a version of '${document.id}' before planning the next one" }
         saved.plan?.let { turn(document.id, it) }
     }
@@ -134,7 +152,7 @@ public class SavedRollouts(
     public suspend fun endSchedule(id: String, by: String = "server"): Boolean = end(id, by, null)
 
     private suspend fun end(id: String, by: String, plan: SavedPlan?) = edit(id, "end", by, about = { it.published }) { old ->
-        old?.plan?.takeIf { plan == null || it == plan }?.back?.let { old.copy(published = it.copy(revision = above(old)), plan = null) }
+        old?.plan?.takeIf { plan == null || it == plan }?.let { p -> p.back?.let { if (p.audience == null) old.copy(published = it.copy(revision = above(old)), plan = null) else old.copy(published = old.published.copy(revision = above(old)), next = null, plan = null) } }
     } != null
 
     /** Does what is due. Every server tries, and the store lets one of them. */
@@ -143,8 +161,9 @@ public class SavedRollouts(
         when {
             plan.back != null -> if (over) end(id, plan.by, plan)
             over -> edit(id, "miss", plan.by) { old -> old?.takeIf { it.plan == plan }?.copy(plan = null) }
-            now >= plan.at -> edit(id, "begin", plan.by, about = { it.published }) { old ->
-                old?.takeIf { it.plan == plan }?.copy(published = plan.document.copy(revision = above(old)), plan = if (plan.until == null) null else plan.copy(back = old.published))
+            now >= plan.at -> edit(id, "begin", plan.by, plan.audience?.toString().orEmpty(), { if (plan.audience == null) it.published else it.next?.document }) { old ->
+                val document = plan.document.copy(revision = above(old)); val rest = if (plan.until == null || old == null) null else plan.copy(back = old.published)
+                old?.takeIf { it.plan == plan }?.let { if (plan.audience == null) it.copy(published = document, push = plan.push.ifEmpty { it.push }, plan = rest) else it.copy(next = SavedRollout(document, 100.0, startName(null), plan.push, token(), audience = plan.audience), plan = rest) }
             }
         }
     }
@@ -155,7 +174,7 @@ public class SavedRollouts(
     /** The rollout for a screen with the counts of all servers, or null if none is running. */
     public suspend fun status(id: String): RolloutStatus? {
         val next = seen.value[id]?.next ?: return null; val count = count(id, next.token)
-        return count.status(next.document, next.percent, next.goal)
+        return count.status(next.document, next.percent, next.goal, next.audience)
     }
 
     /** See [Rollouts.problem]. */
@@ -202,8 +221,12 @@ public class SavedRollouts(
     }
 
     private fun above(old: SavedScreen?) = maxOf(clock(), (old?.published?.revision ?: 0) + 1, (old?.next?.document?.revision ?: 0) + 1, (old?.plan?.document?.revision ?: 0) + 1)
+    private fun token() = "${clock()}-${kotlin.random.Random.nextLong().toULong().toString(36)}"
+    private fun list(vararg parts: Any?) = parts.mapNotNull { it?.toString()?.ifEmpty { null } }.joinToString()
     // JavaScript writes 30 where the others write 30.0.
     private fun percentText(share: Double) = "${share.toString().removeSuffix(".0")}%"
     private fun time(at: Long) = kotlin.time.Instant.fromEpochMilliseconds(at).toString()
     private fun checked(percent: Number) = percent.toDouble().also { require(it in 0.0..100.0) { "A percentage is between 0 and 100" } }
+
+    private companion object { const val OFFLINE = "'%' is offline. Bring it back or publish it first" }
 }

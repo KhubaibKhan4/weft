@@ -3,6 +3,7 @@ public final class dev/weft/postgres/PostgresScreenStore : dev/weft/server/Scree
 	public static final field SCHEMA Ljava/lang/String;
 	public fun <init> (Ljavax/sql/DataSource;Lkotlinx/coroutines/CoroutineDispatcher;)V
 	public synthetic fun <init> (Ljavax/sql/DataSource;Lkotlinx/coroutines/CoroutineDispatcher;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun addNote (Ldev/weft/server/DraftNote;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun count (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun createTables (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun deleteDraft (Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -10,6 +11,8 @@ public final class dev/weft/postgres/PostgresScreenStore : dev/weft/server/Scree
 	public fun drafts (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun history (Ljava/lang/String;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun load (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun notes (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun recent (ILjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun save (Ldev/weft/server/SavedScreen;Ldev/weft/server/ScreenEvent;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun saveDraft (Ldev/weft/server/ScreenDraft;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun versions (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
