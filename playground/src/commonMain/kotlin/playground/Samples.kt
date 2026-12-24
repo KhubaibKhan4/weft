@@ -4,7 +4,7 @@ import dev.weft.core.*
 import dev.weft.server.document
 import kotlinx.serialization.json.*
 
-private val pretty = Json(WeftJson) { prettyPrint = true; @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class) run { prettyPrintIndent = "  " } }
+private val prettyDocument = Json(WeftJson) { prettyPrint = true; @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class) run { prettyPrintIndent = "  " } }
 
 private val starter = document("hello") {
     theme = themeFrom("#7A3FA0", 12f)
@@ -60,7 +60,7 @@ val samples: Map<String, String> by lazy {
 
 private fun Document.tinted(color: String): Document = themeFrom(color, 14f).let { new -> copy(theme = new.copy(light = theme?.light.orEmpty() + new.light, dark = theme?.dark.orEmpty() + new.dark)) }
 
-internal fun json(document: Document): String = document.encode(pretty)
+internal fun json(document: Document): String = document.encode(prettyDocument)
 
 /** The file name of a sample's picture. */
 internal fun thumbnail(name: String): String = name.lowercase().replace(' ', '-') + ".webp"

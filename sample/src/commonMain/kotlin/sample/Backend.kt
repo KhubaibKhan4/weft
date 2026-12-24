@@ -39,7 +39,10 @@ fun realBackend(url: String, storage: Storage): Backend {
     return Backend(
         url, own, up,
         loader = { route, params -> online(); loader.load(route, params) },
-        transport = { online(); transport.send(it) },
+        transport = object : Transport {
+            override suspend fun send(request: HttpRequest) = online().let { transport.send(request) }
+            override suspend fun upload(request: HttpRequest, file: PickedFile, field: String, onProgress: (Float) -> Unit) = online().let { transport.upload(request, file, field, onProgress) }
+        },
         live = { route, params, revision -> up.flatMapLatest { if (it) live.patches(route, params, revision) else emptyFlow() } },
         verifier = verifier, close = client::close,
     )

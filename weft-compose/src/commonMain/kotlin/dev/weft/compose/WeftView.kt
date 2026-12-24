@@ -34,6 +34,20 @@ public class RendererRegistry private constructor(internal val renderers: Map<St
     public fun with(type: String, handlesClick: Boolean = false, renderer: Renderer): RendererRegistry =
         RendererRegistry(renderers + (type to renderer), if (handlesClick) ownsClick + type else ownsClick - type)
 
+    /**
+     * Adds a component whose props arrive as your own class. If the server sends props it cannot use, the node's fallback shows instead, and
+     * the problem is reported.
+     */
+    public fun <T : Any> with(component: TypedComponent<T>, handlesClick: Boolean = false, renderer: @Composable NodeScope.(T) -> Unit): RendererRegistry = with(component.name, handlesClick) {
+        val read = remember(component, props.values) { runCatching { component.read(props.values) } }
+        val value = read.getOrNull()
+        if (value != null) renderer(value) else {
+            val problem = read.exceptionOrNull()
+            LaunchedEffect(problem?.message) { session.report(problem?.message ?: "Component '${component.name}' got props it cannot use", node.id, problem) }
+            node.fallback?.let { RenderNodes(listOf(it), locals, "$key!") }
+        }
+    }
+
     /** What this build can show. Send it to the server, and give it to [DocumentRepository]. */
     public fun capabilities(config: WeftConfig): Capabilities = config.capabilities.copy(components = names + Catalog.Structural)
 
@@ -44,6 +58,12 @@ public class RendererRegistry private constructor(internal val renderers: Map<St
         )
     }
 }
+
+/**
+ * For tools that need to know where nodes are drawn, such as a visual builder. The modifier it returns goes around every drawn node,
+ * outside its margin. A node that repeats is drawn, and decorated, once per item.
+ */
+public val LocalNodeDecorator: ProvidableCompositionLocal<(@Composable (Node) -> Modifier)?> = staticCompositionLocalOf { null }
 
 internal class Target(val view: androidx.compose.foundation.relocation.BringIntoViewRequester, val focus: androidx.compose.ui.focus.FocusRequester)
 
@@ -291,9 +311,11 @@ internal fun RenderNode(item: Expanded, outer: Modifier = Modifier) {
         return
     }
     val animate = node.animate
+    val decorate = LocalNodeDecorator.current
     val body: @Composable () -> Unit = {
+        val around = if (animate == null) outer else Modifier
         val scope = NodeScope(weft, node, item.locals, item.key, Props(r.props), Modifier)
-        val modifier = nodeModifier(scope, r.modifier, r.label, r.state, if (animate == null) outer else Modifier, node.type !in weft.registry.ownsClick)
+        val modifier = nodeModifier(scope, r.modifier, r.label, r.state, if (decorate == null) around else around.then(decorate(node)), node.type !in weft.registry.ownsClick)
         scope.copy(modifier).renderer()
     }
     if (animate == null) body() else {

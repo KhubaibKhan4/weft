@@ -17,6 +17,9 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
+/** The names of the built-in icons, for editors and pickers. A document can add its own in `icons`. */
+public val WeftIconNames: Set<String> get() = BuiltInIcons.keys
+
 /** Path data for the built-in icons on a 24x24 canvas, from Google's Material Icons (Apache 2.0). */
 internal val BuiltInIcons: Map<String, String> = mapOf(
     "add" to "M19,13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z",

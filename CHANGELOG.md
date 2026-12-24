@@ -4,6 +4,18 @@
 
 - **Release check:** record what each app version can show, and a test fails when a screen would break one of them. See
   [Old app versions](docs/guide.md#old-app-versions).
+- **Builder:** press **Build** in the playground to drag components onto the screen, click a part to change or move it, and undo.
+  **Copy as Kotlin** gives you the code. `Document.toKotlin()` does the same for any document.
+- **Hot reload:** save a screen, and the running app shows it and keeps what you typed. See
+  [Edit screens while the app runs](docs/guide.md#edit-screens-while-the-app-runs).
+- **Rollouts:** show a new screen to a share of your users, with rollback by hand or when too many report a problem. See
+  [Release to some users first](docs/guide.md#release-to-some-users-first).
+- **Typed components:** describe your own component's props as a class that the server and the app share. See
+  [Your own components](docs/guide.md#your-own-components).
+- **`filePicker`:** choose a file or photo and upload it, with progress, retry and an offline queue. See
+  [Files and photos](docs/guide.md#files-and-photos). A `Transport` of your own needs `upload` for this.
+- The DSL can set `meta`, sources with a method, headers or a body, and `persist`, `undoable` and `sensitive` for a path inside a value.
+- `Problem` has the screen and revision it happened on.
 - **Fixed:** an app with only the standard components did not name them in `Weft-Capabilities`, so a server on a newer Weft counted its own
   new components as supported and could send a screen the app cannot show.
 

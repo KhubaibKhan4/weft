@@ -11,6 +11,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.unit.*
 import dev.weft.compose.*
 import dev.weft.core.*
+import androidx.compose.runtime.CompositionLocalProvider
 import kotlinx.coroutines.test.TestResult
 
 internal const val ROOT = "weft-test-root"
@@ -88,20 +89,26 @@ public fun weftTest(
     }
     lateinit var router: Router
     val repository = DocumentRepository({ route, _ -> (byId[route] ?: throw HttpException(404, "")).encode() })
+    val files = ChosenFile()
     setContent {
         router = rememberRouter { scope, saved -> Router(repository, start, scope, config, native = { if (it.route in byId) { effects += it; false } else true }, restored = saved) }
         MaterialTheme(if (dark) darkColorScheme() else lightColorScheme()) {
-            Surface(Modifier.requiredSize(size).testTag(ROOT)) { WeftHost(router, registry = registry, images = images, systemBack = false) }
+            Surface(Modifier.requiredSize(size).testTag(ROOT)) { CompositionLocalProvider(LocalFilePicker provides files) { WeftHost(router, registry = registry, images = images, systemBack = false) } }
         }
     }
     waitForIdle()
-    val test = WeftTest(ui, router, network, config, effects, events, problems)
+    val test = WeftTest(ui, router, network, config, effects, events, problems, files)
     test.block()
     waitForIdle()
     if (strict) {
         test.assertNoProblems()
         if (network.unexpected.isNotEmpty()) throw AssertionError("No reply was set for " + network.unexpected.joinToString { "${it.method} ${it.url}" } + ". Add network.on(...).")
     }
+}
+
+internal class ChosenFile : FilePicker {
+    var file: PickedFile? = null
+    override suspend fun pick(accept: List<String>, maxBytes: Long): PickedFile? = file
 }
 
 /**
@@ -117,6 +124,7 @@ public class WeftTest internal constructor(
     private val recordedEffects: List<Effect>,
     private val recordedEvents: List<AnalyticsEvent>,
     private val recordedProblems: MutableList<Problem>,
+    private val files: ChosenFile,
 ) {
     /** What the screen asked the app to do: navigate, open a link, copy, share and so on. */
     public val effects: List<Effect> get() = recordedEffects.toList()
@@ -137,6 +145,9 @@ public class WeftTest internal constructor(
 
     public fun tap(target: String, index: Int? = null) { act(target, index) { performClick() } }
     public fun longPress(target: String, index: Int? = null) { act(target, index) { performTouchInput { longClick() } } }
+
+    /** Taps [target], which opens the file dialog, and chooses [file] there. Null closes the dialog. */
+    public fun pick(target: String, file: PickedFile?, index: Int? = null) { files.file = file; tap(target, index) }
 
     /** Adds [text] to a field. The target can be the field's label. */
     public fun type(target: String, text: String, index: Int? = null) { field(target, index) { performTextInput(text) } }

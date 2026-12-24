@@ -24,11 +24,18 @@ class FakeServer {
         if (!online) throw OfflineException()
         (screens().find { it.id == route } ?: throw HttpException(404, "")).encode()
     }
-    val transport = Transport { request ->
-        delay(700)
-        if (!online) throw OfflineException()
-        received += "${request.method} ${request.url}"
-        if (request.url.endsWith("/fail")) HttpResponse(500) else HttpResponse(200, """{"ok":true}""")
+    val transport = object : Transport {
+        override suspend fun send(request: HttpRequest): HttpResponse {
+            delay(700)
+            if (!online) throw OfflineException()
+            received += "${request.method} ${request.url}"
+            return if (request.url.endsWith("/fail")) HttpResponse(500) else HttpResponse(200, """{"ok":true}""")
+        }
+        override suspend fun upload(request: HttpRequest, file: PickedFile, field: String, onProgress: (Float) -> Unit): HttpResponse {
+            for (i in 1..10) { delay(120); if (!online) throw OfflineException(); onProgress(i / 10f) }
+            received += "${request.method} ${request.url}"
+            return HttpResponse(200, mapOf("name" to file.name, "size" to file.size).toJson().toString())
+        }
     }
 }
 
@@ -181,10 +188,10 @@ const val STREAM = """{"id":"stream","state":{"done":[]},"root":{"type":"column"
 
 private fun gallery() = document("gallery", 1) {
     theme = brand
-    state("tab", 0); state("day", "2026-05-14"); state("order", listOf("Espresso", "Flat white", "Cortado"), undoable = true); state("vote", null); state("plan", "pro"); state("phone", ""); state("tags", listOf("kotlin", "ui"))
+    state("tab", 0); state("day", "2026-05-14"); state("order", listOf("Espresso", "Flat white", "Cortado"), undoable = true); state("vote", null); state("plan", "pro"); state("phone", ""); state("tags", listOf("kotlin", "ui")); state("photo", null)
     state("range", emptyList<Any>()); state("answers", emptyMap<String, Any>()); state("sold", 1280); state("party", 0); state("tint", "#2A9D74"); state("secret", "", sensitive = true)
     content { scaffold {
-        slot("topBar") { back("Component gallery", "A sample of the 107 components") }
+        slot("topBar") { back("Component gallery", "A sample of the 108 components") }
         tabs("tab", listOf("Input", "Show", "Charts")) {
             column(spacing = 20, scroll = true) { modifier("padding" to 16, "fillWidth" to true)
                 calendar("day", marks = listOf("2026-05-03", mapOf("date" to "2026-05-20", "color" to "ember")))
@@ -192,6 +199,7 @@ private fun gallery() = document("gallery", 1) {
                 node("poll", "bind" to "vote", "label" to "Best brew?", "options" to listOf(mapOf("label" to "Filter", "votes" to 41), mapOf("label" to "Espresso", "votes" to 58)))
                 node("choiceCards", "bind" to "plan", "label" to "Plan", "options" to listOf(mapOf("label" to "Free", "value" to "free", "description" to "For trying things out", "trailing" to "$0"), mapOf("label" to "Pro", "value" to "pro", "description" to "For teams", "icon" to "trophy", "trailing" to "$12")))
                 node("maskedField", "bind" to "phone", "label" to "Phone", "mask" to "(###) ###-####") { modifier("fillWidth" to true) }; node("tagsInput", "bind" to "tags", "label" to "Tags")
+                node("filePicker", "url" to "/photos", "bind" to "photo", "label" to "Photo", "text" to "Add a photo", "accept" to "image/*", "maxBytes" to 5_000_000, "offline" to true) { modifier("fillWidth" to true); on("change") { whenever("value.name") { toast("Received {{value.name}}") } } }
                 node("dateRange", "bind" to "range", "label" to "Stay") { modifier("fillWidth" to true) }; node("colorPicker", "bind" to "tint", "label" to "Color", "custom" to true)
                 textField("secret", "Password", "password") { modifier("fillWidth" to true) }; node("passwordStrength", "bind" to "secret") { modifier("fillWidth" to true) }
                 node("matrix", "bind" to "answers", "label" to "How was it?", "rows" to listOf("Speed", "Taste"), "options" to listOf("Poor", "Fine", "Great")) { modifier("fillWidth" to true) }

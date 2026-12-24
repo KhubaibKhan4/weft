@@ -50,6 +50,21 @@ class EndToEndTest {
     private suspend fun post(app: App, path: String) = client.post(app.url + path)
     private fun test(block: suspend () -> Unit) = runBlocking { withTimeout(50_000) { block() } }
 
+    @Test fun aPhotoArrivesNowOrLater() = test {
+        val app = App(serve().second, route = "gallery"); val s = app.session(); val target = UploadTarget("/photos", offline = true)
+        val seen = java.util.Collections.synchronizedList(mutableListOf<Double>()); val watch = scope.launch { s.state.collect { st -> (st.uploads["photo"]?.get("progress") as? Double)?.let(seen::add) } }
+        withContext(scope.coroutineContext) { s.upload("photo", PickedFile("a \"b\".png", "image/png", ByteArray(3_000_000) { it.toByte() }), target) }
+        until("it is uploaded") { s["photo.size"] == 3_000_000.0 }; assertEquals("a b.png", s["photo.name"]); assertTrue(seen.any { it > 0 && it < 1 }, "progress: $seen"); watch.cancel()
+        // The same, with a server that is not there yet.
+        val port = java.net.ServerSocket(0).use { it.localPort }; val storage = MemoryStorage()
+        val config = WeftConfig(KtorTransport(client), storage, baseUrl = "http://127.0.0.1:$port"); val late = WeftSession(s.document.value, config, scope)
+        withContext(scope.coroutineContext) { late.upload("photo", PickedFile("b.png", "image/png", byteArrayOf(1, 2)), target) }
+        until("it is queued") { late["photo.queued"] == true }; val id = late["photo.id"]
+        serve(port); assertEquals(1, config.queue.flush().sent); until("the answer replaces the note") { late["photo.name"] == "b.png" }; assertEquals(id, late["photo.id"], "the server knows it by the same id")
+        withContext(scope.coroutineContext) { s.upload("photo", PickedFile("big.png", "image/png", ByteArray(6_000_000)), target.copy(offline = false)) }; until("the server refuses it") { s.state.value.uploads["photo"]?.get("status") == "error" }
+        assertNull(s["photo"])
+    }
+
     @Test fun signedScreenLoadsAndFollowsTheServer() = test {
         val app = App(serve().second); val other = App(serve().second); val s = app.session(); val t = other.session()
         s.run(listOf(Action("set", mapOf("path" to "query", "value" to "cup").toJson() as kotlinx.serialization.json.JsonObject)))

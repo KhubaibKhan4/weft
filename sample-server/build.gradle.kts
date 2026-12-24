@@ -17,3 +17,10 @@ dependencies {
 }
 
 tasks.test { useJUnitPlatform() }
+
+// The screens reload while you edit them. Run `./gradlew -t :sample-server:classes` in a second terminal to compile each change.
+tasks.register<JavaExec>("dev") {
+    group = "application"
+    mainClass = "sample.server.DevKt"
+    classpath = sourceSets.main.get().runtimeClasspath
+}

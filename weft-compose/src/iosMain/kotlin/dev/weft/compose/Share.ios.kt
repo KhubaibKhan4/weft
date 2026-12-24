@@ -8,7 +8,7 @@ import platform.CoreGraphics.CGRectMake
 import platform.UIKit.*
 
 /** The controller on top, so the sheet also works over a dialog. */
-private fun topController(): UIViewController? {
+internal fun topController(): UIViewController? {
     val scenes = UIApplication.sharedApplication.connectedScenes.filterIsInstance<UIWindowScene>()
     val windows = scenes.sortedBy { it.activationState != UISceneActivationStateForegroundActive }.flatMap { it.windows.filterIsInstance<UIWindow>() }
     var top = (windows.firstOrNull { it.isKeyWindow() } ?: windows.firstOrNull())?.rootViewController

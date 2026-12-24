@@ -1,5 +1,7 @@
 package dev.weft.core
 
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonElement
@@ -21,6 +23,10 @@ public class OfflineException(message: String = "The network is unavailable", ca
 
 public fun interface Transport {
     public suspend fun send(request: HttpRequest): HttpResponse
+
+    /** Sends [file] as the form field [field], and calls [onProgress] with a value from 0 to 1 when the platform knows it. */
+    public suspend fun upload(request: HttpRequest, file: PickedFile, field: String, onProgress: (Float) -> Unit = {}): HttpResponse =
+        throw WeftException("This transport cannot upload files")
 
     public companion object {
         public val None: Transport = Transport { throw OfflineException("No transport is configured") }
@@ -83,6 +89,8 @@ public data class Policy(
     val allowedActions: Set<String>? = null,
     val minTimerMs: Long = 100,
     val maxRetries: Int = 5,
+    /** The largest file a screen may ask for. A file is held in memory while it is sent. */
+    val maxUploadBytes: Long = 20_000_000,
 )
 
 public class PolicyException(message: String) : WeftException(message)
@@ -122,7 +130,7 @@ public fun Policy.resolveRequestUrl(url: String, baseUrl: String?): String {
 }
 
 @Serializable
-public data class PendingRequest(val id: String, val request: HttpRequest, val createdAt: Long, val attempts: Int = 0)
+public data class PendingRequest(val id: String, val request: HttpRequest, val createdAt: Long, val attempts: Int = 0, val file: PendingFile? = null)
 
 public data class FlushResult(val sent: Int, val rejected: List<PendingRequest>, val remaining: Int)
 
@@ -142,11 +150,38 @@ public class OfflineQueue(
     public suspend fun pending(): List<PendingRequest> =
         storage.read(KEY)?.let { runCatching { WeftJson.decodeFromString(SERIALIZER, it) }.getOrNull() }.orEmpty()
 
-    public suspend fun enqueue(request: HttpRequest): PendingRequest = locked {
+    private val settledFlow = MutableSharedFlow<Settled>(extraBufferCapacity = 64)
+    /** Each request that leaves the queue, as it happens. */
+    public val settled: SharedFlow<Settled> get() = settledFlow
+
+    public suspend fun enqueue(request: HttpRequest): PendingRequest = enqueue(request, null, "")
+
+    /** Queues a request that carries [file] as the form field [field]. */
+    @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
+    public suspend fun enqueue(request: HttpRequest, file: PickedFile?, field: String): PendingRequest = locked {
         val id = request.headers[IDEMPOTENCY_HEADER] ?: randomId()
-        val item = PendingRequest(id, request.copy(headers = request.headers + (IDEMPOTENCY_HEADER to id)), clock())
-        save(pending() + item)
+        val item = PendingRequest(id, request.copy(headers = request.headers + (IDEMPOTENCY_HEADER to id)), clock(), file = file?.let { PendingFile(it.name, it.type, field) })
+        // The bytes come first, so the queue never names a file that is not there.
+        if (file != null) storage.write(FILE + id, kotlin.io.encoding.Base64.encode(file.bytes))
+        try { save(pending() + item) } catch (e: Exception) { if (file != null) storage.write(FILE + id, null); throw e }
         item
+    }
+
+    /** Takes a request out of the queue. One that is being sent right now may still arrive. */
+    public suspend fun remove(id: String): Unit = locked { drop(id) }
+
+    private suspend fun drop(id: String) {
+        val all = pending(); val item = all.find { it.id == id } ?: return
+        save(all - item)
+        if (item.file != null) storage.write(FILE + id, null)
+    }
+
+    /** Null when the file is gone, which no later attempt can fix. */
+    @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
+    private suspend fun deliver(item: PendingRequest): HttpResponse? {
+        val file = item.file ?: return transport.send(item.request)
+        val bytes = storage.read(FILE + item.id)?.let { runCatching { kotlin.io.encoding.Base64.decode(it) }.getOrNull() } ?: return null
+        return transport.upload(item.request, PickedFile(file.name, file.type, bytes), file.field)
     }
 
     /** Sends in order. Stops at the first request that cannot reach the server, so ordering holds. */
@@ -157,13 +192,16 @@ public class OfflineQueue(
             val rejected = mutableListOf<PendingRequest>()
             while (true) {
                 val next = pending().firstOrNull() ?: break
-                val response = try { transport.send(next.request) } catch (_: OfflineException) { null } ?: break
-                if (response.isSuccess) {
+                val response = try { deliver(next) } catch (_: OfflineException) { break }
+                if (response == null) {
+                    rejected += next
+                    locked { drop(next.id) }; settledFlow.tryEmit(Settled(next.id, null))
+                } else if (response.isSuccess) {
                     sent++
-                    locked { save(pending().filter { it.id != next.id }) }
+                    locked { drop(next.id) }; settledFlow.tryEmit(Settled(next.id, response))
                 } else if ((response.status in 400..499 && response.status !in RETRYABLE) || next.attempts + 1 >= maxAttempts) {
                     rejected += next
-                    locked { save(pending().filter { it.id != next.id }) }
+                    locked { drop(next.id) }; settledFlow.tryEmit(Settled(next.id, response))
                 } else {
                     locked { save(pending().map { if (it.id == next.id) it.copy(attempts = it.attempts + 1) else it }) }
                     break
@@ -187,6 +225,7 @@ public class OfflineQueue(
         public const val IDEMPOTENCY_HEADER: String = "Idempotency-Key"
         internal val RETRYABLE = setOf(408, 425, 429)
         private const val KEY = "weft.queue"
+        private const val FILE = "weft.upload."
         private val SERIALIZER = ListSerializer(PendingRequest.serializer())
     }
 }
@@ -284,7 +323,45 @@ public class Recorder(private val capacity: Int = 300) {
     }
 }
 
-public data class Problem(val message: String, val nodeId: String? = null, val cause: Throwable? = null)
+/** Something that went wrong on [screen]. The message never contains sensitive values. */
+public data class Problem(val message: String, val nodeId: String? = null, val cause: Throwable? = null, val screen: String? = null, val revision: Long = 0)
+
+/** A [Problem] as an app sends it to your server. */
+@Serializable
+public data class ProblemReport(val screen: String, val revision: Long, val message: String, val nodeId: String? = null) {
+    public fun encode(): String = WeftJson.encodeToString(serializer(), this)
+    public companion object {
+        /** Throws [WeftException] for anything else, since this comes from outside. */
+        public fun decode(text: String): ProblemReport = try { WeftJson.decodeFromString(serializer(), text) } catch (e: IllegalArgumentException) { throw WeftException("Not a problem report", e) }
+    }
+}
+
+/**
+ * Sends problems to your server, for example to stop a rollout that goes wrong: `WeftConfig(onProblem = reporter::report)`. Each problem is
+ * sent once per version of a screen, and a missing network is not a problem. A report that cannot be sent is dropped.
+ */
+public class ProblemReporter(
+    private val transport: Transport,
+    /** The full address to post to. */
+    private val url: String,
+    private val scope: kotlinx.coroutines.CoroutineScope,
+    private val headers: Map<String, String> = emptyMap(),
+    /** The most reports to send until the app restarts. */
+    private val limit: Int = 50,
+) {
+    private val sent = mutableSetOf<ProblemReport>()
+
+    public fun report(problem: Problem) {
+        val screen = problem.screen ?: return
+        if (generateSequence(problem.cause) { it.cause }.take(10).any { it is OfflineException }) return
+        val report = ProblemReport(screen, problem.revision, problem.message.take(500), problem.nodeId)
+        if (sent.size >= limit || !sent.add(report)) return
+        scope.launch {
+            try { transport.send(HttpRequest(url, "POST", mapOf("Content-Type" to "application/json") + headers, report.encode())) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { /* Reporting must not cause problems of its own. */ }
+        }
+    }
+}
 
 internal fun JsonElement?.decodeActions(): List<Action> = when (this) {
     null -> emptyList()

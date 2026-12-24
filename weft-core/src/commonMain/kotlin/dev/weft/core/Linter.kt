@@ -116,7 +116,7 @@ public class Linter(
 
     private companion object {
         val GESTURES = setOf("click", "longPress", "doubleClick", "appear", "disappear", "hoverStart", "hoverEnd")
-        val RESERVED = setOf("state", "env", "machine", "errors", "source", "exp", "now", "canUndo", "canRedo")
+        val RESERVED = setOf("state", "env", "machine", "errors", "source", "uploads", "exp", "now", "canUndo", "canRedo")
         val PLURALS = setOf("zero", "one", "two", "few", "many", "other")
     }
 }
