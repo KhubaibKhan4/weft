@@ -34,6 +34,23 @@ class BuilderUiTest {
         assertTrue(playground.change("props", "text", "\"More\"")); ui.waitForIdle(); ui.onNodeWithText("More").assertExists(); assertEquals("root/0", selected)
         playground.build(false); ui.waitForIdle(); val more = center("More"); mouse { click(more) }; ui.onNodeWithText("n is 1").assertExists()
     }
+    @Test fun yourOwnComponentsAreParts() = try {
+        learn("""[{"name":"storeMap","description":"A map.","events":["click"],"props":[{"name":"lat","type":"number","required":true},{"name":"style","type":"enum","options":["Streets","Satellite"]},{"name":"pin","type":"bind","required":true}]},{"name":"panel","container":true,"slots":["header"],"props":[{"name":"title","type":"text","required":true}]}]""")
+        page(simple) {
+            assertTrue(playground.add("storeMap")); ui.waitForIdle(); ui.onNodeWithText("Store map").assertExists(); ui.onNodeWithText("lat: 0").assertExists()
+            assertEquals(emptyList(), check(text).issues.filter { it.severity == "error" }); assertTrue("pin" in Document.decode(text).state)
+            assertEquals(listOf("lat", "pin", "style"), form!!["fields"]!!.jsonArray.map { it.jsonObject["name"]!!.jsonPrimitive.content }); assertTrue(playground.change("props", "style", "\"Satellite\"")); ui.waitForIdle(); ui.onNodeWithText("style: Satellite").assertExists()
+            assertTrue(playground.add("panel")); val panel = selected!!; assertTrue(playground.add("text")); assertEquals("$panel/0", selected, "a container takes parts inside"); ui.waitForIdle(); ui.onNodeWithText("New text").assertExists()
+            playground.select(panel); assertTrue(playground.fill("header")); ui.waitForIdle(); ui.onNodeWithText("Header").assertExists(); assertTrue("storeMap" in playground.kotlin())
+        }
+    } finally { learn("[]") }
+    @Test fun picturesFromTheWebShowOnlyWhereTheyMay() = runComposeUiTest {
+        val asked = mutableListOf<String>(); val screen = """{ "id": "a", "root": { "type": "column", "children": [ { "type": "image", "props": { "url": "https://cdn.test/a.png", "alt": "Tea" } }, { "type": "image", "props": { "url": "http://cdn.test/b.png", "alt": "Cup" } } ] } }"""
+        val inside = Playground({ asked += it; androidx.compose.ui.graphics.ImageBitmap(8, 8) }) { _, _ -> }; val outside = Playground { _, _ -> }; inside.edit(screen); outside.edit(screen)
+        setContent { Row { Box(Modifier.size(200.dp)) { inside.Preview() }; Box(Modifier.size(200.dp)) { outside.Preview() } } }
+        waitUntil(timeoutMillis = 5_000) { asked.isNotEmpty() }; mainClock.advanceTimeBy(1_000); waitForIdle()
+        assertEquals(listOf("https://cdn.test/a.png"), asked); onAllNodesWithContentDescription("Tea").assertCountEquals(2)
+    }
     @Test fun aFingerSelectsAndNeverMoves() = page(simple) {
         val add = center("Add"); val last = center("Last"); val before = root.children.map { it.type }
         ui.onRoot().performTouchInput { click(add) }; ui.waitForIdle(); assertEquals("root/0", selected); ui.onNodeWithText("n is 0").assertExists()

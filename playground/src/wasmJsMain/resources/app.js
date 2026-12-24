@@ -202,10 +202,14 @@
   function setUpBuilder() {
     builder = globalThis.playgroundBuilder; $("build").disabled = false;
     $("icons").replaceChildren(...builder.icons.map((name) => new Option(name, name)));
-    const hint = document.createElement("p"); hint.textContent = "Drag onto the screen, or press to add."; $("parts").append(hint);
-    for (const group of new Set(builder.parts.map((p) => p.group))) {
-      const h = document.createElement("h2"); h.textContent = group; $("parts").append(h);
-      for (const { id, label } of builder.parts.filter((p) => p.group === group)) {
+    const hint = document.createElement("p"); hint.textContent = "Drag onto the screen, or press to add.";
+    $("parts").replaceChildren(hint, ...partButtons(builder.parts));
+  }
+  function partButtons(parts) {
+    const all = [];
+    for (const group of new Set(parts.map((p) => p.group))) {
+      const h = document.createElement("h2"); h.textContent = group; all.push(h);
+      for (const { id, label } of parts.filter((p) => p.group === group)) {
         const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.dataset.part = id;
         b.onpointerdown = (e) => { if (e.button === 0 && e.pointerType !== "touch") { drag = { id, label, x: e.clientX, y: e.clientY, ghost: null }; b.setPointerCapture(e.pointerId); } };
         b.onpointermove = (e) => { if (drag) dragTo(e); };
@@ -216,10 +220,27 @@
         };
         b.onpointercancel = () => { endDrag(); builder.over(-1, -1); };
         b.onclick = () => { if (!b.dataset.dragged) { flush(); forget(); builder.add(id); } };
-        $("parts").append(b);
+        all.push(b);
       }
     }
+    return all;
   }
+
+  // ---- Pictures: only inside the dashboard, where the screens are the team's own ----
+  const MAX_PICTURE = 10_000_000, WIDEST = 1600; // bytes; pixels, since the preview is the size of a phone
+  let served = false; // the dashboard's server loads them; this page may not contact any other
+  globalThis.playgroundPicture = async (url) => {
+    if (!embedded || !served) return null;
+    try {
+      const answer = await fetch("../api/image?url=" + encodeURIComponent(url), { headers: { "Weft-Dashboard": "1" } });
+      const blob = answer.ok ? await answer.blob() : null;
+      if (!blob || blob.size > MAX_PICTURE) throw new Error();
+      const picture = await createImageBitmap(blob), scale = Math.min(1, WIDEST / Math.max(picture.width, picture.height));
+      const canvas = new OffscreenCanvas(Math.max(1, Math.round(picture.width * scale)), Math.max(1, Math.round(picture.height * scale)));
+      canvas.getContext("2d").drawImage(picture, 0, 0, canvas.width, canvas.height); picture.close();
+      return new Int8Array(await (await canvas.convertToBlob()).arrayBuffer());
+    } catch { playgroundLog("picture", `Could not show ${url} here. The app may still load it.`); return null; }
+  };
   function dragTo(e) {
     if (!drag.ghost) {
       if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) return;
@@ -434,6 +455,8 @@
   addEventListener("message", (e) => {
     if (!embedded || e.source !== parent || e.origin !== location.origin || !weft) return;
     if (e.data?.weft === "open") {
+      served = e.data.pictures === true;
+      const own = JSON.parse(builder.learn(JSON.stringify(e.data.components ?? []))); $("parts").firstElementChild.after(...partButtons(own));
       given = e.data.text; past.length = 0; at = -1; lastKind = ""; source.readOnly = !e.data.edit; $("build").disabled = $("format").disabled = $("look").disabled = !e.data.edit;
       setText(given); restart(); $("loading").hidden = true; if (e.data.edit && !building) setBuilding(true);
     } else if (e.data?.weft === "replace") { flush(); forget(); update(e.data.text); }

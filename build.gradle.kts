@@ -30,6 +30,17 @@ subprojects {
             abiValidation()
         }
 
+        // Apps and servers on an older Java can use the libraries. Left alone, they would need the Java version that built them. The two
+        // modules for servers only set 17 themselves.
+        plugins.withId("org.jetbrains.kotlin.multiplatform") {
+            tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile>().configureEach {
+                if ("Test" in name) return@configureEach
+                compilerOptions.jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11
+                // Also refuses newer parts of the Java library. Android has its own check for that.
+                if ("Android" !in name) compilerOptions.freeCompilerArgs.add("-Xjdk-release=11")
+            }
+        }
+
         extensions.configure<MavenPublishBaseExtension> {
             // Uploads and validates. Nothing is public until someone presses Publish on central.sonatype.com.
             publishToMavenCentral(automaticRelease = false)

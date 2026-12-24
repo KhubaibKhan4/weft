@@ -6,6 +6,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.*
@@ -29,7 +30,12 @@ internal val COMPONENTS = RendererRegistry.Default.withLottie { false }
  * The open document and what it does. [log] receives a kind and a line of text; `state` replaces the previous one.
  * While [building], `edited` carries the whole new text and `selected` the form for the selected part, or nothing.
  */
-class Playground(private val log: (kind: String, text: String) -> Unit) {
+class Playground(
+    /** Loads a picture from an `https` address. Without it, those are placeholders: a shared link can hold anyone's screen. */
+    picture: (suspend (url: String) -> ImageBitmap?)? = null,
+    private val log: (kind: String, text: String) -> Unit,
+) {
+    private val images = pictureLoader(picture)
     var document by mutableStateOf<Document?>(null)
         private set
     var dark by mutableStateOf(false)
@@ -99,8 +105,10 @@ class Playground(private val log: (kind: String, text: String) -> Unit) {
 
     fun fill(slot: String): Boolean { val at = selected ?: return false; return commit { insertSlot(it, at, slot) } }
 
+    private fun part(name: String) = starters[name] ?: ownStarters[name]
+
     fun add(starter: String): Boolean {
-        val part = starters[starter] ?: return false
+        val part = part(starter) ?: return false
         return commit { d -> afterSelection(d, selected).let { (parent, index) -> insert(d, parent, index, part) } }.also { if (it) fresh = selected }
     }
 
@@ -108,7 +116,7 @@ class Playground(private val log: (kind: String, text: String) -> Unit) {
     fun over(x: Double, y: Double): Boolean { drop = if (x < 0 || y < 0) null else target(Offset(x.toFloat(), y.toFloat()) * density, null); return drop != null }
 
     fun drop(starter: String): Boolean {
-        val part = starters[starter]; val at = drop; drop = null
+        val part = part(starter); val at = drop; drop = null
         return part != null && at != null && commit { insert(it, at.parent, at.index, part) }
     }
 
@@ -221,7 +229,7 @@ class Playground(private val log: (kind: String, text: String) -> Unit) {
                     Column((if (building) Modifier.builder() else Modifier).fillMaxSize().background(top(current))) {
                         if (statusBar) Spacer(Modifier.height(44.dp))
                         CompositionLocalProvider(LocalNodeDecorator provides if (building) ({ node -> place(node) }) else null) {
-                            WeftView(session, Modifier.weight(1f).fillMaxWidth(), COMPONENTS, images = pictureLoader, dark = dark)
+                            WeftView(session, Modifier.weight(1f).fillMaxWidth(), remember(catalog) { withOwn(COMPONENTS, catalog) }, images = images, dark = dark)
                         }
                     }
                 }

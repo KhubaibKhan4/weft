@@ -827,6 +827,7 @@ public final class dev/weft/core/Linter {
 	public fun <init> ()V
 	public fun <init> (Ldev/weft/core/Catalog;Ldev/weft/core/Capabilities;)V
 	public synthetic fun <init> (Ldev/weft/core/Catalog;Ldev/weft/core/Capabilities;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getCatalog ()Ldev/weft/core/Catalog;
 	public final fun lint (Ldev/weft/core/Document;)Ljava/util/List;
 }
 

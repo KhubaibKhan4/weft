@@ -223,6 +223,19 @@ routing {
 There is no login of its own, so never return a user without checking who it is. Someone without `canEdit` or `canRelease` can only look, and
 that includes drafts. Releases are saved in the history under the user's name.
 
+The builder also offers the [components of your own](#your-own-components) that the linter's catalog has. You drag them in and edit their
+props like any other part. The preview draws a labelled box in their place, because their drawing code is in your app.
+
+Pictures from the web are placeholders until you say where they may come from:
+```kotlin
+val images = HttpClient(CIO) { followRedirects = false }
+weftDashboard(rollouts, store, loadImage = { url ->
+    if (url.startsWith("https://cdn.example.com/")) images.get(url).takeIf { it.status.isSuccess() }?.readRawBytes() else null
+}) { call -> /* ... */ }
+```
+Your server loads them, and everyone who can open the dashboard can ask for any address. So always check the address, as here. PNG, JPEG, GIF,
+WebP and AVIF up to 10 MB work.
+
 - **Screens from code:** use `rollouts.publishFirst(shop())` at startup. It publishes a screen only if the store does not have it yet.
   `publish` would replace what people released here.
 - **Errors:** a draft that the linter finds errors in is saved, but cannot be released.

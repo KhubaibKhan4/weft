@@ -8,6 +8,9 @@ import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import kotlinx.coroutines.*
 
+val StoreMap = Catalog.component("storeMap", "A map with one pin.", "lat:number! lng:number! zoom:number style:enum(Streets,Satellite)", "click")
+val Panel = Catalog.component("panel", "Your own frame around other parts.", "title:text! accent:color", slots = "header", container = true)
+
 /** `./gradlew :weft-dashboard:demo` opens the dashboard with made-up screens and users. It forgets everything when it stops. */
 fun main(): Unit = runBlocking {
     val store = MemoryScreenStore(); val rollouts = SavedRollouts(store)
@@ -23,7 +26,7 @@ fun main(): Unit = runBlocking {
     embeddedServer(Netty, port = 8790, host = "127.0.0.1") { 
         routing {
             get("/") { call.respondRedirect("/weft/") }
-            route("/weft") { weftDashboard(rollouts, store, saveImage = { name, bytes -> pictures[name] = bytes; "https://example.com/$name" }) { DashboardUser(it.request.queryParameters["as"] ?: "you", canEdit = true, canRelease = true) } }
+            route("/weft") { weftDashboard(rollouts, store, saveImage = { name, bytes -> pictures[name] = bytes; "https://example.com/$name" }, loadImage = { pictures[it.removePrefix("https://example.com/")] }, linter = Linter(Catalog.Default + StoreMap + Panel)) { DashboardUser(it.request.queryParameters["as"] ?: "you", canEdit = true, canRelease = true) } }
             route("/look") { weftDashboard(rollouts, store) { DashboardUser("guest") } }
         }
     }.start()
