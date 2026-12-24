@@ -12,6 +12,7 @@
 
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
+  <a href="#from-figma-to-a-working-screen">From Figma</a> ·
   <a href="docs/tutorial.md">Tutorial</a> ·
   <a href="docs/guide.md">Guide</a> ·
   <a href="docs/components.md">Components</a> ·
@@ -40,6 +41,7 @@ desktop and web, runs its logic safely, and keeps it working when the network or
 - **Logic without a release.** Expressions, state machines, validation, timers, experiments and undo, all in the document.
 - **Careful releases.** Show a new screen to 5% of users first. It is taken back by itself when too many of them have a problem.
 - **Checked before it ships.** The linter finds broken expressions, low contrast, missing labels and missing translations.
+- **Starts from your design.** Import frames from Figma, and get screens with real fields, buttons and links between them.
 - **Ready for AI agents.** Runs the A2UI 1.0 basic catalog, and draws a screen while a model is still writing it.
 
 ## Screens
@@ -53,6 +55,31 @@ Each of these is drawn from JSON, using the sample in this repository.
 | <img src="docs/images/charts.png" alt="Heatmap, radar, candlestick and scatter charts" width="250"> | <img src="docs/images/signup.png" alt="Sign-up form with steps and validation" width="250"> | <img src="docs/images/agent.png" alt="Trip booking form sent by an agent" width="250"> |
 
 There are [109 components](docs/components.md), 53 actions and 78 expression functions. You can add your own.
+
+## From Figma to a working screen
+
+Weft turns a Figma design into a screen that people can use. You do not have to build it again in code.
+
+<p align="center">
+  <img src="docs/images/figma.gif" alt="A sign-up design in Figma becomes a Weft screen, where someone types an email and a password. A tea shop design follows." width="820">
+</p>
+
+1. **Copy it.** Select your frames in the Figma desktop app, run the [Weft plugin](docs/guide.md#start-from-a-figma-design), and press
+   **Copy for Weft**.
+2. **Import it.** In the dashboard, press **Import from Figma** and paste. Each frame becomes a draft that users do not see yet.
+3. **Connect it.** The dashboard lists what a design cannot say, such as where a form is sent or where a list comes from. Fill that in
+   without writing JSON, then release the screen.
+
+| In Figma | In Weft |
+|---|---|
+| Auto layout | Rows and columns that adapt to the phone |
+| Layers named `Button`, `Text field`, `Checkbox`, `Switch` and similar | The real component |
+| Color variables, with their dark mode | The screen's theme |
+| Prototype links | Navigation between screens |
+| Icons and pictures | Drawings, and pictures that [your server keeps](docs/guide.md#start-from-a-figma-design) |
+
+Font families, animations and overlays are left out. No Figma account? The [tutorial](docs/tutorial.md) includes a design, and takes you
+from there to a running app in about 20 minutes.
 
 ## Quick start
 
