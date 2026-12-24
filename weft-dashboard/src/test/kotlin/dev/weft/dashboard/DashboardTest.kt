@@ -13,6 +13,7 @@ import kotlin.test.*
 
 class DashboardTest {
     private val store = MemoryScreenStore(); private val rollouts = SavedRollouts(store)
+    private val images = mutableMapOf<String, ByteArray>()
     private fun shop(title: String, id: String = "shop") = document(id) { state("n", 1); content { text(title) } }
     private val people = mapOf("vera" to DashboardUser("vera"), "ed" to DashboardUser("ed", canEdit = true), "rita" to DashboardUser("rita", canEdit = true, canRelease = true))
 
@@ -26,7 +27,7 @@ class DashboardTest {
     }
     private val Pair<Int, JsonObject>.error get() = second["error"]?.jsonPrimitive?.content.orEmpty()
     private fun test(block: suspend ApplicationTestBuilder.(vera: Page, ed: Page, rita: Page) -> Unit) = testApplication {
-        routing { route("/weft") { weftDashboard(rollouts, store) { call -> val name = call.request.headers["User"]; if (name == "login") call.respondRedirect("/login"); people[name] } } }
+        routing { route("/weft") { weftDashboard(rollouts, store, saveImage = { name, bytes -> images[name] = bytes; "https://cdn.test/$name" }) { call -> val name = call.request.headers["User"]; if (name == "login") call.respondRedirect("/login"); people[name] } } }
         block(Page(this, "vera"), Page(this, "ed"), Page(this, "rita"))
     }
     private fun title(user: String? = null) = rollouts.current("shop", user)!!.root.props["text"]!!.jsonPrimitive.content
@@ -60,6 +61,23 @@ class DashboardTest {
         val bad = release("""{"id":"new","root":{"type":"text","props":{"text":"{{1 +}}"}}}""", 3); assertEquals(422, bad.first); assertTrue(bad.second["issues"]!!.jsonArray.isNotEmpty())
         assertTrue("to everyone" in release(shop("x", "new").encode(), 4, 5).error); assertEquals(200, rita.post("/new/release", """{"percent":100,"draft":4,"version":0}""").first); assertNotNull(rollouts.current("new", null))
         assertEquals(400, rita.post("/new/percent", """{"percent":101,"version":1}""").first); assertEquals(400, rita.post("/new/percent", "[1]").first); assertEquals(400, ed.save("a%20b", "{}", 0).first); assertEquals(404, ed.get("/none").first)
+    }
+    private val figma = java.io.File("../figma-plugin/example.weft.json").readText()
+    private suspend fun Page.import(body: String): Pair<Int, JsonObject> = test.client.post("/weft/api/import") { header("User", as_); header("Weft-Dashboard", "1"); setBody(body) }.let { it.status.value to Json.parseToJsonElement(it.bodyAsText()).jsonObject }
+    @Test fun aFigmaDesignBecomesDraftsThatCanBeReleased() = test { vera, ed, rita ->
+        assertEquals(403, vera.import(figma).first); val done = ed.import(figma); assertEquals(200, done.first); assertEquals(listOf("sign-in", "home", "green-tea-details"), done.second["screens"]!!.jsonArray.map { it.jsonObject["id"]!!.jsonPrimitive.content })
+        assertEquals(1, images.size); val (name, bytes) = images.entries.single(); assertTrue(name.endsWith(".png")); assertEquals(0x89.toByte(), bytes[0]); val home = store.draft("home")!!; assertEquals("ed", home.by); assertTrue("https://cdn.test/$name" in home.text); assertFalse("figma:" in home.text)
+        for (id in listOf("sign-in", "home", "green-tea-details")) { val found = Linter().lint(Document.decode(store.draft(id)!!.text)); assertEquals(emptyList(), found.filter { it.severity == Severity.Error || "contrast" !in it.rule }.map { "$id: ${it.message}" }); assertEquals(200, rita.post("/$id/release", """{"percent":100,"draft":1,"version":0}""").first, id) }
+    }
+    @Test fun importingNeverReplacesADraftUnasked() = test { _, ed, rita ->
+        ed.save("home", "{ mine", 0); val asked = rita.import(figma); assertEquals("ed", asked.second["taken"]!!.jsonArray.single().jsonObject["by"]!!.jsonPrimitive.content); assertEquals("{ mine", store.draft("home")!!.text); assertNull(store.draft("sign-in"), "all or nothing"); assertTrue(images.isEmpty())
+        assertEquals(200, rita.import(figma.replaceFirst("{", "{\"replace\":true,")).first); assertEquals("rita" to 2L, store.draft("home")!!.let { it.by to it.version })
+    }
+    @Test fun aDamagedOrUnsafeImportIsRefused() = test { _, ed, _ ->
+        val picture = Json.parseToJsonElement(figma).jsonObject["images"]!!.jsonArray[0].jsonObject["data"]!!.jsonPrimitive.content; fun encoded(text: String) = java.util.Base64.getEncoder().encodeToString(text.toByteArray())
+        for ((what, body) in mapOf("empty" to "{}", "other" to """{"weft":"figma","version":2,"screens":[]}""", "none" to """{"weft":"figma","version":1,"screens":[]}""", "shape" to """{"weft":"figma","version":1,"screens":[1]}""", "name" to figma.replace("\"id\": \"home\"", "\"id\": \"../home\""), "svg" to figma.replace(picture, encoded("<svg onload='x'/>")), "base64" to figma.replace(picture, "***")))
+            assertTrue(ed.import(body).first in listOf(400, 422), what)
+        assertTrue(store.drafts().isEmpty()); assertTrue(images.isEmpty())
     }
     @Test fun servesOnlyItsOwnFiles() = test { _, _, _ ->
         suspend fun get(path: String) = createClient { followRedirects = false }.get(path) { header("User", "vera") }

@@ -27,6 +27,15 @@
   <dialog id="ask" aria-labelledby="ask-title">
     <form method="dialog"><h2 id="ask-title"></h2><p id="ask-text"></p><div class="row"><button id="ask-yes" value="yes" class="primary"></button><button value="no">Cancel</button></div></form>
   </dialog>
+  <dialog id="import" aria-labelledby="import-title">
+    <h2 id="import-title">Import from Figma</h2>
+    <p>In Figma, select your screens and run the Weft plugin. Press <b>Copy for Weft</b> and paste here, or choose the file you saved.</p>
+    <textarea id="import-text" rows="3" aria-label="Paste here" placeholder="Paste here" spellcheck="false"></textarea>
+    <input id="import-file" type="file" accept=".json,application/json" aria-label="Saved file">
+    <p id="import-say" role="status"></p>
+    <ul id="import-done"></ul>
+    <div class="row"><button id="import-go" type="button" class="primary" disabled>Import as drafts</button><button id="import-close" type="button">Close</button></div>
+  </dialog>
   <noscript>The dashboard needs JavaScript.</noscript>
   <script src="dashboard.js"></script>
 </body>

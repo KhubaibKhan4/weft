@@ -5,6 +5,7 @@ package dev.weft.compose
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.unit.dp
@@ -29,6 +30,15 @@ class MoreComponentsTest {
         waitForIdle()
         fun round(n: Int) = androidx.compose.foundation.shape.RoundedCornerShape(n.dp)
         assertEquals(round(30), shapes!!.medium); assertEquals(round(0), shapes!!.small); assertEquals(app!!.large, shapes!!.large); assertEquals(app!!.extraLarge, shapes!!.extraLarge)
+    }
+    @Test fun aRadiusShapesTheButtonItself() = uiTest {
+        show { column {
+            node("button", "text" to "Go", "color" to "#000000") { id = "square"; modifier("radius" to 0, "width" to 120, "height" to 60) }
+            node("button", "text" to "Go", "color" to "#000000") { id = "round"; modifier("radius" to "full", "width" to 120, "height" to 60) }
+        } }
+        fun corner(id: String) = onNodeWithTag(id).captureToImage().toPixelMap()[1, 1]
+        val black = androidx.compose.ui.graphics.Color.Black
+        assertEquals(black, corner("square")); assertNotEquals(black, corner("round"))
     }
     @Test fun choicesBindTheRightShapes() = uiTest {
         val s = show(state = mapOf("one" to emptyList<Any>(), "many" to listOf("b"), "grid" to emptyMap<String, Any>(), "poll" to null)) { column(scroll = true) {

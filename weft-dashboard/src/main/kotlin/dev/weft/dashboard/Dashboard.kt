@@ -35,9 +35,14 @@ public fun Route.weftDashboard(
     /** Errors it finds block a release. Give it your own components too. */
     linter: Linter = Linter(),
     limits: Limits = Limits(),
+    /**
+     * Keeps a picture that came with a design from Figma, and returns the `https` address where apps can load it. The name is made from the
+     * content, so the same picture always has the same one. Without this, designs are imported without their pictures.
+     */
+    saveImage: (suspend (name: String, bytes: ByteArray) -> String)? = null,
     user: suspend (ApplicationCall) -> DashboardUser?,
 ) {
-    val api = DashboardApi(rollouts, store, linter, limits)
+    val api = DashboardApi(rollouts, store, linter, limits, saveImage)
 
     suspend fun RoutingContext.signedIn(): DashboardUser? {
         call.response.headers.append(HttpHeaders.CacheControl, "no-store", safeOnly = false)
@@ -48,15 +53,15 @@ public fun Route.weftDashboard(
 
     fun read(path: String, work: suspend RoutingContext.(DashboardUser) -> JsonObject) = get(path) { signedIn()?.let { answer { work(it) } } }
 
-    fun write(path: String, method: HttpMethod, allowed: (DashboardUser) -> Boolean, work: suspend RoutingContext.(DashboardUser, JsonObject) -> JsonObject) = route(path, method) {
+    fun write(path: String, method: HttpMethod, allowed: (DashboardUser) -> Boolean, maxBytes: Long = limits.maxPayloadChars * 4L, work: suspend RoutingContext.(DashboardUser, JsonObject) -> JsonObject) = route(path, method) {
         handle {
             val person = signedIn() ?: return@handle
             answer {
                 // Another site can send a form with this person's cookies, but not this header.
                 if (call.request.headers["Weft-Dashboard"] == null || call.request.headers["Sec-Fetch-Site"].let { it != null && it != "same-origin" }) refuse(403, "This request did not come from the dashboard.")
                 if (!allowed(person)) refuse(403, "You do not have permission to do this.")
-                val bytes = call.receiveChannel().readRemaining(limits.maxPayloadChars * 4L + 1).readByteArray()
-                if (bytes.size > limits.maxPayloadChars * 4L) refuse(413, "This screen is too large.")
+                val bytes = call.receiveChannel().readRemaining(maxBytes + 1).readByteArray()
+                if (bytes.size > maxBytes) refuse(413, "This is too large. The most is ${maxBytes / 1_000_000} MB.")
                 val body = try { if (bytes.isEmpty()) JsonObject(emptyMap()) else Json.parseToJsonElement(bytes.decodeToString()).jsonObject } catch (_: IllegalArgumentException) { refuse(400, "This request is not valid JSON.") }
                 work(person, body)
             }
@@ -66,6 +71,7 @@ public fun Route.weftDashboard(
     read("/api/screens") { api.list(it) }
     read("/api/screens/{id}") { api.screen(id()) }
     read("/api/screens/{id}/versions/{revision}") { api.version(id(), call.parameters["revision"]?.toLongOrNull()) }
+    write("/api/import", HttpMethod.Post, { it.canEdit }, MAX_IMPORT) { person, body -> api.import(body, person) }
     write("/api/screens/{id}/draft", HttpMethod.Put, { it.canEdit }) { person, body -> api.save(id(), body, person) }
     write("/api/screens/{id}/draft", HttpMethod.Delete, { it.canEdit }) { _, body -> api.discard(id(), body) }
     write("/api/screens/{id}/release", HttpMethod.Post, { it.canRelease }) { person, body -> api.release(id(), body, person) }
@@ -89,7 +95,8 @@ public fun Route.weftDashboard(
     }
 }
 
-private val SAFE = Regex("[A-Za-z0-9_-][A-Za-z0-9._-]*")
+private const val MAX_IMPORT = 50_000_000L
+internal val SAFE = Regex("[A-Za-z0-9_-][A-Za-z0-9._-]*")
 private val TYPES = mapOf(
     "html" to ContentType.Text.Html.withCharset(Charsets.UTF_8), "js" to ContentType.Text.JavaScript.withCharset(Charsets.UTF_8), "css" to ContentType.Text.CSS.withCharset(Charsets.UTF_8),
     "svg" to ContentType.Image.SVG, "png" to ContentType.Image.PNG, "wasm" to ContentType("application", "wasm"), "ttf" to ContentType("font", "ttf"),

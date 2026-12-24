@@ -132,7 +132,7 @@ flowchart TB
 | `weft-compose` | Draws screens with Compose. Includes an inspector with time travel. |
 | `weft-server` | The Kotlin DSL, `LiveDocuments`, and HTML output for search engines. |
 | `weft-postgres` | Keeps screens and rollouts in PostgreSQL, for several servers. |
-| `weft-dashboard` | A page on your Ktor server to edit screens and release them step by step. |
+| `weft-dashboard` | A page on your Ktor server to edit screens and release them step by step. It also [imports designs from Figma](docs/guide.md#start-from-a-figma-design). |
 | `weft-ktor` | HTTP, screen loading and live updates. |
 | `weft-coil` | Optional image loading with Coil 3. |
 | `weft-test` | Tests for your screens: tap, type, fake the server, compare pictures. |

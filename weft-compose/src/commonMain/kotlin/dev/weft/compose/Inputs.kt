@@ -86,12 +86,14 @@ internal val inputRenderers: Map<String, Renderer> = renderers {
         }
         @Composable fun colors(base: ButtonColors) = if (color == null && on == null) base else base.copy(containerColor = color ?: base.containerColor, contentColor = on ?: color?.let { c -> contentColorFor(c).takeIf { it != Color.Unspecified } ?: if (c.luminance() < 0.4f) Color.White else Color.Black } ?: base.contentColor)
         val click = { fire("click") }
+        // Without this, a smaller radius would only clip the round ends.
+        val corners = shape(node.modifier["radius"]?.let { runCatching { session.scope(locals).resolve(it.toValue()) }.getOrNull() })
         when (props.text("style")) {
-            "tonal" -> FilledTonalButton(click, modifier, enabled, colors = colors(ButtonDefaults.filledTonalButtonColors()), content = content)
-            "outlined" -> OutlinedButton(click, modifier, enabled, colors = ButtonDefaults.outlinedButtonColors(contentColor = on ?: color ?: MaterialTheme.colorScheme.primary), content = content)
-            "elevated" -> ElevatedButton(click, modifier, enabled, colors = colors(ButtonDefaults.elevatedButtonColors()), content = content)
-            "text" -> TextButton(click, modifier, enabled, colors = ButtonDefaults.textButtonColors(contentColor = on ?: color ?: MaterialTheme.colorScheme.primary), content = content)
-            else -> Button(click, modifier, enabled, colors = colors(ButtonDefaults.buttonColors()), content = content)
+            "tonal" -> FilledTonalButton(click, modifier, enabled, corners ?: ButtonDefaults.filledTonalShape, colors = colors(ButtonDefaults.filledTonalButtonColors()), content = content)
+            "outlined" -> OutlinedButton(click, modifier, enabled, corners ?: ButtonDefaults.outlinedShape, colors = ButtonDefaults.outlinedButtonColors(contentColor = on ?: color ?: MaterialTheme.colorScheme.primary), content = content)
+            "elevated" -> ElevatedButton(click, modifier, enabled, corners ?: ButtonDefaults.elevatedShape, colors = colors(ButtonDefaults.elevatedButtonColors()), content = content)
+            "text" -> TextButton(click, modifier, enabled, corners ?: ButtonDefaults.textShape, colors = ButtonDefaults.textButtonColors(contentColor = on ?: color ?: MaterialTheme.colorScheme.primary), content = content)
+            else -> Button(click, modifier, enabled, corners ?: ButtonDefaults.shape, colors = colors(ButtonDefaults.buttonColors()), content = content)
         }
     }
     r("iconButton") {

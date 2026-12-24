@@ -8,7 +8,7 @@
 
   async function ask(method, path, body) {
     let response;
-    try { response = await fetch("api/screens" + path, { method, headers: { "Weft-Dashboard": "1" }, body: body && JSON.stringify(body) }); }
+    try { response = await fetch("api/" + path, { method, headers: { "Weft-Dashboard": "1" }, body: body && JSON.stringify(body) }); }
     catch { throw new Error("The server cannot be reached."); }
     if (response.status === 401 || response.redirected) throw new Error("You are signed out. Sign in again and reload; keep this tab open until then, so nothing is lost.");
     const answer = await response.json().catch(() => ({}));
@@ -29,27 +29,56 @@
 
   // ---- All screens ----
   async function showList() {
-    const mine = ++round; const all = await ask("GET", ""); if (mine !== round) return;
+    const mine = ++round; const all = await ask("GET", "screens"); if (mine !== round) return;
     know(all.user);
     const rows = all.screens.map((s) => make("li", {}, make("a", { href: "#" + at(s.id) }, make("b", { textContent: s.id }),
       s.rollout ? make("span", {}, `${percent(s.rollout.percent)} of users see a new version`, s.rollout.failing ? make("span", { className: "bad", textContent: `, ${people(s.rollout.failing)} had a problem` }) : null)
         : make("span", { className: "soft", textContent: s.published ? "Everyone sees the same version" : "Not released yet" }),
       make("span", { className: "soft", textContent: s.draft ? `Draft by ${s.draft.by}, ${ago(s.draft.at)}` : "" }))));
     const name = make("input", { placeholder: "Name, such as home", pattern: "[A-Za-z0-9_\\-][A-Za-z0-9._\\-]*", maxLength: 100, required: true, title: "Letters, digits, dots, dashes and underscores" }); name.setAttribute("aria-label", "Name of the new screen");
-    const add = make("form", { className: "row", onsubmit: (e) => { e.preventDefault(); create(name.value, all.screens); } }, name, make("button", { className: "primary", textContent: "New screen" }));
+    const add = make("form", { className: "row", onsubmit: (e) => { e.preventDefault(); create(name.value, all.screens); } }, name, make("button", { className: "primary", textContent: "New screen" }), make("button", { type: "button", textContent: "Import from Figma", onclick: openImport }));
     if (document.activeElement?.closest?.("#list form")) return; // do not take the field away from someone who is typing
     $("list").replaceChildren(...(user.edit ? [add] : []), rows.length ? make("ul", {}, ...rows) : make("p", { className: "soft", textContent: "There are no screens yet." }));
   }
   async function create(name, all) {
     if (all.some((s) => s.id === name)) { location.hash = "#" + at(name); return; }
     const text = JSON.stringify({ id: name, root: { type: "column", props: { spacing: 12, scroll: true }, modifier: { padding: 16, fillWidth: true }, children: [{ type: "text", props: { text: name, style: "headlineSmall" } }] } }, null, 2);
-    try { await ask("PUT", at(name) + "/draft", { text, version: 0 }); location.hash = "#" + at(name); } catch (e) { notice(e.message); }
+    try { await ask("PUT", "screens" + at(name) + "/draft", { text, version: 0 }); location.hash = "#" + at(name); } catch (e) { notice(e.message); }
   }
+
+  // ---- Designs from Figma ----
+  let design = null;
+  function openImport() { design = null; $("import-text").value = ""; $("import-file").value = ""; $("import-done").replaceChildren(); $("import-say").textContent = ""; $("import-go").disabled = true; $("import-go").hidden = false; $("import").showModal(); }
+  function readDesign(text) {
+    design = null; $("import-done").replaceChildren(); $("import-go").hidden = false;
+    try { const d = JSON.parse(text); if (d.weft === "figma" && d.screens.length) design = d; } catch { /* said below */ }
+    $("import-say").textContent = design ? `${design.screens.length === 1 ? "1 screen" : design.screens.length + " screens"}: ${design.screens.map((s) => s.id).join(", ")}` : text.trim() ? "This did not come from the Weft plugin for Figma." : "";
+    $("import-go").disabled = !design;
+  }
+  $("import-text").oninput = () => readDesign($("import-text").value);
+  $("import-file").onchange = async () => { const f = $("import-file").files[0]; if (f) readDesign(await f.text()); };
+  $("import-close").onclick = () => $("import").close();
+  $("import-go").onclick = async () => {
+    const say = $("import-say"), go = $("import-go"); go.disabled = true; say.textContent = "Importing…";
+    try {
+      let answer = await ask("POST", "import", design);
+      if (answer.taken) {
+        const list = answer.taken.map((t) => `${t.id} (by ${t.by})`).join(", ");
+        if (!await confirm("Replace these drafts?", `They have changes that are not released: ${list}.`, "Replace", true)) { say.textContent = "Nothing was imported."; go.disabled = false; return; }
+        answer = await ask("POST", "import", { ...design, replace: true });
+      }
+      const failed = answer.screens.filter((s) => !s.saved).map((s) => s.id);
+      say.textContent = failed.length ? `Someone else was saving these just now, so they were not imported: ${failed.join(", ")}. Try again.` : "Imported as drafts. What is left to do:";
+      if (!failed.length && answer.screens.every((s) => !s.notes.length)) say.textContent = "Imported as drafts.";
+      $("import-done").replaceChildren(...answer.screens.filter((s) => s.saved).map((s) => make("li", {}, make("a", { href: "#" + at(s.id), textContent: s.id, onclick: () => $("import").close() }), s.notes.length ? make("ul", {}, ...s.notes.map((n) => make("li", { textContent: n }))) : null)));
+      go.hidden = !failed.length; go.disabled = false; showList().catch(() => {});
+    } catch (e) { say.textContent = e.message; go.disabled = false; }
+  };
   function know(next) { user = next; $("person").textContent = user.name + (user.release ? "" : user.edit ? " (can edit)" : " (can look)"); }
 
   // ---- One screen ----
   async function showScreen(name) {
-    const mine = ++round; const [all, next] = await Promise.all([ask("GET", ""), ask("GET", at(name))]); if (mine !== round) return;
+    const mine = ++round; const [all, next] = await Promise.all([ask("GET", "screens"), ask("GET", "screens" + at(name))]); if (mine !== round) return;
     know(all.user); id = name; data = next; draft = next.draft?.version ?? 0; unsaved = null;
     $("saved").textContent = ""; side();
     // A new page each time, so no undo step can bring back another screen.
@@ -68,7 +97,7 @@
     while (saving) await saving.catch(() => {});
     if (unsaved === null) return;
     const text = unsaved, name = id; unsaved = null;
-    saving = ask("PUT", at(name) + "/draft", { text, version: draft });
+    saving = ask("PUT", "screens" + at(name) + "/draft", { text, version: draft });
     try {
       const { version } = await saving; if (name !== id) return;
       draft = version; data.draft = { text, by: user.name, at: Date.now(), version };
@@ -93,7 +122,7 @@
       }],
       ["Keep mine", async () => {
         if (!await confirm("Keep your version?", "It replaces the other draft.", "Keep mine", true)) return;
-        try { draft = (await ask("GET", at(name))).draft?.version ?? 0; notice(); await save(); } catch (e) { if (e.status !== 409) notice(e.message, ["Try again", conflict]); }
+        try { draft = (await ask("GET", "screens" + at(name))).draft?.version ?? 0; notice(); await save(); } catch (e) { if (e.status !== 409) notice(e.message, ["Try again", conflict]); }
       }]);
   }
 
@@ -103,7 +132,7 @@
   }
   /** [body] names the version that was on the page when the person pressed the button, not one that arrived while they were deciding. */
   async function change(path, body, message) {
-    await ask(path === "draft" ? "DELETE" : "POST", `${at(id)}/${path}`, body);
+    await ask(path === "draft" ? "DELETE" : "POST", `screens${at(id)}/${path}`, body);
     wanted = null;
     if (path === "release" || path === "draft") draft = 0; // the draft is gone; if someone saved a new one meanwhile, the next look says so
     await refresh(true); $("saved").textContent = message;
@@ -165,14 +194,14 @@
     $("history").replaceChildren(...(data.history.length ? data.history.map((h) => make("li", {}, make("div", { textContent: `${WORDS[h.action] ?? h.action}${h.detail ? (h.action === "rollback" ? ": " : " ") + h.detail : ""}` }),
       make("div", { className: "soft" }, `${h.by}, ${ago(h.at)}`), user.edit && h.revision != null ? make("button", { type: "button", className: "link", textContent: "Edit this version", onclick: run(async () => {
         if (changed && !await confirm("Replace the draft?", "The current draft is replaced by this older version. You can undo this in the builder.", "Replace")) return;
-        toBuilder({ weft: "replace", text: (await ask("GET", `${at(id)}/versions/${h.revision}`)).text });
+        toBuilder({ weft: "replace", text: (await ask("GET", `screens${at(id)}/versions/${h.revision}`)).text });
       }) }) : null)) : [make("li", { className: "soft", textContent: "Not released yet." })]));
     if (key) [...document.querySelectorAll("aside button, aside input")].find((e) => (e.id || e.textContent) === key)?.focus({ preventScroll: true });
   }
 
   /** Looks at what others did. The editor keeps its text; saving says so if someone was faster. */
   async function refresh(mine) {
-    const name = id, before = draft, next = await ask("GET", at(name)).catch((e) => { if (mine) throw e; return null; });
+    const name = id, before = draft, next = await ask("GET", "screens" + at(name)).catch((e) => { if (mine) throw e; return null; });
     if (!next || name !== id || !mine && (saving || draft !== before)) return; // an own save overtook this answer
     const theirs = next.draft?.version ?? 0;
     if (!mine && theirs !== draft && !saving && unsaved === null) notice(next.draft ? `${next.draft.by} saved a newer draft.` : "This draft was released or discarded.", reload);
@@ -186,7 +215,7 @@
     if (here !== null && location.hash === here) return;
     // Leaving a screen saves it first, and stays if that fails.
     if (unsaved !== null || saving) { try { await save(); } catch { history.replaceState(null, "", here); return; } }
-    here = location.hash; wanted = null; notice(); $("saved").textContent = ""; drawn = "";
+    here = location.hash; wanted = null; $("import").close(); notice(); $("saved").textContent = ""; drawn = "";
     const name = decodeURIComponent(here.replace(/^#\/?/, ""));
     id = null; $("list").hidden = !!name; $("screen").hidden = !name; $("title").textContent = name; document.title = name ? `${name} · Weft dashboard` : "Weft dashboard";
     if (!name) $("builder").removeAttribute("src");

@@ -169,8 +169,34 @@ that includes drafts. Releases are saved in the history under the user's name.
 - **Two people, one draft:** the second one to save is asked which version to keep.
 - **State from the server:** a release contains the screen as it was edited, with the state in its JSON. Values that differ per user belong in
   a `request`, or in your code after `rollouts.current(...)`.
+- **Pictures:** the builder shows a placeholder for them. The app loads them.
 - **Your own components:** the builder does not know them yet. Edit them as JSON; the preview shows their `fallback`.
 - **Tables:** drafts need a new one. Call `createTables()` again, or run `PostgresScreenStore.SCHEMA`; both keep what is there.
+
+## Start from a Figma design
+
+The plugin in `figma-plugin` turns selected frames into screens, and the dashboard saves them as drafts.
+
+1. In the Figma desktop app, choose **Plugins > Development > Import plugin from manifest** and open `figma-plugin/manifest.json`.
+2. Select one or more frames and run **Weft**. Press **Copy for Weft**, or save a file.
+3. In the dashboard, press **Import from Figma** and paste, or choose the file. It lists what is left to connect.
+
+| In Figma | In Weft |
+|---|---|
+| Auto layout | Rows, columns and wrapping rows that adapt to the phone |
+| Frames without auto layout | Rows and columns worked out from the positions; parts that overlap keep their places |
+| Layers named `Button`, `Text field`, `Search`, `Checkbox`, `Switch` or `Slider` | The real component. Fields keep what people type in `form` |
+| Icons and other vectors | Drawings, or a picture if they are very large or use a mask |
+| Color variables | Theme colors, with their dark mode |
+| Prototype links on tap | `navigate`, `back` and `openUrl` |
+
+Requests, live data, validation and error messages are not part of a design, so add those yourself. A text such as `{{user.name}}` in the
+design becomes a real expression. Animations, overlays, scroll links and font families are left out.
+
+Pictures need an address that apps can load. Give the dashboard a place to keep them:
+```kotlin
+weftDashboard(rollouts, store, saveImage = { name, bytes -> bucket.upload(name, bytes); "https://cdn.example.com/$name" }) { call -> /* ... */ }
+```
 
 ## Your own components
 
