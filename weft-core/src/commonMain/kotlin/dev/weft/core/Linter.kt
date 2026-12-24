@@ -51,6 +51,12 @@ public class Linter(
                 if (node.children.isNotEmpty() && !s.container) warn("ignored-children", "'${node.type}' does not show children", here)
             }
             if (node.type == "image" && node.props["alt"] == null && node.a11y == null) warn("a11y-label", "Image has no 'alt'. Use an empty one for decoration", here)
+            if (node.type == "lottie") {
+                val name = (node.props["name"] as? JsonPrimitive)?.contentOrNull
+                if (name == null && node.props["url"] == null) error("missing-prop", "'lottie' needs a 'name' or a 'url'", here)
+                if (name != null && "{{" !in name && name !in document.animations) error("unknown-animation", "The document has no animation '$name'", here)
+                if (node.props["alt"] == null && node.a11y == null) warn("a11y-label", "Animation has no 'alt'. Use an empty one for decoration", here)
+            }
             if ("click" in node.on && node.type in setOf("box", "row", "column", "image", "icon") && node.a11y?.role == null) warn("a11y-role", "Tappable '${node.type}' has no a11y role", here)
             listOf("width", "height", "size").mapNotNull { (node.modifier[it] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull() }.minOrNull()
                 ?.let { if ("click" in node.on && it < 44) warn("touch-target", "Touch target is ${it.toInt()}dp; use at least 44", here) }

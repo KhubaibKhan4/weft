@@ -16,6 +16,7 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             implementation(project(":weft-compose"))
+            implementation(project(":weft-lottie"))
             implementation(project(":sample-screens"))
         }
         jvmMain.dependencies { implementation(compose.desktop.currentOs) }

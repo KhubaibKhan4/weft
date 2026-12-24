@@ -79,7 +79,7 @@
   // ---- One screen ----
   async function showScreen(name) {
     const mine = ++round; const [all, next] = await Promise.all([ask("GET", "screens"), ask("GET", "screens" + at(name))]); if (mine !== round) return;
-    know(all.user); id = name; data = next; draft = next.draft?.version ?? 0; unsaved = null;
+    know(all.user); routes = all.screens.map((s) => s.id); id = name; data = next; looked = null; $("connect").hidden = true; draft = next.draft?.version ?? 0; unsaved = null;
     $("saved").textContent = ""; side();
     // A new page each time, so no undo step can bring back another screen.
     $("builder").src = "builder/index.html?embed=" + mine;
@@ -139,6 +139,96 @@
   }
   const run = (work) => async (e) => { const b = e?.currentTarget; if (b) b.disabled = true; notice(); try { await work(); } catch (x) { if (!x.shown) notice(x.message, x.status === 409 && reload); } finally { if (b) b.disabled = false; } };
 
+  // ---- Connecting buttons, lists and fields ----
+  // The server reads and changes the text; the builder shows the result, so undo and saving work as for any other change.
+  let look = 0, looked = null, routes = [];
+  const text = () => unsaved ?? data?.draft?.text ?? data?.text;
+  const wire = (from, step) => ask("POST", "wiring", { text: from, step });
+  function lookAgain() { clearTimeout(look); look = setTimeout(connections, 400); }
+  async function connections() {
+    const now = text(), name = id; if (!name || !user.edit || !now) { $("connect").hidden = true; looked = null; return; }
+    if (now === looked) return;
+    let parts; try { parts = await wire(now); } catch { return; } // half-typed JSON; the builder already says what is wrong
+    if (name !== id || now !== text()) return;
+    looked = now; drawConnections(parts, now);
+  }
+  function drawConnections(parts, now) {
+    const box = $("connect"), key = box.contains(document.activeElement) ? document.activeElement.dataset.key : null;
+    const button = (label, on, title, key) => { const b = make("button", { type: "button", className: "link", textContent: label, title, onclick: on }); b.dataset.key = key; b.setAttribute("aria-label", title); return b; };
+    const row = (place, name, state, open, label, done) => make("li", {}, make("span", {}, button(name, () => toBuilder({ weft: "select", place }), `Show ${name} on the screen`, "show " + place), make("span", { className: done ? "soft" : "bad", textContent: ` ${state}` })), button(label, open, `${label} ${name}`, "open " + place));
+    const does = (b) => ({ nothing: "does nothing yet", back: "goes back", open: `opens ${b.route}`, send: `sends to ${b.url}`, custom: "has its own actions" })[b.does];
+    const rules = (f) => [f.required && "required", f.format && ({ email: "an email", url: "a link", number: "a number" })[f.format], f.min && `at least ${f.min} characters`, f.more > 0 && `${f.more} more`].filter(Boolean).join(", ") || "not checked";
+    const group = (title, rows) => rows.length ? [make("h3", { textContent: title }), make("ul", {}, ...rows)] : [];
+    const all = [
+      ...group("Buttons", parts.buttons?.map((b) => row(b.at, b.text, does(b), () => openButton(b, now), b.does === "nothing" ? "Connect" : "Change", b.does !== "nothing")) ?? []),
+      ...group("Lists", [...parts.lists?.map((l) => row(`${l.at}/${l.from}`, l.text || "Items", `${l.count} drawn by hand`, () => openList(l, now), "Connect", true)) ?? [], ...parts.connected?.map((c) => make("li", {}, make("span", {}, `${c.source} `, make("span", { className: "soft", textContent: `from ${c.url}` })))) ?? []]),
+      ...group("Checks", parts.fields?.map((f) => row(f.at, f.label, rules(f), () => openField(f, now), f.suggested ? "Add" : "Change", !f.suggested)) ?? []),
+    ];
+    box.replaceChildren(make("h2", { textContent: "Connect" }), ...(all.length ? all : [make("p", { className: "soft", textContent: "Nothing to connect. Add a button, a field, or a few cards that look alike." })])); box.hidden = false;
+    if (key) [...box.querySelectorAll("button")].find((b) => b.dataset.key === key)?.focus({ preventScroll: true });
+  }
+
+  /** [read] turns what was filled in into a step. The dialog stays open, with the reason, until the step works. */
+  function openWire(title, now, read, ...fields) {
+    $("wire-title").textContent = title; $("wire-fields").replaceChildren(...fields); $("wire-say").textContent = "";
+    $("wire-form").onsubmit = async (e) => {
+      e.preventDefault(); const go = $("wire-form").querySelector(".primary"); go.disabled = true; $("wire-say").textContent = "";
+      try {
+        const next = (await wire(now, read())).text;
+        if (now !== text()) throw new Error("The screen changed in the meantime. Close this and try again.");
+        toBuilder({ weft: "replace", text: next }); $("wire").close();
+      } catch (x) { $("wire-say").textContent = x.message; } finally { go.disabled = false; }
+    };
+    $("wire").showModal(); $("wire").querySelector("input, select, textarea")?.focus();
+  }
+  $("wire-close").onclick = () => $("wire").close();
+  const line = (label, input, hint) => make("label", {}, make("span", { textContent: label }), input, hint ? make("span", { className: "soft", textContent: hint }) : null);
+  const words = (value, placeholder = "", more = {}) => make("input", { value: value ?? "", placeholder, autocomplete: "off", spellcheck: false, ...more });
+  const tick = (label, checked) => { const box = make("input", { type: "checkbox", checked: !!checked }); return { box, row: make("label", { className: "tick" }, box, label) }; };
+  function choose(options, value) { const s = make("select", {}, ...options.map(([v, label]) => new Option(label, v))); s.value = value; if (s.selectedIndex < 0) s.selectedIndex = 0; return s; }
+  /** The other screens, and the one that is named now even if it is not here. */
+  const screens = (now) => choose([...new Set([...(now ? [now] : []), ...routes.filter((r) => r !== id)])].map((r) => [r, r]), now);
+  const ADDRESS = "Starts with / for your own server, or with https://. The app has to allow other servers.";
+
+  function openButton(b, now) {
+    const what = choose([["send", "Send to a server"], ["open", "Open a screen"], ["back", "Go back"], ["nothing", "Do nothing"]], b.does === "nothing" || b.does === "custom" ? "send" : b.does);
+    const url = words(b.url, "/orders"), method = choose([["POST", "POST: add something"], ["PUT", "PUT: replace it"], ["PATCH", "PATCH: change part of it"], ["DELETE", "DELETE: remove it"]], b.method ?? "POST");
+    const names = b.values.map((v) => ({ from: v.from, input: words(v.name, "Not sent"), label: v.label }));
+    // What the design already did when tapped still happens, once the server has said yes.
+    const then = choose([["stay", "Stay on this screen"], ["open", "Open a screen"], ["back", "Go back"], ...(b.then === "custom" ? [["custom", "What it does now"]] : [])], b.then ?? (b.does === "open" || b.does === "back" ? b.does : "stay"));
+    const route = screens(b.route), message = words(b.message, "Such as: Your order is on its way"), failed = words(b.failed, "That did not work. Try again.");
+    const send = [line("Address", url, ADDRESS), line("Method", method), make("fieldset", {}, make("legend", { textContent: "What to send, and its name on the server" }), ...names.map((n) => make("label", {}, make("span", { textContent: n.label, title: n.label }), n.input))),
+      line("Message when it worked", message), line("Afterwards", then)], last = line("Message when it failed", failed, "The server can also mark fields: {\"errors\": {\"email\": \"Already in use\"}} with status 422.");
+    const target = line("Screen", route), warning = make("p", { className: "bad", textContent: "This replaces the button's own actions." }); warning.hidden = b.does !== "custom";
+    const show = () => { const on = what.value === "send"; for (const e of [...send, last]) e.hidden = !on; target.hidden = !(what.value === "open" || on && then.value === "open"); };
+    what.onchange = then.onchange = show; show();
+    openWire(`When someone taps “${b.text}”`, now, () => ({ do: "tap", at: b.at, does: what.value, url: url.value, method: method.value, route: route.value, then: then.value, message: message.value, failed: failed.value, values: names.map((n) => ({ from: n.from, name: n.input.value })) }), warning, line("It should", what), ...send, target, last);
+  }
+
+  function openField(f, now) {
+    const s = f.suggested ?? f, required = tick("Has to be filled in", s.required), message = words(f.message, "This field is required"), format = choose([["", "Anything"], ["email", "An email address"], ["url", "A link"], ["number", "A number"]], s.format), min = words(s.min, "No limit", { type: "number", min: 1 });
+    const typed = f.type === "textField";
+    openWire(`Check “${f.label}”`, now, () => ({ do: "check", at: f.at, required: required.box.checked, message: message.value, format: typed ? format.value : "", min: typed ? min.value : "" }), required.row, line("Message when it is empty", message), ...(typed ? [line("It has to be", format), line("Shortest length", min)] : []),
+      make("p", { className: "soft", textContent: "Fields are checked when a button sends them." }));
+  }
+
+  function openList(l, now) {
+    const url = words("", "/teas"), answer = make("textarea", { rows: 4, spellcheck: false, placeholder: '[{ "id": 1, "title": "Green tea" }]' }), path = words("", "The answer itself is the list"), key = words("id", "None"), empty = words("", "Nothing here yet."), failed = words("", "This could not be loaded.");
+    const known = make("datalist", { id: "wire-names" }), names = l.shows.map((s) => words(s.name, "Stays as drawn")); for (const i of [...names, key]) i.setAttribute("list", "wire-names");
+    let round = 0;
+    answer.onchange = async () => {
+      const mine = ++round; $("wire-say").textContent = ""; if (!answer.value.trim()) return;
+      try {
+        const m = await wire(now, { do: "match", at: l.at, from: l.from, answer: answer.value }); if (mine !== round) return;
+        path.value = m.path; key.value = m.id; names.forEach((n, i) => { n.value = m.shows[i]; }); known.replaceChildren(...m.names.map((n) => new Option(n)));
+      } catch (x) { if (mine === round) $("wire-say").textContent = x.message; }
+    };
+    openWire(`Fill “${l.text || "this list"}” from a server`, now, () => ({ do: "list", at: l.at, from: l.from, url: url.value, path: path.value, id: key.value, shows: names.map((n) => n.value), answer: answer.value, empty: empty.value, failed: failed.value }),
+      make("p", { className: "soft", textContent: "The first item becomes the pattern for all of them. The others were examples, and are removed." }), line("Address", url, ADDRESS), line("Example answer (optional)", answer, "Paste one to fill in the names below. Only this draft and its preview use it; apps do not get it."),
+      line("Where the list is in the answer", path), make("fieldset", {}, make("legend", { textContent: "What each item shows, and its name on the server" }), ...l.shows.map((s, i) => make("label", {}, make("span", { textContent: s.picture ? "The picture" : s.sample, title: s.sample }), names[i])), make("label", {}, make("span", { textContent: "What tells items apart" }), key)),
+      line("Message when there are none", empty), line("Message when it failed", failed), known);
+  }
+
   let wanted = null; // a percentage someone typed and has not used yet
   function shareField(value) {
     const input = make("input", { type: "number", min: 0, max: 100, step: "any", value: wanted ?? value, oninput: () => { wanted = input.value; } }); input.setAttribute("aria-label", "Percentage of users"); input.id = "share";
@@ -149,6 +239,7 @@
   let drawn = "";
   /** Draws the column on the right, and leaves it alone while nothing in it changed, so a field keeps what someone types. */
   function side() {
+    lookAgain();
     const r = data.rollout, changed = unsaved !== null || data.draft;
     const now = JSON.stringify([id, user, r, data.version, data.published, changed && (unsaved !== null || [data.draft.by, ago(data.draft.at)]), data.history]);
     if (now === drawn) return; drawn = now;
@@ -215,7 +306,7 @@
     if (here !== null && location.hash === here) return;
     // Leaving a screen saves it first, and stays if that fails.
     if (unsaved !== null || saving) { try { await save(); } catch { history.replaceState(null, "", here); return; } }
-    here = location.hash; wanted = null; $("import").close(); notice(); $("saved").textContent = ""; drawn = "";
+    here = location.hash; wanted = null; $("import").close(); $("wire").close(); notice(); $("saved").textContent = ""; drawn = "";
     const name = decodeURIComponent(here.replace(/^#\/?/, ""));
     id = null; $("list").hidden = !!name; $("screen").hidden = !name; $("title").textContent = name; document.title = name ? `${name} · Weft dashboard` : "Weft dashboard";
     if (!name) $("builder").removeAttribute("src");

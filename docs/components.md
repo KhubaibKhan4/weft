@@ -1,6 +1,6 @@
 # Components
 
-Generated from `Catalog.Default`: 108 components. `*` marks a required prop.
+Generated from `Catalog.Default`: 109 components. `*` marks a required prop.
 Every component also accepts the events `click`, `longPress`, `doubleClick`, `hoverStart`, `hoverEnd`, `appear` and `disappear`.
 
 | Component | What it does | Props | Events | Slots |
@@ -60,6 +60,7 @@ Every component also accepts the events `click`, `longPress`, `doubleClick`, `ho
 | `lazyRow` | Virtualized horizontal list. | `spacing` `padding` | `endReached` |  |
 | `listDetail` | Two panes on wide screens, one at a time on narrow ones. `bind` is true while the detail shows. | `bind*` `breakpoint` `listWidth` | `change` | `list` `detail` `empty` |
 | `listItem` | Standard list row. | `title*` `subtitle` `overline` | `click` `longPress` | `leading` `trailing` |
+| `lottie` | Lottie animation, by its name in the document's `animations` or from a URL. Needs `weft-lottie` in the app. `progress`, from 0 to 1, shows one moment instead of playing. | `name` `url` `alt` `loop` `playing` `speed` `progress` `fit` `ratio` | `finish` |  |
 | `markdown` | Markdown: headings, lists, quotes, code, emphasis and links. | `text*` | `link` |  |
 | `marquee` | One line that scrolls sideways when it does not fit. | `text*` `speed` `style` `color` |  |  |
 | `maskedField` | Text in a pattern: `#` digit, `A` letter, `*` either. Binds the raw characters. | `bind*` `label` `rules` `enabled` `mask*` `placeholder` `helper` `debounceMs` | `change` `complete` |  |

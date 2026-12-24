@@ -34,6 +34,8 @@ public data class Document(
     val theme: ThemeSpec? = null,
     /** Icon name to SVG path data on a 24x24 canvas. */
     val icons: Map<String, String> = emptyMap(),
+    /** Name to Lottie JSON, as text, for the `lottie` component. They play without a network. */
+    val animations: Map<String, String> = emptyMap(),
     /** State paths kept across launches. */
     val persist: List<String> = emptyList(),
     /** State paths tracked by undo and redo. */

@@ -57,6 +57,15 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
         return buildJsonObject { put("version", draft.version) }
     }
 
+    /** Says what on the screen can be connected, and connects it if there is a `step`. */
+    fun wire(body: JsonObject): JsonObject {
+        fun decoded(text: String) = try { Document.decode(text, limits) } catch (e: WeftException) { refuse(422, "Fix the JSON first: ${e.message}") }
+        val document = Json.parseToJsonElement(decoded(body["text"]?.let { (it as? JsonPrimitive)?.contentOrNull } ?: refuse(400, "There is no screen to connect.")).encode()).jsonObject
+        val step = body["step"] as? JsonObject ?: return Wiring.parts(document)
+        if (step["do"] == JsonPrimitive("match")) return Wiring.match(document, step)
+        return buildJsonObject { put("text", text(decoded(Wiring.connect(document, step).toString()))) }
+    }
+
     suspend fun discard(id: String, body: JsonObject): JsonObject {
         if (!store.deleteDraft(id, body.number("version"))) refuse(409, conflict(id))
         return DONE
@@ -65,7 +74,9 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
     suspend fun release(id: String, body: JsonObject, user: DashboardUser): JsonObject {
         val percent = body.share()
         val draft = store.draft(id)?.takeIf { it.version == body.number("draft") } ?: refuse(409, conflict(id))
-        val document = try { Document.decode(draft.text, limits) } catch (e: WeftException) { refuse(422, "The draft cannot be read: ${e.message}") }
+        val written = try { Document.decode(draft.text, limits) } catch (e: WeftException) { refuse(422, "The draft cannot be read: ${e.message}") }
+        // Someone may have pasted real data as an example answer. It is for the preview only.
+        val document = written.copy(meta = JsonObject(written.meta - Wiring.REPLIES))
         if (document.id != id) refuse(422, "The draft's \"id\" is \"${document.id}\", but this screen is named \"$id\".")
         val errors = linter.lint(document).filter { it.severity == Severity.Error }
         if (errors.isNotEmpty()) refuse(422, "Fix the errors in the draft first.", errors)

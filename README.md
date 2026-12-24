@@ -51,7 +51,7 @@ Each of these is drawn from JSON, using the sample in this repository.
 | **Charts, dark theme** | **Forms** | **AI agent form (A2UI)** |
 | <img src="docs/images/charts.png" alt="Heatmap, radar, candlestick and scatter charts" width="250"> | <img src="docs/images/signup.png" alt="Sign-up form with steps and validation" width="250"> | <img src="docs/images/agent.png" alt="Trip booking form sent by an agent" width="250"> |
 
-There are [108 components](docs/components.md), 53 actions and 78 expression functions. You can add your own.
+There are [109 components](docs/components.md), 53 actions and 78 expression functions. You can add your own.
 
 ## Quick start
 
@@ -135,6 +135,7 @@ flowchart TB
 | `weft-dashboard` | A page on your Ktor server to edit screens and release them step by step. It also [imports designs from Figma](docs/guide.md#start-from-a-figma-design). |
 | `weft-ktor` | HTTP, screen loading and live updates. |
 | `weft-coil` | Optional image loading with Coil 3. |
+| `weft-lottie` | Optional [Lottie animations](docs/guide.md#animations) on every platform. |
 | `weft-test` | Tests for your screens: tap, type, fake the server, compare pictures. |
 
 ## Test your screens

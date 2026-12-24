@@ -120,6 +120,10 @@ public fun WeftView(
                 val width = if (maxWidth < 600.dp) "compact" else if (maxWidth < 840.dp) "medium" else "expanded"
                 // Set before children compose, so the first frame already uses the right layout.
                 remember(session, width, night) { session.setEnv("width", width); session.setEnv("dark", night) }
+                // Before drawing, so that a crash while drawing names this screen and not the one before it.
+                val shown = ShownScreen(document.value.id, document.value.revision)
+                remember(environment, shown) { session.config.shows(environment, shown) }
+                DisposableEffect(environment) { onDispose { session.config.shows(environment, null) } }
                 RenderNodes(listOf(document.value.root), emptyMap(), "")
                 Overlays(session, state)
                 Commands(environment)
@@ -414,6 +418,8 @@ public class NodeScope internal constructor(
     @Composable public fun children(): List<Expanded> = expanded(node.children, locals, key)
     @Composable public fun Children() { RenderNodes(node.children, locals, key) }
     @Composable public fun Child(item: Expanded, modifier: Modifier = Modifier) { RenderNode(item, modifier) }
+    /** What the payload shows on apps without this component. For a renderer that has nothing to draw after all. */
+    @Composable public fun Fallback() { node.fallback?.let { RenderNodes(listOf(it), locals, "$key!") } }
     @Composable public fun Slot(name: String) { node.slots[name]?.let { RenderNodes(listOf(it), locals, "$key@$name") } }
 }
 

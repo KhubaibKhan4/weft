@@ -10,6 +10,15 @@
   [Edit and release in the browser](docs/guide.md#edit-and-release-in-the-browser).
 - **Import from Figma:** a plugin turns frames into screens with real fields, buttons, theme colors and links between them, and the
   dashboard saves them as drafts. See [Start from a Figma design](docs/guide.md#start-from-a-figma-design).
+- **Connect:** the dashboard connects buttons, lists and fields to your server without writing JSON. See
+  [Connect a screen to your server](docs/guide.md#connect-a-screen-to-your-server).
+- **Lottie animations:** the new `lottie` component and the optional `weft-lottie` play them on Android, iOS, desktop and the web. Import a
+  `.json` or `.lottie` file in the builder, or load one from an address. See [Animations](docs/guide.md#animations).
+- **Find the exact screen:** every problem from an open screen has its id and revision, also when a refresh or a live update fails. The new
+  `WeftConfig.onScreen` gives them to your crash logs. See [Find the screen in a bug report](docs/guide.md#find-the-screen-in-a-bug-report).
+- **`error.body`:** `catch` can read what the server answered, such as a message for each field.
+- **Changed:** a live update or refresh that fails names the open screen's id in `Problem.screen`, not the route, and sets `loading`. It still
+  does not count against a rollout.
 - **Changed:** `radius` on a `button` now shapes the button. Before, it only cut off the round ends.
 
 ## 0.2.0

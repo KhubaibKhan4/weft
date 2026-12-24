@@ -187,11 +187,12 @@ private fun dashboard() = document("dashboard", 1) {
 const val STREAM = """{"id":"stream","state":{"done":[]},"root":{"type":"column","props":{"spacing":16,"scroll":true},"modifier":{"padding":16,"fillWidth":true},"children":[{"type":"text","props":{"text":"A weekend in Kyoto","style":"headlineMedium"}},{"type":"markdown","props":{"text":"Here is a **relaxed plan** with time for tea. Tick things off as you go."}},{"type":"timeline","props":{"items":[{"title":"Fushimi Inari at dawn","text":"Go early, before the crowds","time":"06:30","done":true},{"title":"Nishiki Market","text":"Lunch, one stall at a time","time":"12:00"},{"title":"Tea in Gion","time":"16:00"}]}},{"type":"chips","props":{"bind":"done","label":"Done so far","multiple":true,"options":["Inari","Nishiki","Gion"]}},{"type":"progress","props":{"value":"{{size(done) / 3}}"}},{"type":"button","props":{"text":"Mark everything done"},"on":{"click":[{"do":"set","args":{"path":"done","value":["Inari","Nishiki","Gion"]}}]}}]}}"""
 
 private fun gallery() = document("gallery", 1) {
+    animation("tick", TICK_ANIMATION)
     theme = brand
     state("tab", 0); state("day", "2026-05-14"); state("order", listOf("Espresso", "Flat white", "Cortado"), undoable = true); state("vote", null); state("plan", "pro"); state("phone", ""); state("tags", listOf("kotlin", "ui")); state("photo", null)
     state("range", emptyList<Any>()); state("answers", emptyMap<String, Any>()); state("sold", 1280); state("party", 0); state("tint", "#2A9D74"); state("secret", "", sensitive = true)
     content { scaffold {
-        slot("topBar") { back("Component gallery", "A sample of the 108 components") }
+        slot("topBar") { back("Component gallery", "A sample of the 109 components") }
         tabs("tab", listOf("Input", "Show", "Charts")) {
             column(spacing = 20, scroll = true) { modifier("padding" to 16, "fillWidth" to true)
                 calendar("day", marks = listOf("2026-05-03", mapOf("date" to "2026-05-20", "color" to "ember")))
@@ -205,6 +206,7 @@ private fun gallery() = document("gallery", 1) {
                 node("matrix", "bind" to "answers", "label" to "How was it?", "rows" to listOf("Speed", "Taste"), "options" to listOf("Poor", "Fine", "Great")) { modifier("fillWidth" to true) }
                 node("slideToConfirm", "text" to "Slide to order") { on("confirm") { increment("party"); toast("Ordered") } }; node("holdButton", "text" to "Hold to clear") { on("confirm") { confirm("Clear the tags?", "You cannot undo this.", "Clear", danger = true) { set("tags", emptyList<Any>()) } } }
                 node("confetti", "trigger" to "{{party}}", "height" to 160)
+                lottie("tick", alt = "Done") { modifier("size" to 120); fallback { icon("check", "Done") } }
             }
             column(spacing = 20, scroll = true) { modifier("padding" to 16, "fillWidth" to true)
                 row(16) { node("animatedNumber", "value" to "{{sold}}", "format" to "currency", "decimals" to 0); button("Sell") { onClick { increment("sold", 250) } }; node("menu", "alt" to "More", "items" to listOf(mapOf("label" to "Share", "value" to "share", "icon" to "share"), mapOf("divider" to true), mapOf("label" to "Reset", "value" to "reset", "icon" to "refresh", "danger" to true))) { on("select") { whenever("value == 'reset'", { share("Weft gallery") }) { set("sold", 1280) } } } }

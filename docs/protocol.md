@@ -22,7 +22,7 @@ Components are listed in [components.md](components.md).
 ## Document fields
 
 `id`, `root` (required), `revision`, `expiresAt`, `requires`, `state`, `computed`, `watch`, `sources`, `timers`, `machines`,
-`experiments`, `templates`, `strings`, `theme`, `icons`, `persist`, `undoable`, `sensitive`, `onLoad`, `meta`.
+`experiments`, `templates`, `strings`, `theme`, `icons`, `animations`, `persist`, `undoable`, `sensitive`, `onLoad`, `meta`.
 Unknown fields are ignored. `Document.kt` documents each one.
 
 `theme` holds `light` and `dark` colors, `spacing` and `radius` sizes you can use by name, and `fontScale`. A `radius` named `small`,
@@ -53,6 +53,7 @@ take a bare expression.
 
 Names in scope: your state and computed values, `state`, `env` (`width`, `dark`, `locale`, `params`), `machine`, `errors`, `source`,
 `uploads`, `exp`, `now`, `canUndo`, `canRedo`; `it` and `index` in lambdas; `value`, `result`, `error`, `event` in actions.
+`error` has `message`, `status`, `offline` and `body`, the server's answer.
 
 Operators: `|>  ? :  ??  ||  &&  == !=  < > <= >=  + -  * / %  !`. Missing values are null and never throw.
 

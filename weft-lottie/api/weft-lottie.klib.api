@@ -1,0 +1,9 @@
+// Klib ABI Dump
+// Targets: [iosArm64, iosSimulatorArm64, js, wasmJs]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <io.github.khubaibkhan4:weft-lottie>
+final fun (dev.weft.compose/RendererRegistry).dev.weft.lottie/withLottie(io.ktor.client/HttpClient? = ..., kotlin/Function1<kotlin/String, kotlin/Boolean> = ...): dev.weft.compose/RendererRegistry // dev.weft.lottie/withLottie|withLottie@dev.weft.compose.RendererRegistry(io.ktor.client.HttpClient?;kotlin.Function1<kotlin.String,kotlin.Boolean>){}[0]

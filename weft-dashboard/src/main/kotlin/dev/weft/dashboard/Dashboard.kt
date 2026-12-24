@@ -72,6 +72,8 @@ public fun Route.weftDashboard(
     read("/api/screens/{id}") { api.screen(id()) }
     read("/api/screens/{id}/versions/{revision}") { api.version(id(), call.parameters["revision"]?.toLongOrNull()) }
     write("/api/import", HttpMethod.Post, { it.canEdit }, MAX_IMPORT) { person, body -> api.import(body, person) }
+    // Only changes the text it was given. The page puts the result into the builder, where it can be undone, and saves it like any other change.
+    write("/api/wiring", HttpMethod.Post, { it.canEdit }) { _, body -> api.wire(body) }
     write("/api/screens/{id}/draft", HttpMethod.Put, { it.canEdit }) { person, body -> api.save(id(), body, person) }
     write("/api/screens/{id}/draft", HttpMethod.Delete, { it.canEdit }) { _, body -> api.discard(id(), body) }
     write("/api/screens/{id}/release", HttpMethod.Post, { it.canRelease }) { person, body -> api.release(id(), body, person) }

@@ -1,6 +1,5 @@
 package sample
 
-import dev.weft.compose.RendererRegistry
 import dev.weft.core.*
 import dev.weft.ktor.*
 import io.ktor.client.HttpClient
@@ -31,7 +30,7 @@ fun realBackend(url: String, storage: Storage): Backend {
         override suspend fun write(key: String, value: String?) = storage.write("server.$key", value)
     }
     val verifier = DocumentVerifier(SAMPLE_KEYS, own)
-    val loader = KtorDocumentLoader(client, "$url/ui", RendererRegistry.Default.capabilities(WeftConfig()))
+    val loader = KtorDocumentLoader(client, "$url/ui", COMPONENTS.capabilities(WeftConfig()))
     val transport = KtorTransport(client)
     val live = KtorLiveSource(client, "$url/live", verifier, onError = { println("live: ${it.message}") })
     val up = MutableStateFlow(true)

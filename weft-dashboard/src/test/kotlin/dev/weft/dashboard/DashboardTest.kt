@@ -62,6 +62,12 @@ class DashboardTest {
         assertTrue("to everyone" in release(shop("x", "new").encode(), 4, 5).error); assertEquals(200, rita.post("/new/release", """{"percent":100,"draft":4,"version":0}""").first); assertNotNull(rollouts.current("new", null))
         assertEquals(400, rita.post("/new/percent", """{"percent":101,"version":1}""").first); assertEquals(400, rita.post("/new/percent", "[1]").first); assertEquals(400, ed.save("a%20b", "{}", 0).first); assertEquals(404, ed.get("/none").first)
     }
+    @Test fun connectingNeedsPermissionAndExamplesStayHere() = test { vera, ed, rita ->
+        suspend fun Page.wire(body: String) = test.client.post("/weft/api/wiring") { header("User", as_); header("Weft-Dashboard", "1"); setBody(body) }.let { it.status.value to Json.parseToJsonElement(it.bodyAsText()).jsonObject }
+        assertEquals(403, vera.wire("{}").first); assertEquals(400, ed.wire("{}").first); assertEquals(422, ed.wire("""{"text":"{"}""").first); assertEquals(200, ed.wire(buildJsonObject { put("text", shop("x").encode()) }.toString()).first)
+        val text = shop("x", "new").copy(meta = buildJsonObject { put("team", "tea"); putJsonObject("replies") { put("GET /people", "a real name") } }).encode(); ed.save("new", text, 0)
+        assertEquals(200, rita.post("/new/release", """{"percent":100,"draft":1,"version":0}""").first); assertEquals(setOf("team"), rollouts.current("new", null)!!.meta.keys)
+    }
     private val figma = java.io.File("../figma-plugin/example.weft.json").readText()
     private suspend fun Page.import(body: String): Pair<Int, JsonObject> = test.client.post("/weft/api/import") { header("User", as_); header("Weft-Dashboard", "1"); setBody(body) }.let { it.status.value to Json.parseToJsonElement(it.bodyAsText()).jsonObject }
     @Test fun aFigmaDesignBecomesDraftsThatCanBeReleased() = test { vera, ed, rita ->

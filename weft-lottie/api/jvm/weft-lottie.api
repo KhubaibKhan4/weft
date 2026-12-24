@@ -1,0 +1,5 @@
+public final class dev/weft/lottie/LottieKt {
+	public static final fun withLottie (Ldev/weft/compose/RendererRegistry;Lio/ktor/client/HttpClient;Lkotlin/jvm/functions/Function1;)Ldev/weft/compose/RendererRegistry;
+	public static synthetic fun withLottie$default (Ldev/weft/compose/RendererRegistry;Lio/ktor/client/HttpClient;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Ldev/weft/compose/RendererRegistry;
+}
+

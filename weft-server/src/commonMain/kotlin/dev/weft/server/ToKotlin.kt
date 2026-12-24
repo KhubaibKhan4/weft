@@ -119,6 +119,7 @@ private class KotlinWriter {
         d.experiments.forEach { (k, e) -> if (e.salt.isEmpty()) addAll(call("experiment", listOf(text(k)) + e.variants.map { (v, w) -> "${text(v)} to $w" })) else add("experiment(${text(k)}, Experiment(mapOf(${e.variants.entries.joinToString { (v, w) -> "${text(v)} to $w" }}), salt = ${text(e.salt)}))") }
         d.sources.forEach { (k, s) -> addAll(source(k, s)) }
         d.icons.forEach { (k, v) -> add("icon(${text(k)}, ${text(v)})") }
+        d.animations.forEach { (k, v) -> add("animation(${text(k)}, ${text(v)})") }
         d.strings.forEach { (locale, table) -> addAll(call("strings", listOf(text(locale)) + table.map { (k, v) -> "${text(k)} to ${text(v)}" })) }
         if (d.meta.isNotEmpty()) addAll(call("meta", pairs(d.meta)))
         d.timers.forEach { (k, t) -> addAll(block("timer(${listOfNotNull(text(k), "everyMs = ${t.everyMs}", t.times?.let { "times = $it" }, "autoStart = false".takeIf { !t.autoStart }).joinToString()})", actions(t.actions))) }
