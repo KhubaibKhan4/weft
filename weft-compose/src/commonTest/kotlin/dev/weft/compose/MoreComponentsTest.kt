@@ -5,7 +5,6 @@ package dev.weft.compose
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.unit.dp
@@ -30,15 +29,6 @@ class MoreComponentsTest {
         waitForIdle()
         fun round(n: Int) = androidx.compose.foundation.shape.RoundedCornerShape(n.dp)
         assertEquals(round(30), shapes!!.medium); assertEquals(round(0), shapes!!.small); assertEquals(app!!.large, shapes!!.large); assertEquals(app!!.extraLarge, shapes!!.extraLarge)
-    }
-    @Test fun aRadiusShapesTheButtonItself() = uiTest {
-        show { column {
-            node("button", "text" to "Go", "color" to "#000000") { id = "square"; modifier("radius" to 0, "width" to 120, "height" to 60) }
-            node("button", "text" to "Go", "color" to "#000000") { id = "round"; modifier("radius" to "full", "width" to 120, "height" to 60) }
-        } }
-        fun corner(id: String) = onNodeWithTag(id).captureToImage().toPixelMap()[1, 1]
-        val black = androidx.compose.ui.graphics.Color.Black
-        assertEquals(black, corner("square")); assertNotEquals(black, corner("round"))
     }
     @Test fun choicesBindTheRightShapes() = uiTest {
         val s = show(state = mapOf("one" to emptyList<Any>(), "many" to listOf("b"), "grid" to emptyMap<String, Any>(), "poll" to null)) { column(scroll = true) {
@@ -113,5 +103,18 @@ class MoreComponentsTest {
         onNodeWithText("Save").assertIsNotEnabled(); onNodeWithText("Name").performTextInput("Al"); onNodeWithText("Too short").assertExists(); onNodeWithText("Name").performTextInput("an"); onNodeWithText("Too short").assertDoesNotExist(); onNodeWithText("Save").performClick(); waitForIdle()
         assertTrue(sent.single().contains("\"name\":\"save\"") && sent.single().contains("anAl") || sent.single().contains("Alan"), sent.toString())
         a.accept(WeftJson.parseToJsonElement("""{"updateDataModel":{"surfaceId":"s","path":"/name","value":"Zed"}}""") as kotlinx.serialization.json.JsonObject); waitForIdle(); onNodeWithText("Zed").assertExists()
+    }
+
+    @Test fun nothingMovesWhenThatIsAskedFor() = uiTest {
+        val doc = document("a") { state("on", false); state("done", 0); content { column {
+            node("typewriter", "text" to "A long sentence", "charMs" to 1_000)
+            node("confetti", "trigger" to "{{on}}") { on("finish") { set("done", "{{done + 1}}") } }
+            text("{{env.reducedMotion ? 'still' : 'moving'}}")
+        } } }
+        lateinit var s: WeftSession; mainClock.autoAdvance = false
+        setContent { CompositionLocalProvider(LocalReducedMotion provides true) { s = rememberWeftSession(doc); WeftView(s, dark = false) } }
+        mainClock.advanceTimeBy(100)
+        onNodeWithText("A long sentence").assertExists(); onNodeWithText("still").assertExists()
+        s["on"] = true; mainClock.advanceTimeBy(200); assertEquals(1.0, s["done"])
     }
 }

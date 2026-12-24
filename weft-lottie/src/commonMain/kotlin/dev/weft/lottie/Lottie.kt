@@ -39,11 +39,14 @@ public fun RendererRegistry.withLottie(client: HttpClient? = null, allow: (url: 
         loaded.error?.let { e -> LaunchedEffect(e) { session.report("An animation could not play: ${e.cause?.message ?: e.message}", node.id, e) }; return@with Missing() }
         if (composition == null) return@with Box(modifier)
 
-        val at = props.number("progress")?.coerceIn(0.0, 1.0)?.toFloat()
+        // Where movement is not wanted: how it ends, or a moment from the middle of one that never ends.
+        val still = reducedMotion(); val loops = props.bool("loop", true)
+        val at = props.number("progress")?.coerceIn(0.0, 1.0)?.toFloat() ?: if (still) (if (loops) 0.5f else 1f) else null
         val speed = (props.number("speed") ?: 1.0).coerceIn(-10.0, 10.0).toFloat()
-        val state = animateLottieCompositionAsState(composition, isPlaying = at == null && speed != 0f && props.bool("playing", true), speed = speed, iterations = if (props.bool("loop", true)) Compottie.IterateForever else 1)
+        val state = animateLottieCompositionAsState(composition, isPlaying = at == null && speed != 0f && props.bool("playing", true), speed = speed, iterations = if (loops) Compottie.IterateForever else 1)
         val finished by rememberUpdatedState { fire("finish") }
         LaunchedEffect(state, composition) { snapshotFlow { state.composition === composition && state.isAtEnd && !state.isPlaying }.filter { it }.collect { finished() } }
+        val plays = props.bool("playing", true); LaunchedEffect(composition, still, plays) { if (still && plays && !loops && props.number("progress") == null) finished() }
 
         // The painter keeps the first function it is given, so that one has to read the latest value.
         val moment = rememberUpdatedState(at)

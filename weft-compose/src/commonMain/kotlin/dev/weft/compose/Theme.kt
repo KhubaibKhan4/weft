@@ -155,7 +155,7 @@ private fun animated(value: Float, on: Boolean): Float = if (on) animateFloatAsS
 @Composable
 internal fun nodeModifier(scope: NodeScope, m: Map<String, Any?>, label: String?, stateText: String?, outer: Modifier, gestures: Boolean): Modifier {
     val node = scope.node
-    val motion = node.animate != null
+    val motion = node.animate != null && !reducedMotion()
     val latest by rememberUpdatedState(scope)
     var r = outer
     padding(m["margin"])?.let { r = r.padding(it) }
@@ -175,7 +175,7 @@ internal fun nodeModifier(scope: NodeScope, m: Map<String, Any?>, label: String?
     dp(m["height"])?.let { r = r.height(it) }
     m["aspectRatio"].asNumber()?.takeIf { it in 0.01..100.0 }?.let { r = r.aspectRatio(it.toFloat()) }
     val shape = shape(m["radius"])
-    dp(m["shadow"])?.takeIf { it > 0.dp }?.let { r = r.shadow(it, shape ?: RectangleShape) }
+    dp(m["shadow"])?.takeIf { it > 0.dp }?.let { r = r.shadow(it.coerceAtMost(100.dp), shape ?: RectangleShape) }
     m["alpha"].asNumber()?.takeIf { !it.isNaN() }?.let { r = r.alpha(animated(it.coerceIn(0.0, 1.0).toFloat(), motion)) }
     m["rotate"].asNumber()?.takeIf { it.isFinite() }?.let { r = r.rotate(animated(it.toFloat(), motion)) }
     m["scale"].asNumber()?.takeIf { it.isFinite() }?.let { r = r.scale(animated(it.coerceIn(0.0, 20.0).toFloat(), motion)) }
@@ -184,7 +184,7 @@ internal fun nodeModifier(scope: NodeScope, m: Map<String, Any?>, label: String?
     if (shape != null) r = r.clip(shape)
     val gradient = brush(m["background"])
     if (gradient != null) r = r.background(gradient) else weftColor(m["background"])?.let { c -> r = r.background(if (motion) animateColorAsState(c, tween(300)).value else c) }
-    m["border"].asMap().takeIf { it.isNotEmpty() }?.let { b -> r = r.border(dp(b["width"]) ?: 1.dp, weftColor(b["color"]) ?: MaterialTheme.colorScheme.outline, shape ?: RectangleShape) }
+    m["border"].asMap().takeIf { it.isNotEmpty() }?.let { b -> r = r.border(dp(b["width"])?.coerceAtMost(100.dp) ?: 1.dp, weftColor(b["color"]) ?: MaterialTheme.colorScheme.outline, shape ?: RectangleShape) }
     if (gestures && (scope.handles("click") || scope.handles("longPress") || scope.handles("doubleClick"))) {
         r = r.combinedClickable(
             role = role(node.a11y?.role) ?: Role.Button,

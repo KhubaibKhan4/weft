@@ -32,6 +32,19 @@ class DashboardTest {
     }
     private fun title(user: String? = null) = rollouts.current("shop", user)!!.root.props["text"]!!.jsonPrimitive.content
 
+    @Test fun aChosenPictureIsKeptAndGetsAnAddress() = testApplication {
+        val store = MemoryScreenStore(); val rollouts = SavedRollouts(store); val kept = mutableMapOf<String, ByteArray>()
+        val people = mapOf("ed" to DashboardUser("ed", canEdit = true), "vera" to DashboardUser("vera"))
+        routing {
+            route("/weft") { weftDashboard(rollouts, store, saveImage = { name, bytes -> kept[name] = bytes; "https://cdn.test/$name" }) { people[it.request.headers["User"]] } }
+            route("/none") { weftDashboard(rollouts, store) { people["ed"] } }
+        }
+        val png = "\u0089PNG\r\n\u001A\n tea".toByteArray(Charsets.ISO_8859_1); fun data(b: ByteArray) = """{"data":"${java.util.Base64.getEncoder().encodeToString(b)}"}"""
+        suspend fun send(who: String, body: String, at: String = "/weft", header: Boolean = true) = client.post("$at/api/picture") { header("User", who); if (header) header("Weft-Dashboard", "1"); setBody(body) }.let { it.status.value to it.bodyAsText() }
+        val (status, answer) = send("ed", data(png)); assertEquals(200, status); val name = kept.keys.single(); assertTrue(name.endsWith(".png")); assertTrue("https://cdn.test/$name" in answer); send("ed", data(png)); assertEquals(1, kept.size, "the same picture once")
+        assertEquals(403, send("vera", data(png)).first); assertEquals(403, send("ed", data(png), header = false).first); assertEquals(422, send("ed", data("<svg onload='x'/>".toByteArray())).first); assertEquals(400, send("ed", """{"data":"%%"}""").first); assertEquals(404, send("ed", data(png), "/none").first)
+        assertEquals(413, send("ed", data(png + ByteArray(MAX_PICTURE))).first); assertEquals(1, kept.size)
+    }
     @Test fun aChangeGoesFromDraftToEveryone() = test { _, ed, rita ->
         rollouts.publish(shop("one"), push = setOf("n")); val (_, screen) = ed.get("/shop"); val text = screen["text"]!!.jsonPrimitive.content; assertFalse("revision" in text); assertEquals(1, screen["version"]!!.jsonPrimitive.int)
         assertEquals(200, ed.save("shop", text.replace("one", "two"), 0).first); assertEquals("one", title()); assertEquals("ed", rita.get().second["screens"]!!.jsonArray[0].jsonObject["draft"]!!.jsonObject["by"]!!.jsonPrimitive.content)

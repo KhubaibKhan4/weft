@@ -154,7 +154,7 @@ internal val displayRenderers: Map<String, Renderer> = renderers {
     }
     r("gauge") {
         val max = props.number("max", 100.0, 0.0001..1e12); val value = props.number("value", 0.0, 0.0..1e12)
-        val sweep by animateFloatAsState((value / max).coerceIn(0.0, 1.0).toFloat() * 270f, tween(600))
+        val sweep by animateFloatAsState((value / max).coerceIn(0.0, 1.0).toFloat() * 270f, calm(tween(600)))
         val color = weftColor(props.values["color"]) ?: MaterialTheme.colorScheme.primary; val track = MaterialTheme.colorScheme.surfaceVariant
         Box(modifier.size(dp(props.values["size"]) ?: 140.dp).semantics(mergeDescendants = true) { progressBarRangeInfo = ProgressBarRangeInfo((value / max).coerceIn(0.0, 1.0).toFloat(), 0f..1f) }, Alignment.Center) {
             Canvas(Modifier.matchParentSize()) {
@@ -214,7 +214,7 @@ internal val displayRenderers: Map<String, Renderer> = renderers {
         }
     }
     r("skeleton") {
-        val alpha by rememberInfiniteTransition().animateFloat(0.35f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse))
+        val alpha = if (reducedMotion()) 0.6f else rememberInfiniteTransition().animateFloat(0.35f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse)).value
         val lines = props.int("lines", 1, 1..50); val height = dp(props.values["height"]) ?: 16.dp; val width = dp(props.values["width"]); val radius = dp(props.values["radius"]) ?: 6.dp
         Column(modifier.semantics { contentDescription = "Loading" }, Arrangement.spacedBy(8.dp)) {
             repeat(lines) { i -> Box((if (width != null) Modifier.width(width) else Modifier.fillMaxWidth(if (lines > 1 && i == lines - 1) 0.6f else 1f)).height(height).alpha(alpha).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(radius))) }

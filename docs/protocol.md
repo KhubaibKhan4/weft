@@ -51,7 +51,7 @@ Structural types: `use` (a template, with `with` params), `slot`, `fragment`, `s
 `{{ }}` in any string. A string that is only an expression keeps its type. `if`, `repeat`, `where`, `test`, `computed` and `watch`
 take a bare expression.
 
-Names in scope: your state and computed values, `state`, `env` (`width`, `dark`, `locale`, `params`), `machine`, `errors`, `source`,
+Names in scope: your state and computed values, `state`, `env` (`width`, `dark`, `reducedMotion`, `locale`, `params`), `machine`, `errors`, `source`,
 `uploads`, `exp`, `now`, `canUndo`, `canRedo`; `it` and `index` in lambdas; `value`, `result`, `error`, `event` in actions.
 `error` has `message`, `status`, `offline` and `body`, the server's answer.
 

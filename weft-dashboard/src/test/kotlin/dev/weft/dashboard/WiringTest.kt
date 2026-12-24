@@ -96,6 +96,33 @@ class WiringTest {
         val other = JsonObject(step + ("answer" to JsonPrimitive("""[{"teaId":1,"name":"Sencha","photoUrl":"x"}]"""))); assertEquals(listOf("photoUrl", "name", ""), wire(design.getValue("home"), other.toString())["shows"]!!.jsonArray.map { it.jsonPrimitive.content })
         assertEquals("data.items" to "id", m.s("path") to m.s("id")); assertEquals(listOf("photo", "name", "price"), m["shows"]!!.jsonArray.map { it.jsonPrimitive.content })
     }
+    private val tea = """{"do":"item","url":"/teas/{id}","path":"data","shows":["name","about"],"answer":"{\"data\":{\"id\":7,\"name\":\"Sencha\",\"about\":\"Steamed.\"}}"}"""
+    @Test fun aDetailsScreenLoadsTheItemThatWasTapped() {
+        val drawn = design.getValue("green-tea-details"); val item = wire(drawn)["item"]!!.jsonObject
+        assertEquals(listOf("Green tea" to "title", "Bright and grassy, from the first harvest." to "description"), item.all("shows").map { it.s("sample") to it.s("name") }, "the way back and the button are not part of the item")
+        val m = wire(drawn, """{"do":"match","item":true,"answer":"{\"data\":{\"id\":7,\"name\":\"Sencha\",\"summary\":\"Steamed.\"}}"}"""); assertEquals("data", m.s("path")); assertEquals(listOf("name", "summary"), m["shows"]!!.jsonArray.map { it.jsonPrimitive.content })
+        val text = after(drawn, tea); assertEquals(emptyList(), errors(text)); assertNull(wire(text)["item"]); assertEquals("tea", wire(text).all("connected").single().s("source")); assertTrue(wire(text).all("buttons").single().s("text") == "Add to cart")
+        var answer = HttpResponse(500, "")
+        app(text, mapOf("params" to mapOf("id" to "7/../8?x")), { answer }) {
+            until("it says that it failed") { "This could not be loaded." in texts() }; assertTrue("Back" in texts(), "there is always a way back"); assertFalse("Green tea" in texts())
+            assertEquals("https://api.test/teas/7%2F..%2F8%3Fx", requests.first().url, "an id cannot lead to another address")
+            answer = HttpResponse(200, """{"data":{"name":"Oolong","about":"Half way."}}"""); tap("Try again"); until("it shows the item") { "Oolong" in texts() && "Half way." in texts() }; assertFalse("Try again" in texts())
+        }
+    }
+    @Test fun anExampleCanBeGivenAgainAfterARelease() {
+        val made = after(design.getValue("green-tea-details"), tea); val source = wire(made).all("connected").single(); assertEquals("{id}", source.s("url")!!.substringAfterLast('/')); assertTrue("example" in source)
+        val released = Document.decode(made).let { it.copy(meta = JsonObject(it.meta - Wiring.REPLIES)) }.encode(); assertEquals(JsonNull, wire(released).all("connected").single()["example"])
+        val again = after(released, """{"do":"example","source":"tea","answer":"{\"title\":\"Oolong\"}"}"""); assertTrue("Oolong" in wire(again).all("connected").single().s("example")!!); assertEquals(JsonNull, wire(after(again, """{"do":"example","source":"tea","answer":""}""")).all("connected").single()["example"])
+        assertTrue("not valid" in refused("""{"do":"example","source":"tea","answer":"{"}""", made)); assertTrue("changed" in refused("""{"do":"example","source":"x","answer":"1"}""", made)); assertNull(wire(design.getValue("sign-in"))["item"], "a heading above a form is not an item")
+    }
+    @Test fun aDetailsScreenKeepsItsOwnConditions() {
+        val text = """{"id":"a","root":{"type":"scaffold","slots":{"topBar":{"type":"topBar","props":{"title":"Green tea"}}},"children":[{"type":"column","children":[{"type":"text","props":{"text":"New here?"},"if":"env.dark"},{"type":"row","children":[{"type":"text","props":{"text":"$4.50"}},{"type":"text","props":{"text":"Green tea","size":28},"if":"env.dark || true"}]}]}]}}"""
+        val shows = wire(text)["item"]!!.jsonObject.all("shows"); val step = buildJsonObject { put("do", "item"); put("url", "/teas/{id}"); putJsonArray("shows") { shows.forEach { add(it["name"]!!) } }; put("answer", """{"title":"Sencha","price":4.5}""") }.toString()
+        val made = after(text, step); assertEquals(emptyList(), errors(made)); assertTrue("currency(tea.price, 'USD')" in made)
+        val kids = Document.decode(made).root.children[0].children; assertEquals(listOf("text", "skeleton", "column", "row"), kids.map { it.type }); assertEquals("source.tea.loaded", kids.last().condition, "a row waits as a whole"); assertEquals("env.dark", kids.first().condition)
+        assertEquals("{{tea.title}}", Document.decode(made).root.slots.getValue("topBar").props["title"]!!.jsonPrimitive.content)
+        assertTrue("column" in refused("""{"do":"item","url":"/x","shows":["a"]}""", """{"id":"a","root":{"type":"text","props":{"text":"Hi"}}}""")); assertTrue("at least one" in refused(step.replace("title", "").replace("price", ""), text))
+    }
     @Test fun wrongInputIsRefusedInWords() {
         val home = design.getValue("home"); val signIn = design.getValue("sign-in"); fun list(change: Pair<String, JsonElement>) = JsonObject(Json.parseToJsonElement(teas).jsonObject + change).toString()
         for (url in listOf("", "teas", "//evil.test/x", "http://x.test", "javascript:alert(1)")) assertTrue("address" in refused(list("url" to JsonPrimitive(url)), home), url)

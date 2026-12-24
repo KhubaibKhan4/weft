@@ -227,7 +227,7 @@
   }
 
   // ---- Pictures: only inside the dashboard, where the screens are the team's own ----
-  const MAX_PICTURE = 10_000_000, WIDEST = 1600; // bytes; pixels, since the preview is the size of a phone
+  const MAX_PICTURE = 10_000_000, WIDEST = 1600, WIDEST_UPLOAD = 2000; // bytes; pixels, since the preview is the size of a phone
   let served = false; // the dashboard's server loads them; this page may not contact any other
   globalThis.playgroundPicture = async (url) => {
     if (!embedded || !served) return null;
@@ -268,6 +268,7 @@
     if (next.repeats) parts.push(make("p", { className: "hint", textContent: "This part repeats for every item in a list. A change shows in all of them." }));
     else if (next.template) parts.push(make("p", { className: "hint", textContent: "This part belongs to a template. A change shows wherever the template is used." }));
     if (next.type === "lottie") parts.push(make("div", { className: "tools" }, make("button", { type: "button", textContent: "Choose a Lottie file", onclick: () => $("lottie-file").click() })));
+    if (keeps && (next.type === "image" || next.type === "avatar")) parts.push(make("div", { className: "tools" }, make("button", { type: "button", textContent: "Choose a picture", onclick: () => { target = next.place; $("picture-file").click(); } })));
     parts.push(...next.fields.map(field));
     const slots = next.slots.filter((s) => !s.filled);
     if (slots.length) parts.push(make("div", { className: "tools" }, ...slots.map(({ name }) => make("button", { type: "button", textContent: `Add ${name}`, onclick: () => { flush(); forget(); builder.fill(name); } }))));
@@ -312,6 +313,29 @@
     return row;
   }
 
+  // ---- Your own pictures: the dashboard's server keeps them, and the screen gets the address ----
+  let keeps = false, target = "";
+  $("picture-file").onchange = () => { const file = $("picture-file").files[0]; $("picture-file").value = ""; if (file) uploadPicture(file, target); };
+  async function uploadPicture(file, place) {
+    status(`Uploading ${file.name}…`);
+    try {
+      const bytes = new Uint8Array(await (await lighter(file)).arrayBuffer());
+      let binary = ""; for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+      const response = await fetch("../api/picture", { method: "POST", headers: { "Weft-Dashboard": "1" }, body: JSON.stringify({ data: btoa(binary) }) }), answer = await response.json().catch(() => ({}));
+      if (!response.ok || !answer.url) throw new Error(answer.error ?? "The server did not keep the picture.");
+      flush(); forget(); status(builder.picture(place, fileTitle(file, "picture"), answer.url) ? "Picture added. Check its alt text." : "Fix the JSON first.");
+    } catch (e) { builder.over(-1, -1); status(`Could not add ${file.name}: ${e.message}`); }
+  }
+  /** Photos from a camera are far larger than a phone shows, and say where they were taken. Drawing them again solves both. */
+  async function lighter(file) {
+    if (file.type === "image/gif") return file;
+    let picture; try { picture = await createImageBitmap(file); } catch { throw new Error("The browser cannot open it. Save it as a JPEG or PNG first."); }
+    const scale = Math.min(1, WIDEST_UPLOAD / Math.max(picture.width, picture.height)), canvas = new OffscreenCanvas(Math.max(1, Math.round(picture.width * scale)), Math.max(1, Math.round(picture.height * scale)));
+    canvas.getContext("2d").drawImage(picture, 0, 0, canvas.width, canvas.height); picture.close();
+    return canvas.convertToBlob({ type: file.type === "image/jpeg" ? "image/jpeg" : "image/png", quality: 0.88 });
+  }
+  const fileTitle = (file, other) => file.name.replace(/\.[^.]*$/, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || other;
+
   // ---- Lottie files: the animation becomes part of the screen ----
   $("lottie-file").onchange = () => { const file = $("lottie-file").files[0]; $("lottie-file").value = ""; if (file) importLottie(file); };
   async function importLottie(file) {
@@ -325,8 +349,7 @@
       if (text.length > MAX_LOTTIE) throw new Error("it is too large once unpacked");
     } catch (e) { builder.over(-1, -1); return status(`Could not open ${file.name}: ${e instanceof SyntaxError ? "it is not a Lottie animation" : e.message}.`); }
     flush(); forget();
-    const name = file.name.replace(/\.[^.]*$/, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "animation";
-    if (!builder.animate(name, text)) status("Fix the JSON first.");
+    if (!builder.animate(fileTitle(file, "animation"), text)) status("Fix the JSON first.");
   }
   /** The first animation of a .lottie file, which is a zip, with its pictures put inside. */
   async function unzipLottie(bytes) {
@@ -375,7 +398,9 @@
     if (!carriesFile(e)) return; e.preventDefault();
     const file = [...e.dataTransfer.files].find((f) => /\.(json|lottie)$/i.test(f.name));
     if (file) return importLottie(file);
-    builder.over(-1, -1); status("Drop a .json or .lottie animation here.");
+    const photo = keeps && [...e.dataTransfer.files].find((f) => f.type.startsWith("image/"));
+    if (photo) return uploadPicture(photo, "");
+    builder.over(-1, -1); status(keeps ? "Drop a picture or a Lottie file." : "Drop a .json or .lottie animation here.");
   });
 
   addEventListener("keydown", (e) => {
@@ -455,7 +480,7 @@
   addEventListener("message", (e) => {
     if (!embedded || e.source !== parent || e.origin !== location.origin || !weft) return;
     if (e.data?.weft === "open") {
-      served = e.data.pictures === true;
+      served = e.data.pictures === true; keeps = e.data.uploads === true;
       const own = JSON.parse(builder.learn(JSON.stringify(e.data.components ?? []))); $("parts").firstElementChild.after(...partButtons(own));
       given = e.data.text; past.length = 0; at = -1; lastKind = ""; source.readOnly = !e.data.edit; $("build").disabled = $("format").disabled = $("look").disabled = !e.data.edit;
       setText(given); restart(); $("loading").hidden = true; if (e.data.edit && !building) setBuilding(true);

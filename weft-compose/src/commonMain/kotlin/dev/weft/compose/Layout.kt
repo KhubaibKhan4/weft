@@ -2,9 +2,10 @@
 
 package dev.weft.compose
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.*
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -172,11 +173,11 @@ internal val layoutRenderers: Map<String, Renderer> = renderers {
         val pages = children()
         if (pages.isNotEmpty()) {
             val selected = bound().asNumber()?.takeIf { it.isFinite() }?.toInt()?.coerceIn(pages.indices)
-            val state = rememberPagerState(selected ?: 0) { pages.size }
-            LaunchedEffect(selected) { if (selected != null && selected != state.currentPage) state.animateScrollToPage(selected) }
+            val state = rememberPagerState(selected ?: 0) { pages.size }; val still = reducedMotion()
+            LaunchedEffect(selected) { if (selected != null && selected != state.currentPage) { if (still) state.scrollToPage(selected) else state.animateScrollToPage(selected) } }
             LaunchedEffect(state, pages.size) { snapshotFlow { state.settledPage }.collect { if (it != (selected ?: 0)) update(it) } }
             val auto = props.number("autoMs", 0.0)
-            if (auto > 0 && pages.size > 1) LaunchedEffect(auto, pages.size) { while (true) { delay(auto.toLong().coerceAtLeast(500)); if (!state.isScrollInProgress) state.animateScrollToPage((state.currentPage + 1) % pages.size) } }
+            if (auto > 0 && pages.size > 1 && !still) LaunchedEffect(auto, pages.size) { while (true) { delay(auto.toLong().coerceAtLeast(500)); if (!state.isScrollInProgress) state.animateScrollToPage((state.currentPage + 1) % pages.size) } }
             Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
                 CompositionLocalProvider(LocalScrollsHorizontally provides true) { HorizontalPager(state, contentPadding = PaddingValues(horizontal = gap("peek")), pageSpacing = gap(), key = { pages.getOrNull(it)?.key ?: it }) { pages.getOrNull(it)?.let { p -> Child(p) } } }
                 if (props.bool("indicator", true)) Row(Modifier.padding(8.dp).clearAndSetSemantics { }, Arrangement.spacedBy(6.dp)) {
@@ -201,7 +202,7 @@ internal val layoutRenderers: Map<String, Renderer> = renderers {
         val isBound = props.textOrNull("bind") != null
         var local by remember { mutableStateOf(props.bool("open")) }
         val open = if (isBound) bound().asBool() else local
-        val turn by animateFloatAsState(if (open) 180f else 0f)
+        val turn by animateFloatAsState(if (open) 180f else 0f, calm(spring()))
         Column(modifier) {
             Row(Modifier.fillMaxWidth().clickable { if (isBound) update(!open) else { local = !open; fire("change", mapOf("value" to !open)) } }.semantics { stateDescription = if (open) "Expanded" else "Collapsed" }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -210,7 +211,7 @@ internal val layoutRenderers: Map<String, Renderer> = renderers {
                 }
                 WeftIcon("expand", null, Modifier.rotate(turn))
             }
-            AnimatedVisibility(open) { Column { Children() } }
+            AnimatedVisibility(open, enter = if (reducedMotion()) fadeIn() else fadeIn() + expandVertically(), exit = if (reducedMotion()) fadeOut() else fadeOut() + shrinkVertically()) { Column { Children() } }
         }
     }
     r("card") {

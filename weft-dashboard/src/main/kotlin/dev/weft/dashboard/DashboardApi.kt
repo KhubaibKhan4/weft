@@ -43,7 +43,7 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
         val saved = store.load(id); val draft = store.draft(id)
         if (saved == null && draft == null) refuse(404, "There is no screen named '$id'.")
         return buildJsonObject {
-            put("id", id); put("version", saved?.version ?: 0); put("components", components); put("pictures", loadsImages)
+            put("id", id); put("version", saved?.version ?: 0); put("components", components); put("pictures", loadsImages); put("uploads", saveImage != null)
             // What someone would change next: the newest version that is out.
             (saved?.next?.document ?: saved?.published)?.let { put("text", text(it)) }
             put("published", saved?.published?.revision)
@@ -125,7 +125,7 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
             val bytes = try { Base64.getDecoder().decode((i["data"] as? JsonPrimitive)?.contentOrNull.orEmpty()) } catch (_: IllegalArgumentException) { refuse(400, "This file is damaged.") }
             key to bytes
         }
-        val names = pictures.associate { (key, bytes) -> key to "${MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }.take(32)}.${kind(bytes) ?: refuse(422, "One of the pictures is not a PNG, JPEG, GIF or WebP.")}" }
+        val names = pictures.associate { (key, bytes) -> key to (fileName(bytes) ?: refuse(422, "One of the pictures is not a PNG, JPEG, GIF or WebP.")) }
         val addresses = saveImage?.let { save -> pictures.associate { (key, bytes) -> "figma:$key" to save(names.getValue(key), bytes) } }.orEmpty()
         return buildJsonObject {
             putJsonArray("screens") {
@@ -144,6 +144,16 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
             }
         }
     }
+    /** Keeps a picture someone chose in the builder, and tells its address. */
+    suspend fun picture(body: JsonObject): JsonObject {
+        val save = saveImage ?: refuse(404, "This server has no place to keep pictures.")
+        val bytes = try { Base64.getDecoder().decode((body["data"] as? JsonPrimitive)?.contentOrNull.orEmpty()) } catch (_: IllegalArgumentException) { refuse(400, "This file is damaged.") }
+        if (bytes.size > MAX_PICTURE) refuse(413, "This picture is too large. The most is ${MAX_PICTURE / 1_000_000} MB.")
+        val name = fileName(bytes) ?: refuse(422, "This is not a PNG, JPEG, GIF or WebP picture.")
+        return buildJsonObject { put("url", save(name, bytes)) }
+    }
+    /** Made from the content, so the same picture is kept once. Null if this is not a picture. */
+    private fun fileName(bytes: ByteArray): String? = kind(bytes)?.let { "${MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { b -> "%02x".format(b) }.take(32)}.$it" }
     private class Imported(val id: String, val document: Document, val notes: List<String>)
 
     private fun addressed(e: JsonElement, addresses: Map<String, String>): JsonElement = when (e) {

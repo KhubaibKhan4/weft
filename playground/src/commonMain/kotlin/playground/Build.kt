@@ -173,6 +173,20 @@ fun animate(document: JsonObject, selected: String?, at: Pair<String, Int>?, nam
 }
 private const val NEW_ANIMATION = "new"
 
+/** Shows the picture at [url] in the selected `image` or `avatar`, or in a new image [at] a place. */
+fun picture(document: JsonObject, selected: String?, at: Pair<String, Int>?, name: String, url: String): Edited {
+    if (at == null && selected != null && document.node(selected)?.let(::type) in PICTURES)
+        return Edited(document.edit(selected) { n ->
+            val old = (n["props"] as? JsonObject).orEmpty(); val alt = JsonPrimitive(name.replace('-', ' '))
+            // The description of the sample picture does not fit another one. One that somebody wrote stays.
+            n.with("props", JsonObject(old + ("url" to JsonPrimitive(url)) + if (old["url"] == JsonPrimitive(SAMPLE_PICTURE)) mapOf("alt" to alt) else emptyMap()))
+        }, selected)
+    val (parent, index) = at ?: afterSelection(document, selected)
+    return insert(document, parent, index, Starter("", "", emptyMap()) { image(url, alt = name.replace('-', ' ')) { modifier("fillWidth" to true) } })
+}
+private val PICTURES = setOf("image", "avatar")
+internal const val SAMPLE_PICTURE = "picture:tea"
+
 private fun JsonObject.names(): Set<String> = listOf("state", "computed", "sources").flatMapTo(mutableSetOf()) { (this[it] as? JsonObject)?.keys.orEmpty() }
 private fun JsonObject.ids(): Set<String> = buildSet { fun visit(e: JsonElement) { when (e) { is JsonObject -> { if ("type" in e) (e["id"] as? JsonPrimitive)?.contentOrNull?.let(::add); e.values.forEach(::visit) }; is JsonArray -> e.forEach(::visit); else -> Unit } }; visit(this@ids) }
 private fun unique(name: String, taken: Set<String>): String = if (name !in taken) name else generateSequence(2) { it + 1 }.map { "$name$it" }.first { it !in taken }

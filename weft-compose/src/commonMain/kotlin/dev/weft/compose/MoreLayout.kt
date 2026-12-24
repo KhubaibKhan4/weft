@@ -145,7 +145,7 @@ internal val moreLayoutRenderers: Map<String, Renderer> = renderers {
     }
     r("flipCard") {
         val isBound = props.textOrNull("bind") != null; var local by remember { mutableStateOf(false) }; val back = if (isBound) bound().asBool() else local
-        val turn by animateFloatAsState(if (back) 180f else 0f, tween(450))
+        val turn by animateFloatAsState(if (back) 180f else 0f, calm(tween(450)))
         Box(modifier.clip(MaterialTheme.shapes.medium).clickable(role = Role.Button, onClickLabel = "Flip") { if (isBound) update(!back) else { local = !back; fire("change", mapOf("value" to !back)) } }.graphicsLayer { rotationY = turn; cameraDistance = 12 * density }) {
             if (turn <= 90f) Slot("front") else Box(Modifier.graphicsLayer { rotationY = 180f }) { Slot("back") }
         }

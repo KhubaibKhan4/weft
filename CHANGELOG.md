@@ -1,34 +1,10 @@
 # Changelog
 
-## Unreleased
-
-- **Saved screens and rollouts:** `SavedRollouts` and the new `weft-postgres` keep them in a database. They survive a restart, several
-  servers agree and count problems together, and there is a history of who changed what. See
-  [Save screens and rollouts](docs/guide.md#save-screens-and-rollouts).
-- **Dashboard:** `weft-dashboard` adds a page to your Ktor server for editing screens in the builder, saving drafts, releasing them to some
-  users or everyone, and taking them back. Your own login decides who may do what. See
-  [Edit and release in the browser](docs/guide.md#edit-and-release-in-the-browser).
-- **Import from Figma:** a plugin turns frames into screens with real fields, buttons, theme colors and links between them, and the
-  dashboard saves them as drafts. See [Start from a Figma design](docs/guide.md#start-from-a-figma-design).
-- **Connect:** the dashboard connects buttons, lists and fields to your server without writing JSON. See
-  [Connect a screen to your server](docs/guide.md#connect-a-screen-to-your-server).
-- **Your own components and pictures in the builder:** the dashboard's builder offers the components in its linter's catalog, and shows real
-  pictures through the new `loadImage`. See [Edit and release in the browser](docs/guide.md#edit-and-release-in-the-browser).
-- **Lottie animations:** the new `lottie` component and the optional `weft-lottie` play them on Android, iOS, desktop and the web. Import a
-  `.json` or `.lottie` file in the builder, or load one from an address. See [Animations](docs/guide.md#animations).
-- **Find the exact screen:** every problem from an open screen has its id and revision, also when a refresh or a live update fails. The new
-  `WeftConfig.onScreen` gives them to your crash logs. See [Find the screen in a bug report](docs/guide.md#find-the-screen-in-a-bug-report).
-- **`error.body`:** `catch` can read what the server answered, such as a message for each field.
-- **Changed:** a live update or refresh that fails names the open screen's id in `Problem.screen`, not the route, and sets `loading`. It still
-  does not count against a rollout.
-- **Fixed:** the libraries for Android and the JVM work with Java 11 and later. Before, they needed Java 21. `weft-postgres` and
-  `weft-dashboard` need 17.
-- **Changed:** `radius` on a `button` now shapes the button. Before, it only cut off the round ends.
-
 ## 0.2.0
 
 The first version on Maven Central. Built with Kotlin 2.5.0, Compose Multiplatform 1.13.0, Material 3 1.13.0, Ktor 3.6.3 and Coil 3.7.0.
-Android apps need `compileSdk` 37.1, because of Compose 1.13.
+Android apps need `compileSdk` 37.1, because of Compose 1.13. The libraries work with Java 11 and later, `weft-postgres` and
+`weft-dashboard` with 17 and later.
 
 **New**
 
@@ -40,6 +16,28 @@ Android apps need `compileSdk` 37.1, because of Compose 1.13.
   [Edit screens while the app runs](docs/guide.md#edit-screens-while-the-app-runs).
 - **Rollouts:** show a new screen to a share of your users, with rollback by hand or when too many report a problem. See
   [Release to some users first](docs/guide.md#release-to-some-users-first).
+- **Saved screens and rollouts:** `SavedRollouts` and the new `weft-postgres` keep them in a database. They survive a restart, several
+  servers agree and count problems together, and there is a history of who changed what. See
+  [Save screens and rollouts](docs/guide.md#save-screens-and-rollouts).
+- **Dashboard:** `weft-dashboard` adds a page to your Ktor server for editing screens in the builder, saving drafts, releasing them to some
+  users or everyone, and taking them back. Your own login decides who may do what. See
+  [Edit and release in the browser](docs/guide.md#edit-and-release-in-the-browser).
+- **Import from Figma:** a plugin turns frames into screens with real fields, buttons, theme colors and links between them, and the
+  dashboard saves them as drafts. See [Start from a Figma design](docs/guide.md#start-from-a-figma-design).
+- **Connect:** the dashboard connects buttons, lists, details screens and fields to your server without writing JSON. See
+  [Connect a screen to your server](docs/guide.md#connect-a-screen-to-your-server).
+- **Your own components and pictures in the builder:** the dashboard's builder offers the components in its linter's catalog, and shows real
+  pictures through the new `loadImage`. See [Edit and release in the browser](docs/guide.md#edit-and-release-in-the-browser).
+- **Pictures from your computer:** choose or drop one in the dashboard's builder, and `saveImage` keeps it. See
+  [Edit and release in the browser](docs/guide.md#edit-and-release-in-the-browser).
+- **Reduced motion:** screens keep still for people who turned off animation on their phone. See
+  [Reduced motion](docs/guide.md#reduced-motion).
+- **Tutorial:** [from a Figma design to a running app](docs/tutorial.md), with the finished tea shop in `sample-shop`.
+- **Lottie animations:** the new `lottie` component and the optional `weft-lottie` play them on Android, iOS, desktop and the web. Import a
+  `.json` or `.lottie` file in the builder, or load one from an address. See [Animations](docs/guide.md#animations).
+- **Find the exact screen:** every problem from an open screen has its id and revision, also when a refresh or a live update fails. The new
+  `WeftConfig.onScreen` gives them to your crash logs. See [Find the screen in a bug report](docs/guide.md#find-the-screen-in-a-bug-report).
+- **`error.body`:** `catch` can read what the server answered, such as a message for each field.
 - **`filePicker`:** choose a file or photo and upload it, with progress, retry and an offline queue. See
   [Files and photos](docs/guide.md#files-and-photos). A `Transport` of your own needs `upload` for this.
 - **Typed components:** describe your own component's props as a class that the server and the app share. See
@@ -50,7 +48,11 @@ Android apps need `compileSdk` 37.1, because of Compose 1.13.
   the desktop.
 - **Themes:** a `radius` named `small`, `medium` or `large` also shapes cards and other built-in parts.
 - The DSL can set `meta`, sources with a method, headers or a body, and `persist`, `undoable` and `sensitive` for a path inside a value.
-- `Problem` has the screen and revision it happened on.
+
+**Changed since 0.1.0**
+
+- A border is at most 100 dp wide, and a shadow at most 100 dp high.
+- `radius` on a `button` now shapes the button. Before, it only cut off the round ends.
 
 **Fixed**
 

@@ -126,6 +126,12 @@ class Playground(
         return commit { animate(it, selected, at?.let { d -> d.parent to d.index }, name, lottie) }.also { if (it) fresh = selected }
     }
 
+    /** A picture that now has an address: for the part at [place], or where it was let go. Uploading takes a while, so both may be gone. */
+    fun picture(place: String, name: String, url: String): Boolean {
+        val at = drop; drop = null
+        return commit { d -> picture(d, place.takeIf { it.isNotEmpty() && d.node(it) != null }, at?.takeIf { d.node(it.parent) != null }?.let { it.parent to it.index }, name, url) }.also { if (it) fresh = selected }
+    }
+
     /** The screen as Kotlin, or nothing while the text is broken. */
     fun kotlin(): String = if (json == null) "" else document?.toKotlin().orEmpty()
 
@@ -191,7 +197,10 @@ class Playground(
         private fun reply(request: HttpRequest, body: String?, default: JsonObject): HttpResponse {
             val path = request.url.removePrefix(BASE)
             log("request", "${request.method} $path" + body?.let { " $it" }.orEmpty())
-            return HttpResponse(200, ((document?.meta?.get("replies") as? JsonObject)?.get("${request.method} $path") ?: default).toString())
+            val asked = "${request.method} $path"; val reply = replyTo(asked, document?.meta?.get("replies") as? JsonObject)
+            // What a screen loads cannot be made up, so it says that it failed, as it would in an app.
+            if (reply == null && replyTo(asked, document?.sources?.values?.associate { "GET ${it.url}" to JsonPrimitive(true) }?.let(::JsonObject)) != null) return HttpResponse(404, """{"message":"There is no example answer for $path"}""")
+            return HttpResponse(200, (reply ?: default).toString())
         }
     }
 
@@ -252,3 +261,8 @@ class Playground(
         val STATE = Json { prettyPrint = true }
     }
 }
+
+/** The example answer to a request. An address such as `/teas/{{env.params.id}}` answers for every id. */
+internal fun replyTo(request: String, replies: JsonObject?): JsonElement? = replies?.get(request) ?: replies?.entries?.firstOrNull { (known, _) ->
+    "{{" in known && Regex(known.split(Regex("\\{\\{.*?\\}\\}")).joinToString("[^/?]*") { Regex.escape(it) }).matches(request)
+}?.value
