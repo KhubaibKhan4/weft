@@ -64,6 +64,18 @@ document("done") {
 - **If it cannot play,** or the app does not have `weft-lottie`, the node's `fallback` shows.
 - Scripts inside an animation (Lottie expressions) never run, and pictures or fonts in separate files are not loaded.
 
+## Reduced motion
+
+Some people turn off animation on their phone, often because movement makes them unwell. Weft follows that setting on Android, iOS and the
+web: screens and parts fade instead of moving, carousels wait for a swipe, loops and Lottie animations stand still, and confetti is left out.
+A `finish` event still happens, so nothing waits for an animation that never plays.
+
+Expressions can read `env.reducedMotion`. In your own components, ask `reducedMotion()`. For a switch in your app, or on the desktop, where
+there is no setting to read, provide the answer yourself:
+```kotlin
+CompositionLocalProvider(LocalReducedMotion provides true) { WeftHost(router) }
+```
+
 ## Video and audio
 
 Weft has no player. Pass one, or the component opens the link instead:
@@ -236,14 +248,20 @@ weftDashboard(rollouts, store, loadImage = { url ->
 Your server loads them, and everyone who can open the dashboard can ask for any address. So always check the address, as here. PNG, JPEG, GIF,
 WebP and AVIF up to 10 MB work.
 
+To add pictures of your own, say where to keep them. This is the same `saveImage` that [Figma imports](#start-from-a-figma-design) use:
+```kotlin
+weftDashboard(rollouts, store, saveImage = { name, bytes -> bucket.upload(name, bytes); "https://cdn.example.com/$name" }) { call -> /* ... */ }
+```
+Then select an image and press **Choose a picture**, or drop a picture on the screen. Before it is sent, the browser makes it at most 2,000
+pixels wide or high and removes details such as where a photo was taken. GIFs are sent as they are, so they keep moving. The file's name
+becomes the description, so check that it says what the picture shows.
+
 - **Screens from code:** use `rollouts.publishFirst(shop())` at startup. It publishes a screen only if the store does not have it yet.
   `publish` would replace what people released here.
 - **Errors:** a draft that the linter finds errors in is saved, but cannot be released.
 - **Two people, one draft:** the second one to save is asked which version to keep.
 - **State from the server:** a release contains the screen as it was edited, with the state in its JSON. Values that differ per user belong in
   a `request`, or in your code after `rollouts.current(...)`.
-- **Pictures:** the builder shows a placeholder for them. The app loads them.
-- **Your own components:** the builder does not know them yet. Edit them as JSON; the preview shows their `fallback`.
 - **Tables:** drafts need a new one. Call `createTables()` again, or run `PostgresScreenStore.SCHEMA`; both keep what is there.
 
 ### Connect a screen to your server
@@ -256,15 +274,20 @@ undo it, change it by hand and copy it as Kotlin.
 - **Lists** turn cards that look alike into a list from a `GET` address. The first card becomes the pattern, with a placeholder while it
   loads, a message when it fails or is empty, and **Try again**. A card that opens a screen passes the item's `id` along, which that screen
   reads as `env.params.id`.
+- **One item** fills a details screen. Give it an address such as `/teas/{id}`, where `{id}` is the one that was passed along, and choose
+  which texts and pictures come from the answer. It has the same placeholder, message and **Try again** as a list.
 - **Checks** make a field required, or ask for an email, a link, a number or a shortest length.
 
 Paste an example answer to fill in the names. Without one, the preview shows the items from the design. Examples are kept in the draft as
-`meta.replies`, where everyone who can open the dashboard sees them. They are taken out when you release.
+`meta.replies`, where everyone who can open the dashboard sees them. They are taken out when you release. To see a list or an item in the preview again,
+press **Example** next to it.
 
 To mark fields from the server, answer with status 422 and the names you send: `{ "errors": { "email": "Already in use" } }`. Addresses on
-another server have to be in the app's `allowedHosts`. Loading one item for a details screen is not a step yet; add it to `sources`.
+another server have to be in the app's `allowedHosts`.
 
 ## Start from a Figma design
+
+The [tutorial](tutorial.md) goes from a design to a running app in about 20 minutes, with files you can use.
 
 The plugin in `figma-plugin` turns selected frames into screens, and the dashboard saves them as drafts.
 

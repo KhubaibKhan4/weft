@@ -74,19 +74,19 @@ internal val moreDisplayRenderers: Map<String, Renderer> = renderers {
         Column(modifier, Arrangement.spacedBy(6.dp)) { props.list("items").take(500).forEachIndexed { i, v -> Row(Modifier.semantics(mergeDescendants = true) { }, Arrangement.spacedBy(10.dp)) { if (icon != null) WeftIcon(icon, null, Modifier.size(20.dp), weftColor(props.values["color"]) ?: MaterialTheme.colorScheme.primary) else Text(if (ordered) "${i + 1}." else "•"); Text(v.asText()) } } }
     }
     r("animatedNumber") {
-        val target = props.number("value") ?: 0.0; val from = remember { target }; val progress = remember { Animatable(1f) }
+        val target = props.number("value") ?: 0.0; val from = remember { target }; val progress = remember { Animatable(1f) }; val move = calm<Float>(tween(props.int("durationMs", 600, 0..10_000)))
         var start by remember { mutableDoubleStateOf(from) }; var end by remember { mutableDoubleStateOf(target) }
-        LaunchedEffect(target) { if (target != end) { start += (end - start) * progress.value; end = target; progress.snapTo(0f); progress.animateTo(1f, tween(props.int("durationMs", 600, 0..10_000))) } }
+        LaunchedEffect(target) { if (target != end) { start += (end - start) * progress.value; end = target; progress.snapTo(0f); progress.animateTo(1f, move) } }
         fun show(v: Double): String { val d = props.int("decimals", 0, 0..6); return session.evaluate(when (props.text("format")) { "currency" -> if (props.number("decimals") == null) "currency(v, c)" else "currency(v, c, d)"; "percent" -> "percent(v, d)"; "compact" -> "compact(v)"; else -> "formatNumber(v, d)" }, mapOf("v" to v, "d" to d.toDouble(), "c" to props.text("currency").ifEmpty { "USD" })).asText() }
         Text(show(if (progress.value >= 1f) end else start + (end - start) * progress.value), modifier.semantics { contentDescription = show(target) }, weftColor(props.values["color"]) ?: Color.Unspecified, style = textStyle(props.textOrNull("style"), MaterialTheme.typography.headlineMedium))
     }
     r("typewriter") {
-        val text = props.text("text").take(20_000); var shown by remember { mutableIntStateOf(0) }; val pace = props.int("charMs", 25, 1..1_000)
+        val text = props.text("text").take(20_000); var shown by remember { mutableIntStateOf(0) }; val pace = props.int("charMs", 25, 1..1_000); val still = reducedMotion()
         // Text that grows, as a streamed answer does, continues from where it was.
-        LaunchedEffect(text, pace) { if (shown > text.length) shown = 0; val running = shown < text.length; while (shown < text.length) { delay(pace.toLong()); shown = (shown + 1).coerceAtMost(text.length) }; if (running) fire("finish") }
+        LaunchedEffect(text, pace) { if (shown > text.length) shown = 0; val running = shown < text.length; if (still) shown = text.length; while (shown < text.length) { delay(pace.toLong()); shown = (shown + 1).coerceAtMost(text.length) }; if (running) fire("finish") }
         Text(text.take(shown), modifier.semantics { contentDescription = text }, weftColor(props.values["color"]) ?: Color.Unspecified, style = textStyle(props.textOrNull("style")))
     }
-    r("marquee") { Text(props.text("text"), modifier.basicMarquee(Int.MAX_VALUE, velocity = (dp(props.values["speed"]) ?: 30.dp).coerceAtLeast(1.dp)), weftColor(props.values["color"]) ?: Color.Unspecified, maxLines = 1, softWrap = false, style = textStyle(props.textOrNull("style"))) }
+    r("marquee") { val still = reducedMotion(); Text(props.text("text"), if (still) modifier else modifier.basicMarquee(Int.MAX_VALUE, velocity = (dp(props.values["speed"]) ?: 30.dp).coerceAtLeast(1.dp)), weftColor(props.values["color"]) ?: Color.Unspecified, maxLines = if (still) Int.MAX_VALUE else 1, softWrap = still, style = textStyle(props.textOrNull("style"))) }
     r("calendar") {
         val value = bound().asText(); val chosen = dayOf(value); val today = session.config.clock().floorDiv(86_400_000L)
         var shift by remember { mutableIntStateOf(0) }
@@ -149,8 +149,8 @@ internal val moreDisplayRenderers: Map<String, Renderer> = renderers {
     r("video") { Media("video") }
     r("audio") { Media("audio") }
     r("confetti") {
-        val trigger = props.values["trigger"]; val time = remember { Animatable(1f) }; val count = props.int("count", 80, 1..400); val colors = props.list("colors").mapNotNull { weftColor(it) }.ifEmpty { PALETTE }
-        LaunchedEffect(trigger) { if (trigger.asBool()) { time.snapTo(0f); time.animateTo(1f, tween(2_200, easing = LinearEasing)); fire("finish") } }
+        val trigger = props.values["trigger"]; val time = remember { Animatable(1f) }; val count = props.int("count", 80, 1..400); val colors = props.list("colors").mapNotNull { weftColor(it) }.ifEmpty { PALETTE }; val move = calm<Float>(tween(2_200, easing = LinearEasing))
+        LaunchedEffect(trigger) { if (trigger.asBool()) { time.snapTo(0f); time.animateTo(1f, move); fire("finish") } }
         Canvas(modifier.fillMaxWidth().height(dp(props.values["height"]) ?: 240.dp).clipToBounds().clearAndSetSemantics { }) {
             val t = time.value; if (t < 1f) { val r = kotlin.random.Random(trigger.hashCode()); repeat(count) { i ->
                 val angle = r.nextFloat() * 2 * PI.toFloat(); val speed = 0.3f + r.nextFloat() * 0.7f; val s = (4 + r.nextInt(5)).dp.toPx()

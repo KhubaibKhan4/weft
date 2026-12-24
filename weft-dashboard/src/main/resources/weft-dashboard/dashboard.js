@@ -84,7 +84,7 @@
     // A new page each time, so no undo step can bring back another screen.
     $("builder").src = "builder/index.html?embed=" + mine;
   }
-  function hand(text) { toBuilder({ weft: "open", text, edit: user.edit, components: data.components, pictures: data.pictures }); }
+  function hand(text) { toBuilder({ weft: "open", text, edit: user.edit, components: data.components, pictures: data.pictures, uploads: data.uploads }); }
   function toBuilder(message) { $("builder").contentWindow.postMessage(message, location.origin); }
   addEventListener("message", (e) => {
     if (e.origin !== location.origin || e.source !== $("builder").contentWindow || !id) return;
@@ -156,14 +156,17 @@
   function drawConnections(parts, now) {
     const box = $("connect"), key = box.contains(document.activeElement) ? document.activeElement.dataset.key : null;
     const button = (label, on, title, key) => { const b = make("button", { type: "button", className: "link", textContent: label, title, onclick: on }); b.dataset.key = key; b.setAttribute("aria-label", title); return b; };
-    const row = (place, name, state, open, label, done) => make("li", {}, make("span", {}, button(name, () => toBuilder({ weft: "select", place }), `Show ${name} on the screen`, "show " + place), make("span", { className: done ? "soft" : "bad", textContent: ` ${state}` })), button(label, open, `${label} ${name}`, "open " + place));
+    const row = (place, name, state, open, label, done) => make("li", {}, make("span", {}, place ? button(name, () => toBuilder({ weft: "select", place }), `Show ${name} on the screen`, "show " + place) : name, make("span", { className: done ? "soft" : "bad", textContent: ` ${state}` })), button(label, open, `${label} ${name}`, "open " + place));
     const does = (b) => ({ nothing: "does nothing yet", back: "goes back", open: `opens ${b.route}`, send: `sends to ${b.url}`, custom: "has its own actions" })[b.does];
     const rules = (f) => [f.required && "required", f.format && ({ email: "an email", url: "a link", number: "a number" })[f.format], f.min && `at least ${f.min} characters`, f.more > 0 && `${f.more} more`].filter(Boolean).join(", ") || "not checked";
     const group = (title, rows) => rows.length ? [make("h3", { textContent: title }), make("ul", {}, ...rows)] : [];
+    // Without an example the preview has nothing to show. A release takes examples out, so there has to be a way to give one again.
+    const from = (one) => (parts.connected ?? []).filter((c) => c.url.includes("{id}") === one).map((c) => make("li", {}, make("span", {}, `${c.source} `, make("span", { className: "soft", textContent: `from ${c.url}` })), button("Example", () => openExample(c, now), `Example answer for ${c.source}`, "example " + c.source)));
     const all = [
       ...group("Buttons", parts.buttons?.map((b) => row(b.at, b.text, does(b), () => openButton(b, now), b.does === "nothing" ? "Connect" : "Change", b.does !== "nothing")) ?? []),
-      ...group("Lists", [...parts.lists?.map((l) => row(`${l.at}/${l.from}`, l.text || "Items", `${l.count} drawn by hand`, () => openList(l, now), "Connect", true)) ?? [], ...parts.connected?.map((c) => make("li", {}, make("span", {}, `${c.source} `, make("span", { className: "soft", textContent: `from ${c.url}` })))) ?? []]),
+      ...group("Lists", [...parts.lists?.map((l) => row(`${l.at}/${l.from}`, l.text || "Items", `${l.count} drawn by hand`, () => openList(l, now), "Connect", true)) ?? [], ...from(false)]),
       ...group("Checks", parts.fields?.map((f) => row(f.at, f.label, rules(f), () => openField(f, now), f.suggested ? "Add" : "Change", !f.suggested)) ?? []),
+      ...group("One item", [...parts.item ? [row(null, "What this screen shows", "drawn by hand", () => openItem(parts.item, now), "Connect", true)] : [], ...from(true)]),
     ];
     box.replaceChildren(make("h2", { textContent: "Connect" }), ...(all.length ? all : [make("p", { className: "soft", textContent: "Nothing to connect. Add a button, a field, or a few cards that look alike." })])); box.hidden = false;
     if (key) [...box.querySelectorAll("button")].find((b) => b.dataset.key === key)?.focus({ preventScroll: true });
@@ -228,6 +231,27 @@
       make("p", { className: "soft", textContent: "The first item becomes the pattern for all of them. The others were examples, and are removed." }), line("Address", url, ADDRESS), line("Example answer (optional)", answer, "Paste one to fill in the names below. Only this draft and its preview use it; apps do not get it."),
       line("Where the list is in the answer", path), make("fieldset", {}, make("legend", { textContent: "What each item shows, and its name on the server" }), ...l.shows.map((s, i) => make("label", {}, make("span", { textContent: s.picture ? "The picture" : s.sample, title: s.sample }), names[i])), make("label", {}, make("span", { textContent: "What tells items apart" }), key)),
       line("Message when there are none", empty), line("Message when it failed", failed), known);
+  }
+
+  function openItem(item, now) {
+    const url = words("", "/teas/{id}"), answer = make("textarea", { rows: 4, spellcheck: false, placeholder: '{ "id": 1, "title": "Green tea" }' }), path = words("", "The answer itself is the item"), failed = words("", "This could not be loaded.");
+    const known = make("datalist", { id: "wire-names" }), names = item.shows.map((s) => words(s.name, "Stays as drawn")); for (const i of names) i.setAttribute("list", "wire-names");
+    let round = 0;
+    answer.onchange = async () => {
+      const mine = ++round; $("wire-say").textContent = ""; if (!answer.value.trim()) return;
+      try {
+        const m = await wire(now, { do: "match", item: true, answer: answer.value }); if (mine !== round) return;
+        path.value = m.path; names.forEach((n, i) => { n.value = m.shows[i]; }); known.replaceChildren(...m.names.map((n) => new Option(n)));
+      } catch (x) { if (mine === round) $("wire-say").textContent = x.message; }
+    };
+    openWire("Fill this screen with one item", now, () => ({ do: "item", url: url.value, path: path.value, shows: names.map((n) => n.value), answer: answer.value, failed: failed.value }),
+      make("p", { className: "soft", textContent: "For a details screen. A list passes on the id of the item that was tapped." }), line("Address", url, "Write {id} where that id belongs. " + ADDRESS), line("Example answer (optional)", answer, "Paste one to fill in the names below. Only this draft and its preview use it; apps do not get it."),
+      line("Where the item is in the answer", path), make("fieldset", {}, make("legend", { textContent: "What the screen shows, and its name on the server" }), ...item.shows.map((s, i) => make("label", {}, make("span", { textContent: s.picture ? "The picture" : s.sample, title: s.sample }), names[i]))), line("Message when it failed", failed), known);
+  }
+
+  function openExample(c, now) {
+    const answer = make("textarea", { rows: 10, spellcheck: false, value: c.example ?? "" });
+    openWire(`Example answer from ${c.url}`, now, () => ({ do: "example", source: c.source, answer: answer.value }), make("p", { className: "soft", textContent: "The preview shows this. Apps get the real answer from your server, and a release takes the example out." }), line("Example answer", answer));
   }
 
   let wanted = null; // a percentage someone typed and has not used yet
@@ -307,7 +331,7 @@
     if (here !== null && location.hash === here) return;
     // Leaving a screen saves it first, and stays if that fails.
     if (unsaved !== null || saving) { try { await save(); } catch { history.replaceState(null, "", here); return; } }
-    here = location.hash; wanted = null; $("import").close(); $("wire").close(); notice(); $("saved").textContent = ""; drawn = "";
+    here = location.hash; wanted = null; $("import").close(); $("wire").close(); $("ask").close("no"); notice(); $("saved").textContent = ""; drawn = "";
     const name = decodeURIComponent(here.replace(/^#\/?/, ""));
     id = null; $("list").hidden = !!name; $("screen").hidden = !name; $("title").textContent = name; document.title = name ? `${name} · Weft dashboard` : "Weft dashboard";
     if (!name) $("builder").removeAttribute("src");

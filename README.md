@@ -12,6 +12,7 @@
 
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
+  <a href="docs/tutorial.md">Tutorial</a> ·
   <a href="docs/guide.md">Guide</a> ·
   <a href="docs/components.md">Components</a> ·
   <a href="docs/protocol.md">Document format</a> ·
@@ -106,7 +107,8 @@ fun App(client: HttpClient) {
 }
 ```
 
-`WeftHost` handles loading, errors and the back button. The [guide](docs/guide.md) adds disk storage, signing, live updates, images and
+`WeftHost` handles loading, errors and the back button. To start from a design instead, follow the tutorial
+[from Figma to a running app](docs/tutorial.md). The [guide](docs/guide.md) adds disk storage, signing, live updates, images and
 your own components, and explains what [old app versions](docs/guide.md#old-app-versions) do with a component they do not know.
 
 ## How it works

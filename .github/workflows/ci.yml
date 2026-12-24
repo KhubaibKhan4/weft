@@ -12,7 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, tasks: "checkKotlinAbi jvmTest :weft-postgres:test :weft-dashboard:test :sample-server:test :weft-core:testAndroidHostTest :sample-android:assembleDebug" }
+          - { os: ubuntu-latest, tasks: "checkKotlinAbi jvmTest :weft-postgres:test :weft-dashboard:test :sample-server:test :sample-shop:test :weft-core:testAndroidHostTest :sample-android:assembleDebug" }
           - { os: ubuntu-latest, tasks: "jsTest" }
           # Linking Wasm takes a lot of memory. Too many at once with too little of it never finish.
           - { os: ubuntu-latest, tasks: "wasmJsTest --max-workers=2 -Pkotlin.daemon.jvmargs=-Xmx6g" }
@@ -53,7 +53,7 @@ jobs:
           api-level: 35
           arch: x86_64
           ram-size: 4096M
-          # One after the other. Two test apps at once were too much for this small emulator, and it went offline.
+          # One after the other, so a failure belongs to one of them.
           script: |
             ./gradlew :weft-compose:connectedAndroidDeviceTest
             ./gradlew :weft-test:connectedAndroidDeviceTest
@@ -61,4 +61,7 @@ jobs:
         if: failure()
         with:
           name: android-device-reports
-          path: weft-*/build/reports/androidTests
+          # The second folder has the device's log. It names the last thing a test tried before the emulator went away.
+          path: |
+            weft-*/build/reports/androidTests
+            weft-*/build/outputs/androidTest-results/connected

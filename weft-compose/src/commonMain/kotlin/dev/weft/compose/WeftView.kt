@@ -113,13 +113,14 @@ public fun WeftView(
     val environment = remember(session, registry, images, media) { RenderEnvironment(session, registry, images, media, document, state, env) }
     val choice by session.config.theme.collectAsState()
     val night = dark ?: when (choice) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
+    val still = reducedMotion()
     val rtl = env.value["locale"].asText().substringBefore('-') in RTL
-    CompositionLocalProvider(LocalWeft provides environment, LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+    CompositionLocalProvider(LocalWeft provides environment, LocalReducedMotion provides still, LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
         WeftTheme(document.value.theme, night, dark == null && choice != "system") {
             BoxWithConstraints(modifier) {
                 val width = if (maxWidth < 600.dp) "compact" else if (maxWidth < 840.dp) "medium" else "expanded"
                 // Set before children compose, so the first frame already uses the right layout.
-                remember(session, width, night) { session.setEnv("width", width); session.setEnv("dark", night) }
+                remember(session, width, night, still) { session.setEnv("width", width); session.setEnv("dark", night); session.setEnv("reducedMotion", still) }
                 // Before drawing, so that a crash while drawing names this screen and not the one before it.
                 val shown = ShownScreen(document.value.id, document.value.revision)
                 remember(environment, shown) { session.config.shows(environment, shown) }
@@ -217,7 +218,9 @@ public fun WeftHost(
 ) {
     val stack by router.stack.collectAsState()
     if (systemBack) SystemBack(stack.size > 1) { router.back() }
+    val still = reducedMotion()
     AnimatedContent(stack.last(), modifier, transitionSpec = {
+        if (still) return@AnimatedContent fadeIn() togetherWith fadeOut()
         val forward = targetState.key > initialState.key
         (fadeIn() + slideInHorizontally { if (forward) it / 8 else -it / 8 }) togetherWith fadeOut()
     }, contentKey = { it.key }) { screen ->
@@ -323,7 +326,8 @@ internal fun RenderNode(item: Expanded, outer: Modifier = Modifier) {
         scope.copy(modifier).renderer()
     }
     if (animate == null) body() else {
-        AnimatedVisibility(r.visible, outer, enterOf(animate), exitOf(animate)) { Box(loopModifier(animate)) { body() } }
+        val still = reducedMotion()
+        AnimatedVisibility(r.visible, outer, if (still) fadeIn() else enterOf(animate), if (still) fadeOut() else exitOf(animate)) { Box(loopModifier(animate)) { body() } }
     }
 }
 
@@ -349,7 +353,7 @@ private fun exitOf(a: Motion): ExitTransition = a.exit.split('+').fold(ExitTrans
 
 @Composable
 private fun loopModifier(a: Motion): Modifier {
-    if (a.loop == null) return Modifier
+    if (a.loop == null || reducedMotion()) return Modifier
     val spin = a.loop == "spin"
     val t by rememberInfiniteTransition().animateFloat(0f, 1f, infiniteRepeatable(tween(a.durationMs.coerceIn(100, 10_000), easing = if (spin) LinearEasing else FastOutSlowInEasing), if (spin) RepeatMode.Restart else RepeatMode.Reverse))
     return Modifier.graphicsLayer {

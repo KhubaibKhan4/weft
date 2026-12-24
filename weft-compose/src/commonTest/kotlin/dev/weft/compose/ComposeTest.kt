@@ -105,7 +105,8 @@ class ComposeTest {
         for (round in range) specs.forEachIndexed { i, spec ->
             val props = spec.props.associate { it.name to if (it.name == "bind") "v" else nasty.random(r) }
             val node = Node(spec.name, "n", props.toJson() as JsonObject, List(3) { keys.random(r) to nasty.random(r) }.toMap().toJson() as JsonObject, listOf(Node("text", props = JsonObject(mapOf("text" to "kid".toJson())))), on = mapOf("click" to listOf(Action("nope")), "endReached" to listOf(Action("log"))))
-            val started = kotlin.time.TimeSource.Monotonic.markNow()
+            // The last line in the log names the culprit if the whole device dies.
+            println("Trying $round ${spec.name}"); val started = kotlin.time.TimeSource.Monotonic.markNow()
             try { doc = Document("h", Node(listOf("column", "row", "box", "lazyColumn").random(r), children = listOf(node)), revision = round * 100L + i + 1, state = mapOf("v" to nasty.random(r)).toJson() as JsonObject); waitForIdle(); assertTrue(started.elapsedNow().inWholeSeconds < 10, "too slow") }
             catch (e: Throwable) { println("FUZZ ${doc.encode()}"); throw AssertionError("Crashed on ${WeftJson.encodeToString(Node.serializer(), node)} with ${doc.state}: $e after ${started.elapsedNow()}", e) }
         }

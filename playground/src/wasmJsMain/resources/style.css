@@ -43,7 +43,7 @@ main:has(#device[data-device=tablet], #device[data-device=desktop]) { grid-templ
 #code-text { max-height: 55vh; overflow: auto; }
 
 .left { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--card); border-right: 1px solid var(--line); }
-.file { font: 13px var(--mono); color: var(--soft); } #status { flex: 1; font-size: 13px; color: var(--brand); text-align: right; min-width: 0; }
+.file { font: 13px var(--mono); color: var(--soft); } #status { flex: 1; font-size: 13px; color: var(--brand); text-align: right; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 #editor { position: relative; flex: 1; min-height: 0; border-top: 1px solid var(--line); }
 #paint, #source { position: absolute; inset: 0; margin: 0; border: 0; padding: 14px 16px; font: 13px/20px var(--mono); white-space: pre; tab-size: 2; letter-spacing: 0; }
 #paint { overflow: hidden; pointer-events: none; }
@@ -94,6 +94,8 @@ dialog { max-width: min(600px, calc(100vw - 32px)); padding: 24px; border: 1px s
 dialog h2 { margin: 0 0 6px; font-size: 20px; } dialog pre { margin: 10px 0; padding: 12px 14px; overflow-x: auto; border-radius: 10px; background: var(--bg); font: 13px/20px var(--mono); } dialog form { display: flex; gap: 8px; margin-top: 18px; }
 [hidden] { display: none !important; }
 [data-embed] :is(header, #gallery) { display: none; }
+/* The dashboard leaves less room, so what happened gets a line of its own. */
+[data-embed] .left .bar { flex-wrap: wrap; } [data-embed] .left .file { margin-right: auto; } [data-embed] #status { order: 1; flex: 1 0 100%; text-align: left; } [data-embed] #status:empty { flex-basis: 0; }
 [data-embed]:has(#parts[hidden]) main { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr) !important; }
 @keyframes beat { 50% { opacity: .25; } } @keyframes drop { from { opacity: 0; transform: translateY(-8px); } }
 @media (max-width: 1100px) { main, main:has(#device[data-device=tablet], #device[data-device=desktop]) { grid-template-columns: 116px minmax(0, 1fr) minmax(0, 1.2fr); } .title p { display: none; } }

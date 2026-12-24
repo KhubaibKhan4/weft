@@ -36,8 +36,9 @@ public fun Route.weftDashboard(
     linter: Linter = Linter(),
     limits: Limits = Limits(),
     /**
-     * Keeps a picture that came with a design from Figma, and returns the `https` address where apps can load it. The name is made from the
-     * content, so the same picture always has the same one. Without this, designs are imported without their pictures.
+     * Keeps a picture that came with a design from Figma or was chosen in the builder, and returns the `https` address where apps can load
+     * it. The name is made from the content, so the same picture always has the same one. Without this, designs are imported without their
+     * pictures, and the builder only takes addresses.
      */
     saveImage: (suspend (name: String, bytes: ByteArray) -> String)? = null,
     /**
@@ -77,6 +78,7 @@ public fun Route.weftDashboard(
     read("/api/screens/{id}") { api.screen(id()) }
     read("/api/screens/{id}/versions/{revision}") { api.version(id(), call.parameters["revision"]?.toLongOrNull()) }
     write("/api/import", HttpMethod.Post, { it.canEdit }, MAX_IMPORT) { person, body -> api.import(body, person) }
+    write("/api/picture", HttpMethod.Post, { it.canEdit }, MAX_PICTURE * 4L / 3 + 1_000) { _, body -> api.picture(body) }
     // Only changes the text it was given. The page puts the result into the builder, where it can be undone, and saves it like any other change.
     write("/api/wiring", HttpMethod.Post, { it.canEdit }) { _, body -> api.wire(body) }
     write("/api/screens/{id}/draft", HttpMethod.Put, { it.canEdit }) { person, body -> api.save(id(), body, person) }
@@ -114,7 +116,7 @@ public fun Route.weftDashboard(
 }
 
 private const val MAX_IMPORT = 50_000_000L
-private const val MAX_PICTURE = 10_000_000
+internal const val MAX_PICTURE = 10_000_000
 
 /** Only formats that cannot hold a script, by what the bytes say. */
 private fun pictureType(bytes: ByteArray): ContentType? {

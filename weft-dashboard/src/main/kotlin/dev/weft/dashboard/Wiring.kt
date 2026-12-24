@@ -16,12 +16,11 @@ internal object Wiring {
         putJsonArray("buttons") { all.filter { it.type in BUTTONS && !retries(it) }.forEach { add(button(document, it, all)) } }
         putJsonArray("fields") { fields(all).filter { it.type in CHECKED }.forEach { add(field(it)) } }
         putJsonArray("lists") { lists(all).forEach { add(describe(it)) } }
-        putJsonArray("connected") {
-            all.filter { it.repeat != null }.forEach { p ->
-                val source = document.node("sources")?.entries?.firstOrNull { (name, _) -> p.repeat!!.text("items").let { it == name || it.startsWith("$name.") || it.startsWith("chunk($name,") || it.startsWith("chunk($name.") } }
-                if (source != null) addJsonObject { put("source", source.key); put("url", (source.value as? JsonObject)?.text("url")) }
-            }
-        }
+        // A heading above a form is not an item.
+        single(all).let { shown -> if (shown.size > 1 || shown.isNotEmpty() && fields(all).isEmpty()) putJsonObject("item") {
+            putJsonArray("shows") { shown.forEach { (l, name) -> addJsonObject { put("picture", l.prop == "url"); put("sample", if (l.prop == "url") "" else l.value); put("name", name) } } }
+        } }
+        putJsonArray("connected") { document.node("sources")?.forEach { (name, s) -> val url = (s as? JsonObject)?.text("url").orEmpty(); addJsonObject { put("source", name); put("url", url.replace(ID, "{id}")); put("example", (document.node("meta")?.get(REPLIES) as? JsonObject)?.get("GET $url")?.let(PRETTY::encodeToString)) } } }
     }
 
     private class Part(val place: String, val node: JsonObject, val repeats: List<JsonObject>) { val type = node.text("type"); val props = node.node("props") ?: NONE; val repeat = node.node("repeat"); val children = (node["children"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>() }
@@ -219,9 +218,10 @@ internal object Wiring {
     private fun varies(items: List<JsonObject>) = items.size > 1 && items.map { i -> leaves(i).map { it.value } }.distinct().size > 1
 
     private class Leaf(val at: String, val prop: String, val value: String, val size: Double)
-    private fun leaves(n: JsonObject, at: String = ""): List<Leaf> = (n.node("props") ?: NONE).let { props ->
+    private fun leaves(n: JsonObject, at: String = ""): List<Leaf> = own(n, at) + inside(n).flatMap { (k, c) -> leaves(c, "$at/$k") }
+    private fun own(n: JsonObject, at: String): List<Leaf> = (n.node("props") ?: NONE).let { props ->
         SHOWN.mapNotNull { p -> props.text(p).takeIf { p in props && "{{" !in it && (p != "text" || n.text("type") != "button") }?.let { Leaf(at, p, it, props.text("size").toDoubleOrNull() ?: 0.0) } }
-    } + inside(n).flatMap { (k, c) -> leaves(c, "$at/$k") }
+    }
 
     private class Column(val leaf: Leaf, val values: List<String>, val name: String)
     /** What each item shows, with a guess at what the server calls it. Parts that are the same everywhere get no name, and stay as they are. */
@@ -251,16 +251,18 @@ internal object Wiring {
 
     /** Looks at an answer from the server: where its list is, and which of its names fit. */
     fun match(document: JsonObject, step: JsonObject): JsonObject {
-        val list = found(document, step); val answer = answer(step)!!; val (path, items) = rows(answer, step.text("path").trim().ifEmpty { null })
-        val names = names(items.first()); val left = names.toMutableList()
+        val answer = answer(step) ?: refuse(422, "Paste an example answer first."); val at = step.text("path").trim().ifEmpty { null }
+        val item = step.flag("item"); val (path, first) = if (item) item(answer, at) else rows(answer, at).let { it.first to it.second.first() }
+        val shown = if (item) single(walk(document.node("root")!!)) else columns(found(document, step).items).map { it.leaf to it.name }
+        val names = names(first); val left = names.toMutableList(); val given = mutableMapOf<String, String>()
         return buildJsonObject {
             put("path", path); putJsonArray("names") { names.forEach { add(it) } }
             putJsonArray("shows") {
-                columns(list.items).map { c ->
-                    val wanted = ALSO.entries.firstOrNull { c.name.trimEnd { d -> d.isDigit() } == it.key }?.value.orEmpty()
-                    val name = if (c.name.isEmpty()) "" else left.firstOrNull { it.equals(c.name, true) } ?: wanted.firstNotNullOfOrNull { w -> left.firstOrNull { it.substringAfterLast('.').equals(w, true) } }
-                        ?: left.firstOrNull { c.leaf.prop == "url" && PICTURE.containsMatchIn(it) } ?: ""
-                    left -= name; name
+                shown.map { (leaf, guess) -> given[guess]?.let { return@map it }
+                    val wanted = ALSO.entries.firstOrNull { guess.trimEnd { d -> d.isDigit() } == it.key }?.value.orEmpty()
+                    val name = if (guess.isEmpty()) "" else left.firstOrNull { it.equals(guess, true) } ?: wanted.firstNotNullOfOrNull { w -> left.firstOrNull { it.substringAfterLast('.').equals(w, true) } }
+                        ?: left.firstOrNull { leaf.prop == "url" && PICTURE.containsMatchIn(it) } ?: ""
+                    left -= name; if (guess.isNotEmpty()) given[guess] = name; name
                 }.forEach { add(it) }
             }
             put("id", if ("id" in names) "id" else names.firstOrNull { it.endsWith("id", true) }.orEmpty())
@@ -281,63 +283,138 @@ internal object Wiring {
 
     private fun list(document: JsonObject, step: JsonObject): JsonObject {
         val list = found(document, step); val columns = columns(list.items); val url = address(step.text("url"))
-        fun named(text: String) = text.trim().also { if (it.isNotEmpty() && !NAMES.matches(it)) refuse(422, "\"$it\" cannot be a name. Use letters, digits and underscores, with dots for nested values.") }
         val names = (step["shows"] as? JsonArray).orEmpty().map { named((it as? JsonPrimitive)?.contentOrNull.orEmpty()) }
         if (names.size != columns.size) refuse(409, MOVED); if (names.all { it.isEmpty() }) refuse(422, "Name at least one value, or every item will look the same.")
         val path = named(step.text("path")); val id = named(step.text("id")); val given = answer(step); val records = given?.let { rows(it, path.ifEmpty { null }.takeIf { _ -> path.isNotEmpty() || it !is JsonArray }).second }
         if (records != null && path.isEmpty() && given !is JsonArray) refuse(422, "Say where the list is in the answer, or leave the example out.")
 
-        val source = free(document, camel(url.substringBefore('?').split('/').lastOrNull { it.isNotBlank() && "{{" !in it && !it.startsWith("https:") && "." !in it }.orEmpty()).ifEmpty { "items" })
-        val one = (if (source.endsWith("ies")) source.dropLast(3) + "y" else if (source.endsWith("s") && !source.endsWith("ss")) source.dropLast(1) else "item").let { if (it in TAKEN || it.isEmpty() || taken(document, it)) "item" else it }
+        val source = free(document, sourceName(url).ifEmpty { "items" })
+        val one = singular(source).let { if (it in TAKEN || it.isEmpty() || taken(document, it)) "item" else it }
         val items = if (path.isEmpty()) source else "$source.$path"
-        fun value(c: Column, name: String): String {
-            val sample = records?.first()?.let { r -> name.split('.').fold(r as JsonElement?) { e, k -> (e as? JsonObject)?.get(k) } } as? JsonPrimitive
-            // The design says "$4.50" and the server says 4.5.
-            val code = MONEY.find(c.values.first())?.value?.let { CODES[it.first { s -> !s.isDigit() && !s.isWhitespace() }] }
-            return if (sample != null && !sample.isString && sample.doubleOrNull != null && code != null) "{{currency($one.$name, '$code')}}" else "{{$one.$name}}"
-        }
-        val values = columns.zip(names).filter { it.second.isNotEmpty() }.associate { (c, n) -> "${c.leaf.at} ${c.leaf.prop}" to value(c, n) }
-        val title = columns.zip(names).firstOrNull { (c, n) -> n.isNotEmpty() && c.name == "title" }
-        fun fill(n: JsonObject, at: String): JsonObject {
-            val props = n.node("props")?.let { p -> JsonObject(p.mapValues { (k, v) ->
-                values["$at $k"]?.let(::JsonPrimitive) ?: if (k == "alt" && title != null) title.first.values.first().let { t -> p.text("alt").let { a -> if (t.isNotEmpty() && t in a) JsonPrimitive(a.replace(t, values.getValue("${title.first.leaf.at} ${title.first.leaf.prop}"))) else v } } else v
-            }) }
-            // The next screen has to know which item was tapped.
-            val on = n.node("on")?.let { o -> JsonObject(o.mapValues { (_, chain) -> if (chain is JsonArray && id.isNotEmpty()) JsonArray(chain.map { a -> if (a is JsonObject && a.text("do") == "navigate" && a.node("args")?.containsKey("params") == false) JsonObject(a + ("args" to JsonObject(a.node("args")!! + ("params" to buildJsonObject { put("id", "{{$one.$id}}") })))) else a }) else chain }) }
-            return JsonObject(n + listOfNotNull(props?.let { "props" to it }, on?.let { "on" to it }) + listOfNotNull(
-                (n["children"] as? JsonArray)?.let { kids -> "children" to JsonArray(kids.mapIndexed { i, c -> if (c is JsonObject) fill(c, "$at/$i") else c }) },
-                n.node("slots")?.let { slots -> "slots" to JsonObject(slots.mapValues { (k, c) -> if (c is JsonObject) fill(c, "$at/@$k") else c }) }))
-        }
+        val values = columns.zip(names).filter { it.second.isNotEmpty() }.associate { (c, n) -> "${c.leaf.at} ${c.leaf.prop}" to value(c.leaf, one, n, records?.first()) }
+        val title = columns.zip(names).firstOrNull { (c, n) -> n.isNotEmpty() && c.name == "title" }?.first?.leaf
+        fun fill(n: JsonObject) = fill(n, "", values, title, if (id.isEmpty()) null else "$one.$id")
         fun repeated(items: String, name: String, key: String?) = "repeat" to buildJsonObject { put("items", items); put("as", name); key?.let { put("key", it) } }
         val kids = list.parent.node["children"] as JsonArray; val key = if (id.isEmpty()) null else "$one.$id"
         // The space between two items is on the second one. The first may stand further from what is above it.
         val spaced = kids[minOf(list.from + 1, list.from + list.count - 1)] as JsonObject
-        val shown = if (list.columns == 0) JsonObject(fill(list.items[0], "").let { n -> spaced.node("modifier")?.get("margin")?.let { m -> JsonObject(n + ("modifier" to JsonObject(n.node("modifier").orEmpty() + ("margin" to m)))) } ?: n } + repeated(items, one, key))
-        else JsonObject((kids[list.from] as JsonObject) + repeated("chunk($items, ${list.columns})", "group", null) + ("children" to JsonArray(listOf(JsonObject(fill(list.items[0], "") + repeated("group", one, key))) + (1 until list.columns).map { n -> buildJsonObject { put("type", "spacer"); put("if", "size(group) <= $n"); putJsonObject("modifier") { put("weight", 1) } } })))
+        val shown = if (list.columns == 0) JsonObject(fill(list.items[0]).let { n -> spaced.node("modifier")?.get("margin")?.let { m -> JsonObject(n + ("modifier" to JsonObject(n.node("modifier").orEmpty() + ("margin" to m)))) } ?: n } + repeated(items, one, key))
+        else JsonObject((kids[list.from] as JsonObject) + repeated("chunk($items, ${list.columns})", "group", null) + ("children" to JsonArray(listOf(JsonObject(fill(list.items[0]) + repeated("group", one, key))) + (1 until list.columns).map { n -> buildJsonObject { put("type", "spacer"); put("if", "size(group) <= $n"); putJsonObject("modifier") { put("weight", 1) } } })))
         val around = buildJsonObject { put("fillWidth", true); (spaced.node("modifier")?.get("margin") ?: NONE).let { if (it != NONE) put("margin", it) } }.takeIf { list.parent.type != "row" }
-        fun node(type: String, condition: String, props: JsonObject, more: JsonObjectBuilder.() -> Unit = {}) = buildJsonObject { put("type", type); put("if", condition); put("props", props); around?.let { put("modifier", it) }; more() }
-        fun words(text: String, more: JsonObjectBuilder.() -> Unit = {}) = buildJsonObject { put("text", text); more() }
-        val states = listOf(
-            node("skeleton", "!source.$source.loaded && !source.$source.error", buildJsonObject { put("lines", 3) }),
-            node("column", "source.$source.error && !source.$source.loaded", buildJsonObject { put("spacing", 8) }) { putJsonArray("children") {
-                addJsonObject { put("type", "text"); put("props", words(step.text("failed").trim().ifEmpty { "This could not be loaded." }) { put("color", "error") }) }
-                addJsonObject { put("type", "button"); put("props", words("Try again") { put("style", "outlined") }); putJsonObject("on") { putJsonArray("click") { addJsonObject { put("do", "load"); putJsonObject("args") { put("source", source) } } } } }
-            } },
-            node("text", "source.$source.loaded && size($items) == 0", words(step.text("empty").trim().ifEmpty { "Nothing here yet." })))
+        val states = waiting(source, around, step.text("failed")) + buildJsonObject {
+            put("type", "text"); put("if", "source.$source.loaded && size($items) == 0"); putJsonObject("props") { put("text", step.text("empty").trim().ifEmpty { "Nothing here yet." }) }; around?.let { put("modifier", it) }
+        }
         val changed = document.change(list.parent.place) { n -> JsonObject(n + ("children" to JsonArray(kids.take(list.from) + shown + states + kids.drop(list.from + list.count)))) }
 
         // The preview does not use the network. It shows the example, or else the items that were in the design.
         val drawn = JsonArray(list.items.indices.map { i -> columns.zip(names).filter { it.second.isNotEmpty() }.fold(if (id.isEmpty()) NONE else NONE.put(id, JsonPrimitive(i + 1))) { o, (c, n) -> o.put(n, JsonPrimitive(c.values[i])) } })
         val reply = given ?: if (path.isEmpty()) drawn else NONE.put(path, drawn)
-        val meta = changed.node("meta").orEmpty()
-        return JsonObject(changed + ("sources" to JsonObject(changed.node("sources").orEmpty() + (source to buildJsonObject { put("url", url) }))) + ("meta" to JsonObject(meta + (REPLIES to JsonObject((meta[REPLIES] as? JsonObject).orEmpty() + ("GET $url" to reply))))))
+        return changed.loading(source, url, reply)
+    }
+
+    // ---- One item, for a screen that shows its details ----
+
+    /** What the screen shows once, with a guess at what the server calls it. Links, buttons and lists are not part of the item. */
+    private fun single(all: List<Part>): List<Pair<Leaf, String>> {
+        val lists = lists(all).flatMap { l -> (l.from until l.from + l.count).map { "${l.parent.place}/$it" } }
+        // Messages that wait for another answer are not part of it either.
+        val waits = all.filter { "source." in it.node.text("if") }.map { it.place }
+        val leaves = all.filter { p -> waits.none { p.place == it || p.place.startsWith("$it/") } && p.repeats.isEmpty() && "on" !in p.node && p.type !in BUTTONS && p.type !in INPUTS && lists.none { p.place == it || p.place.startsWith("$it/") } }.flatMap { p -> own(p.node, p.place) }.filter { it.prop != "alt" && it.value.isNotBlank() }
+        val title = leaves.filter { it.prop != "url" && !MONEY.containsMatchIn(it.value) }.maxByOrNull { it.size }?.value
+        val taken = mutableSetOf<String>()
+        return leaves.map { l -> l to when {
+            l.prop == "url" -> "image"; l.value == title -> "title"; MONEY.containsMatchIn(l.value) -> "price"
+            l.value.length > 30 -> "description"; else -> ""
+        }.let { if (it == "title" || it.isEmpty() || taken.add(it)) it else "" } }
+    }
+
+    /** Follows [path], or goes into an answer such as `{"data": {...}}` that only wraps the item. */
+    private fun item(answer: JsonElement, path: String?): Pair<String, JsonObject> {
+        if (path != null) return path to (path.split('.').fold(answer as JsonElement?) { e, k -> (e as? JsonObject)?.get(k) } as? JsonObject ?: refuse(422, "The example answer has no item at \"$path\"."))
+        var at = ""; var now = answer as? JsonObject ?: refuse(422, "The example answer has to be one item, in { }.")
+        while (true) { val (k, v) = now.entries.singleOrNull() ?: break; if (v !is JsonObject || !NAME.matches(k)) break; at = if (at.isEmpty()) k else "$at.$k"; now = v }
+        return at to now
+    }
+
+    private fun one(document: JsonObject, step: JsonObject): JsonObject {
+        val root = document.node("root")!!; val shown = single(walk(root))
+        // The id is part of the address, so it must not be able to change the rest of it.
+        val url = address(step.text("url").replace("{id}", ID))
+        val names = (step["shows"] as? JsonArray).orEmpty().map { named((it as? JsonPrimitive)?.contentOrNull.orEmpty()) }
+        if (shown.isEmpty() || names.size != shown.size) refuse(409, MOVED); if (names.all { it.isEmpty() }) refuse(422, "Name at least one value.")
+        val path = named(step.text("path")); val given = answer(step); val record = given?.let { item(it, path.ifEmpty { null }.takeIf { _ -> path.isNotEmpty() }).also { (at, _) -> if (at != path) refuse(422, "In the example, the item is at \"$at\".") }.second }
+        val source = free(document, singular(sourceName(url)).ifEmpty { sourceName(url) }.ifEmpty { "item" }); val base = if (path.isEmpty()) source else "$source.$path"
+        val used = shown.zip(names).filter { it.second.isNotEmpty() }
+        val values = used.associate { (s, n) -> "${s.first.at} ${s.first.prop}" to value(s.first, base, n, record) }
+        val filled = JsonObject(document + ("root" to fill(root, "root", values, used.firstOrNull { it.first.second == "title" }?.first?.first, null)))
+
+        // What waits for the answer: the parts next to each other, inside the innermost column around all of them. Slots, such as a top bar, stay.
+        val places = used.map { it.first.first.at.split('/') }.filter { p -> p.none { it.startsWith("@") } }
+        val changed = if (places.isEmpty()) filled else {
+            val types = walk(root).associate { it.place to it.type }
+            var depth = places.minOf { it.size } - 1; while (places.any { it.take(depth) != places[0].take(depth) }) depth--
+            while (depth > 1 && types[places[0].take(depth).joinToString("/")] !in COLUMNS) depth--
+            if (depth < 1) refuse(422, "Put what the screen shows inside a column first.")
+            val spots = places.map { it[depth].toInt() }; val range = spots.min()..spots.max(); val loaded = "source.$source.loaded"
+            val waiting = waiting(source, buildJsonObject { put("fillWidth", true) }, step.text("failed"))
+            filled.change(places[0].take(depth).joinToString("/")) { n ->
+                val kids = n["children"] as JsonArray
+                JsonObject(n + ("children" to JsonArray(kids.take(range.first) + waiting + kids.slice(range).map { k -> if (k is JsonObject) JsonObject(k + ("if" to JsonPrimitive(k.text("if").let { if (it.isEmpty()) loaded else "$loaded && ($it)" }))) else k } + kids.drop(range.last + 1))))
+            }
+        }
+        val drawn = used.fold(NONE) { o, (s, n) -> o.put(n, JsonPrimitive(s.first.value)) }
+        return changed.loading(source, url, given ?: if (path.isEmpty()) drawn else NONE.put(path, drawn))
+    }
+
+    // ---- Shared by lists and items ----
+
+    private fun named(text: String) = text.trim().also { if (it.isNotEmpty() && !NAMES.matches(it)) refuse(422, "\"$it\" cannot be a name. Use letters, digits and underscores, with dots for nested values.") }
+
+    /** What to call the answer from [url]: the last part of it that is a word. */
+    private fun sourceName(url: String) = camel(url.substringBefore('?').split('/').lastOrNull { it.isNotBlank() && "{{" !in it && !it.startsWith("https:") && "." !in it }.orEmpty())
+    private fun singular(name: String) = if (name.endsWith("ies")) name.dropLast(3) + "y" else if (name.endsWith("s") && !name.endsWith("ss")) name.dropLast(1) else ""
+
+    private fun value(leaf: Leaf, one: String, name: String, record: JsonObject?): String {
+        val sample = record?.let { r -> name.split('.').fold(r as JsonElement?) { e, k -> (e as? JsonObject)?.get(k) } } as? JsonPrimitive
+        // The design says "$4.50" and the server says 4.5.
+        val code = MONEY.find(leaf.value)?.value?.let { CODES[it.first { s -> !s.isDigit() && !s.isWhitespace() }] }
+        return if (sample != null && !sample.isString && sample.doubleOrNull != null && code != null) "{{currency($one.$name, '$code')}}" else "{{$one.$name}}"
+    }
+
+    /** Puts [values], by place and prop, into a node and what is inside it. [title] also replaces its text in picture descriptions. */
+    private fun fill(n: JsonObject, at: String, values: Map<String, String>, title: Leaf?, id: String?): JsonObject {
+        val props = n.node("props")?.let { p -> JsonObject(p.mapValues { (k, v) ->
+            values["$at $k"]?.let(::JsonPrimitive) ?: if (k == "alt" && title != null) p.text("alt").let { a -> if (title.value.isNotEmpty() && title.value in a) JsonPrimitive(a.replace(title.value, values.getValue("${title.at} ${title.prop}"))) else v } else v
+        }) }
+        // The next screen has to know which item was tapped.
+        val on = n.node("on")?.let { o -> JsonObject(o.mapValues { (_, chain) -> if (chain is JsonArray && id != null) JsonArray(chain.map { a -> if (a is JsonObject && a.text("do") == "navigate" && a.node("args")?.containsKey("params") == false) JsonObject(a + ("args" to JsonObject(a.node("args")!! + ("params" to buildJsonObject { put("id", "{{$id}}") })))) else a }) else chain }) }
+        return JsonObject(n + listOfNotNull(props?.let { "props" to it }, on?.let { "on" to it }) + listOfNotNull(
+            (n["children"] as? JsonArray)?.let { kids -> "children" to JsonArray(kids.mapIndexed { i, c -> if (c is JsonObject) fill(c, "$at/$i", values, title, id) else c }) },
+            n.node("slots")?.let { slots -> "slots" to JsonObject(slots.mapValues { (k, c) -> if (c is JsonObject) fill(c, "$at/@$k", values, title, id) else c }) }))
+    }
+
+    /** A placeholder while [source] loads, and a message with "Try again" when it could not. */
+    private fun waiting(source: String, around: JsonObject?, failed: String) = listOf(
+        buildJsonObject { put("type", "skeleton"); put("if", "!source.$source.loaded && !source.$source.error"); putJsonObject("props") { put("lines", 3) }; around?.let { put("modifier", it) } },
+        buildJsonObject {
+            put("type", "column"); put("if", "source.$source.error && !source.$source.loaded"); putJsonObject("props") { put("spacing", 8) }; around?.let { put("modifier", it) }
+            putJsonArray("children") {
+                addJsonObject { put("type", "text"); putJsonObject("props") { put("text", failed.trim().ifEmpty { "This could not be loaded." }); put("color", "error") } }
+                addJsonObject { put("type", "button"); putJsonObject("props") { put("text", "Try again"); put("style", "outlined") }; putJsonObject("on") { putJsonArray("click") { addJsonObject { put("do", "load"); putJsonObject("args") { put("source", source) } } } } }
+            }
+        })
+
+    /** Loads [url] into [source]. The preview does not use the network, and shows [reply]. */
+    private fun JsonObject.loading(source: String, url: String, reply: JsonElement): JsonObject {
+        val meta = node("meta").orEmpty()
+        return JsonObject(this + ("sources" to JsonObject(node("sources").orEmpty() + (source to buildJsonObject { put("url", url) }))) + ("meta" to JsonObject(meta + (REPLIES to JsonObject((meta[REPLIES] as? JsonObject).orEmpty() + ("GET $url" to reply))))))
     }
 
     private fun JsonObject.put(path: String, value: JsonElement): JsonObject { val k = path.substringBefore('.'); return JsonObject(this + (k to if ('.' in path) (node(k) ?: NONE).put(path.substringAfter('.'), value) else value)) }
 
     // ---- Changing the document ----
 
-    fun connect(document: JsonObject, step: JsonObject): JsonObject = if (document.node("root") == null) refuse(422, "Fix the JSON first.") else when (step.text("do")) { "tap" -> tap(document, step); "check" -> check(document, step); "list" -> list(document, step); else -> refuse(400, "This step is not known.") }
+    fun connect(document: JsonObject, step: JsonObject): JsonObject = if (document.node("root") == null) refuse(422, "Fix the JSON first.") else when (step.text("do")) { "tap" -> tap(document, step); "check" -> check(document, step); "list" -> list(document, step); "item" -> one(document, step); "example" -> example(document, step); else -> refuse(400, "This step is not known.") }
 
     private fun JsonObject.change(place: String, work: (JsonObject) -> JsonObject): JsonObject {
         fun go(n: JsonObject, rest: List<String>): JsonObject {
@@ -362,11 +439,21 @@ internal object Wiring {
     private fun JsonObject.text(name: String) = (this[name] as? JsonPrimitive)?.contentOrNull.orEmpty()
     private fun JsonObject.flag(name: String) = (this[name] as? JsonPrimitive)?.booleanOrNull == true
 
+    /** Another example for something that is connected already. A release takes the first one out. */
+    private fun example(document: JsonObject, step: JsonObject): JsonObject {
+        val source = document.node("sources")?.get(step.text("source")) as? JsonObject ?: refuse(409, MOVED)
+        val meta = document.node("meta").orEmpty(); val key = "GET " + source.text("url"); val answer = answer(step)
+        val replies = (meta[REPLIES] as? JsonObject).orEmpty().let { if (answer == null) it - key else it + (key to answer) }
+        return JsonObject(document + ("meta" to JsonObject(meta + (REPLIES to JsonObject(replies)))))
+    }
+
     /** Example answers in `meta`. The preview uses them; apps never see them. */
     const val REPLIES = "replies"
     private const val FAILED = "That did not work. Try again."
     private const val MOVED = "The screen changed in the meantime. Close this and try again."
     private val NONE = JsonObject(emptyMap())
+    private const val ID = "{{urlEncode(env.params.id)}}"
+    private val PRETTY = Json { prettyPrint = true }
     private val BUTTONS = setOf("button", "iconButton", "fab")
     private val TYPED = setOf("textField", "checkbox", "dropdown", "radioGroup", "datePicker", "timePicker", "dateRange", "dateTimePicker", "chips", "autocomplete", "tagsInput", "maskedField", "choiceList", "choiceCards", "otp")
     private val INPUTS = TYPED + setOf("search", "toggle", "slider", "rangeSlider", "quantity", "rating", "filePicker", "segmented", "colorPicker", "signature")
@@ -374,6 +461,7 @@ internal object Wiring {
     private val CHECKED = setOf("textField", "checkbox", "dropdown", "radioGroup", "datePicker", "timePicker")
     private val FORMATS = setOf("email", "url", "number")
     private val METHODS = setOf("POST", "PUT", "PATCH", "DELETE")
+    private val COLUMNS = setOf("column", "lazyColumn", "form", "section")
     private val ROWS = setOf("listItem", "card")
     private val SHOWN = listOf("title", "text", "overline", "subtitle", "url", "alt")
     private val NAME = Regex("[A-Za-z][A-Za-z0-9_]*"); private val NAMES = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)*")

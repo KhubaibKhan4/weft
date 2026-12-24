@@ -47,7 +47,7 @@ internal val chartRenderers: Map<String, Renderer> = renderers {
         val slices = if (pie) series[0].values.map { it.coerceAtLeast(0f) } else emptyList()
         val summary = if (pie) slices.mapIndexed { i, v -> "${labels.getOrNull(i) ?: "Item ${i + 1}"} ${v.toDouble().asText()}" }.joinToString() else series.joinToString("; ") { s -> s.name + " " + s.values.take(20).joinToString { it.toDouble().asText() } }
         val anim = remember { Animatable(0f) }
-        LaunchedEffect(Unit) { anim.animateTo(1f, tween(600)) }
+        val move = calm<Float>(tween(600)); LaunchedEffect(Unit) { anim.animateTo(1f, move) }
         val grid = MaterialTheme.colorScheme.outlineVariant; val style = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant); val measurer = rememberTextMeasurer()
         val top = niceMax(series.maxOfOrNull { it.values.maxOrNull() ?: 0f } ?: 0f); val low = series.minOfOrNull { it.values.minOrNull() ?: 0f } ?: 0f; val bottom = if (low < 0) -niceMax(-low) else 0f
         Column(modifier.semantics(mergeDescendants = true) { if (node.a11y?.label == null) contentDescription = "Chart. $summary" }) {

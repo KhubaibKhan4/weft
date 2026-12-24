@@ -19,7 +19,7 @@ val starters: Map<String, Starter> = buildMap {
 
     add("text", "Content", "Text") { text("New text") }
     add("button", "Content", "Button") { button("Button") { } }
-    add("image", "Content", "Image") { image("picture:tea", "Tea leaves") { modifier("fillWidth" to true, "height" to 160, "radius" to 16) } }
+    add("image", "Content", "Image") { image(SAMPLE_PICTURE, "Tea leaves") { modifier("fillWidth" to true, "height" to 160, "radius" to 16) } }
     add("lottie", "Content", "Animation", animation = sample.TICK_ANIMATION) { name -> lottie(name("animation"), alt = "Done") { modifier("size" to 120) } }
     add("icon", "Content", "Icon") { icon("star") }
     add("iconButton", "Content", "Icon button") { iconButton("heart", "Like") { } }

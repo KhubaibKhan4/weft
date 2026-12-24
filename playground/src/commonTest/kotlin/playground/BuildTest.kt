@@ -48,6 +48,18 @@ class BuildTest {
         val e = clean(insert(source, "root", 3, starters.getValue("textField"))); assertEquals(setOf("text", "text2"), e.json["state"]!!.jsonObject.keys)
         assertEquals("text2", e.json.node("root/3")!!["props"]!!.jsonObject["bind"]!!.jsonPrimitive.content)
     }
+    @Test fun picturesGoWhereTheyWereMeantTo() {
+        val empty = Json.parseToJsonElement("""{ "id": "a", "mine": [1, null], "root": { "type": "column", "children": [{ "type": "avatar", "props": { "name": "Ada" } }] } }""").jsonObject
+        fun Edited.props(place: String) = json.node(place)!!["props"]!!.jsonObject.mapValues { it.value.jsonPrimitive.content }
+        assertEquals(mapOf("name" to "Ada", "url" to "https://a.b/1.png"), clean(picture(empty, "root/0", null, "ada", "https://a.b/1.png")).props("root/0"))
+        val sample = insert(empty, "root", 0, starters.getValue("image")); val at = sample.selected!!; assertEquals("ada", clean(picture(sample.json, at, null, "ada", "https://a.b/1.png")).props(at)["alt"])
+        val dropped = clean(picture(empty, "root/0", "root" to 1, "green-tea", "https://a.b/2.png")); assertEquals("root/1", dropped.selected); assertEquals("green tea", dropped.props("root/1")["alt"]); assertEquals("https://a.b/2.png", dropped.props("root/1")["url"])
+        assertEquals("image", clean(picture(empty, null, null, "x", "https://a.b/2.png")).let { it.json.node(it.selected!!)!!["type"]!!.jsonPrimitive.content })
+    }
+    @Test fun anExampleAnswersForEveryId() {
+        val replies = Json.parseToJsonElement("""{"GET /teas/{{urlEncode(env.params.id)}}":1,"GET /teas/new":2,"GET /a.b":3}""").jsonObject
+        assertEquals(listOf("1", "1", "2", null, null, null), listOf("GET /teas/7", "GET /teas/", "GET /teas/new", "GET /teas/7/more", "POST /teas/7", "GET /aXb").map { replyTo(it, replies)?.toString() }); assertNull(replyTo("GET /x", null))
+    }
     @Test fun importedAnimationsAreKeptOnceAndCleanedUp() {
         fun Edited.names() = json["animations"]!!.jsonObject.keys
         val empty = Json.parseToJsonElement("""{ "id": "a", "mine": [1, null], "root": { "type": "column" } }""").jsonObject
