@@ -1,0 +1,417 @@
+// Klib ABI Dump
+// Targets: [iosArm64, iosSimulatorArm64, js, wasmJs]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <io.github.khubaibkhan4:weft-server>
+open annotation class dev.weft.server/WeftDsl : kotlin/Annotation { // dev.weft.server/WeftDsl|null[0]
+    constructor <init>() // dev.weft.server/WeftDsl.<init>|<init>(){}[0]
+}
+
+abstract interface dev.weft.server/ScreenStore { // dev.weft.server/ScreenStore|null[0]
+    abstract suspend fun count(kotlin/String, kotlin/String, kotlin.collections/Set<kotlin/String>, kotlin.collections/Set<kotlin/String>): dev.weft.server/RolloutCount // dev.weft.server/ScreenStore.count|count(kotlin.String;kotlin.String;kotlin.collections.Set<kotlin.String>;kotlin.collections.Set<kotlin.String>){}[0]
+    abstract suspend fun history(kotlin/String, kotlin/Int = ...): kotlin.collections/List<dev.weft.server/ScreenEvent> // dev.weft.server/ScreenStore.history|history(kotlin.String;kotlin.Int){}[0]
+    abstract suspend fun load(kotlin/String): dev.weft.server/SavedScreen? // dev.weft.server/ScreenStore.load|load(kotlin.String){}[0]
+    abstract suspend fun save(dev.weft.server/SavedScreen, dev.weft.server/ScreenEvent): kotlin/Boolean // dev.weft.server/ScreenStore.save|save(dev.weft.server.SavedScreen;dev.weft.server.ScreenEvent){}[0]
+    abstract suspend fun versions(): kotlin.collections/Map<kotlin/String, kotlin/Long> // dev.weft.server/ScreenStore.versions|versions(){}[0]
+}
+
+final class dev.weft.server/ActionsBuilder { // dev.weft.server/ActionsBuilder|null[0]
+    final fun action(kotlin/String, kotlin/Array<out kotlin/Pair<kotlin/String, kotlin/Any?>>..., kotlin/String? = ..., kotlin/Function1<dev.weft.server/ActionsBuilder, kotlin/Unit>? = ..., kotlin/Function1<dev.weft.server/ActionsBuilder, kotlin/Unit>? = ..., kotlin/Function1<dev.weft.server/ActionsBuilder, kotlin/Unit>? = ...) // dev.weft.server/ActionsBuilder.action|action(kotlin.String;kotlin.Array<out|kotlin.Pair<kotlin.String,kotlin.Any?>>...;kotlin.String?;kotlin.Function1<dev.weft.server.ActionsBuilder,kotlin.Unit>?;kotlin.Function1<dev.weft.server.ActionsBuilder,kotlin.Unit>?;kotlin.Function1<dev.weft.server.ActionsBuilder,kotlin.Unit>?){}[0]
+    final fun announce(kotlin/String) // dev.weft.server/ActionsBuilder.announce|announce(kotlin.String){}[0]
+    final fun append(kotlin/String, kotlin/Any?) // dev.weft.server/ActionsBuilder.append|append(kotlin.String;kotlin.Any?){}[0]
+    final fun back() // dev.weft.server/ActionsBuilder.back|back(){}[0]
+    final fun confirm(kotlin/String, kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Boolean? = ..., kotlin/Function1<dev.weft.server/ActionsBuilder, kotlin/Unit>? = ..., kotlin/Function1<dev.weft.server/ActionsBuilder, kotlin/Unit>) // dev.weft.server/ActionsBuilder.confirm|confirm(kotlin.String;kotlin.String?;kotlin.String?;kotlin.String?;kotlin.Boolean?;kotlin.Function1<dev.weft.server.ActionsBuilder,kotlin.Unit>?;kotlin.Function1<dev.weft.server.ActionsBuilder,kotlin.Unit>){}[0]
+    final fun copy(kotlin/String) // dev.weft.server/ActionsBuilder.copy|copy(kotlin.String){}[0]
+    final fun debounce(kotlin/Long, kotlin/String = ..., kotlin/Function1<dev.weft.server/ActionsBuilder, kotlin/Unit>) // dev.weft.server/ActionsBuilder.debounce|debounce(kotlin.Long;kotlin.String;kotlin.Function1<dev.weft.server.ActionsBuilder,kotlin.Unit>){}[0]
+    final fun delay(kotlin/Long) // dev.weft.server/ActionsBuilder.delay|delay(kotlin.Long){}[0]
+    final fun dialog(kotlin/String, kotlin/Array<out kotlin/Pair<kotlin/String, kotlin/Any?>>...) // dev.weft.server/ActionsBuilder.dialog|dialog(kotlin.String;kotlin.Array<out|kotlin.Pair<kotlin.String,kotlin.Any?>>...){}[0]
+    final fun dismiss() // dev.weft.server/ActionsBuilder.dismiss|dismiss(){}[0]
+    final fun emit(kotlin/String, kotlin/Array<out kotlin/Pair<kotlin/String, kotlin/Any?>>...) // dev.weft.server/ActionsBuilder.emit|emit(kotlin.String;kotlin.Array<out|kotlin.Pair<kotlin.String,kotlin.Any?>>...){}[0]
+    final fun focus(kotlin/String) // dev.weft.server/ActionsBuilder.focus|focus(kotlin.String){}[0]
+    final fun haptic(kotlin/String = ...) // dev.weft.server/ActionsBuilder.haptic|haptic(kotlin.String){}[0]
+    final fun increment(kotlin/String, kotlin/Number = ...) // dev.weft.server/ActionsBuilder.increment|increment(kotlin.String;kotlin.Number){}[0]
+    final fun load(kotlin/String) // dev.weft.server/ActionsBuilder.load|load(kotlin.String){}[0]
+    final fun navigate(kotlin/String, kotlin/Array<out kotlin/Pair<kotlin/String, kotlin/Any?>>...) // dev.weft.server/ActionsBuilder.navigate|navigate(kotlin.String;kotlin.Array<out|kotlin.Pair<kotlin.String,kotlin.Any?>>...){}[0]
+    final fun openUrl(kotlin/String) // dev.weft.server/ActionsBuilder.openUrl|openUrl(kotlin.String){}[0]
+    final fun optimistic(kotlin/Function1<dev.weft.server/ActionsBuilder, kotlin/Unit>, kotlin/Function1<dev.weft.server/ActionsBuilder, kotlin/Unit>, kotlin/Function1<dev.weft.server/ActionsBuilder, kotlin/Unit>? = ...) // dev.weft.server/ActionsBuilder.optimistic|optimistic(kotlin.Function1<dev.weft.server.ActionsBuilder,kotlin.Unit>;kotlin.Function1<dev.weft.server.ActionsBuilder,kotlin.Unit>;kotlin.Function1<dev.weft.server.ActionsBuilder,kotlin.Unit>?){}[0]
+    final fun popTo(kotlin/String) // dev.weft.server/ActionsBuilder.popTo|popTo(kotlin.String){}[0]
+    final fun prefetch(kotlin/String, kotlin/Array<out kotlin/Pair<kotlin/String, kotlin/Any?>>...) // dev.weft.server/ActionsBuilder.prefetch|prefetch(kotlin.String;kotlin.Array<out|kotlin.Pair<kotlin.String,kotlin.Any?>>...){}[0]
+    final fun redo() // dev.weft.server/ActionsBuilder.redo|redo(){}[0]
+    final fun reload() // dev.weft.server/ActionsBuilder.reload|reload(){}[0]
+    final fun removeWhere(kotlin/String, kotlin/String) // dev.weft.server/ActionsBuilder.removeWhere|removeWhere(kotlin.String;kotlin.String){}[0]
+    final fun request(kotlin/String, kotlin/String = ..., kotlin/Any? = ..., kotlin/String? = ..., kotlin/Int? = ..., kotlin/Boolean = ..., kotlin/Function1<dev.weft.server/ActionsBuilder, kotlin/Unit>? = ..., kotlin/Function1<dev.weft.server/ActionsBuilder, kotlin/Unit>? = ...) // dev.weft.server/ActionsBuilder.request|request(kotlin.String;kotlin.String;kotlin.Any?;kotlin.String?;kotlin.Int?;kotlin.Boolean;kotlin.Function1<dev.weft.server.ActionsBuilder,kotlin.Unit>?;kotlin.Function1<dev.weft.server.ActionsBuilder,kotlin.Unit>?){}[0]
+    final fun retry(kotlin/Int = ..., kotlin/Long = ..., kotlin/Function1<dev.weft.server/ActionsBuilder, kotlin/Unit>) // dev.weft.server/ActionsBuilder.retry|retry(kotlin.Int;kotlin.Long;kotlin.Function1<dev.weft.server.ActionsBuilder,kotlin.Unit>){}[0]
+    final fun scrollTo(kotlin/String) // dev.weft.server/ActionsBuilder.scrollTo|scrollTo(kotlin.String){}[0]
+    final fun send(kotlin/String, kotlin/String) // dev.weft.server/ActionsBuilder.send|send(kotlin.String;kotlin.String){}[0]
+    final fun set(kotlin/String, kotlin/Any?) // dev.weft.server/ActionsBuilder.set|set(kotlin.String;kotlin.Any?){}[0]
+    final fun setLocale(kotlin/String) // dev.weft.server/ActionsBuilder.setLocale|setLocale(kotlin.String){}[0]
+    final fun setTheme(kotlin/String) // dev.weft.server/ActionsBuilder.setTheme|setTheme(kotlin.String){}[0]
+    final fun share(kotlin/String) // dev.weft.server/ActionsBuilder.share|share(kotlin.String){}[0]
+    final fun sheet(kotlin/String, kotlin/Array<out kotlin/Pair<kotlin/String, kotlin/Any?>>...) // dev.weft.server/ActionsBuilder.sheet|sheet(kotlin.String;kotlin.Array<out|kotlin.Pair<kotlin.String,kotlin.Any?>>...){}[0]
+    final fun toast(kotlin/String, kotlin/String? = ..., kotlin/Function1<dev.weft.server/ActionsBuilder, kotlin/Unit>? = ...) // dev.weft.server/ActionsBuilder.toast|toast(kotlin.String;kotlin.String?;kotlin.Function1<dev.weft.server.ActionsBuilder,kotlin.Unit>?){}[0]
+    final fun toggle(kotlin/String) // dev.weft.server/ActionsBuilder.toggle|toggle(kotlin.String){}[0]
+    final fun track(kotlin/String, kotlin/Array<out kotlin/Pair<kotlin/String, kotlin/Any?>>...) // dev.weft.server/ActionsBuilder.track|track(kotlin.String;kotlin.Array<out|kotlin.Pair<kotlin.String,kotlin.Any?>>...){}[0]
+    final fun undo() // dev.weft.server/ActionsBuilder.undo|undo(){}[0]
+    final fun validate(kotlin/String? = ..., kotlin/Function1<dev.weft.server/ActionsBuilder, kotlin/Unit>? = ..., kotlin/Function1<dev.weft.server/ActionsBuilder, kotlin/Unit>) // dev.weft.server/ActionsBuilder.validate|validate(kotlin.String?;kotlin.Function1<dev.weft.server.ActionsBuilder,kotlin.Unit>?;kotlin.Function1<dev.weft.server.ActionsBuilder,kotlin.Unit>){}[0]
+    final fun whenever(kotlin/String, kotlin/Function1<dev.weft.server/ActionsBuilder, kotlin/Unit>? = ..., kotlin/Function1<dev.weft.server/ActionsBuilder, kotlin/Unit>) // dev.weft.server/ActionsBuilder.whenever|whenever(kotlin.String;kotlin.Function1<dev.weft.server.ActionsBuilder,kotlin.Unit>?;kotlin.Function1<dev.weft.server.ActionsBuilder,kotlin.Unit>){}[0]
+}
+
+final class dev.weft.server/DocumentBuilder { // dev.weft.server/DocumentBuilder|null[0]
+    final var expiresAt // dev.weft.server/DocumentBuilder.expiresAt|{}expiresAt[0]
+        final fun <get-expiresAt>(): kotlin/Long? // dev.weft.server/DocumentBuilder.expiresAt.<get-expiresAt>|<get-expiresAt>(){}[0]
+        final fun <set-expiresAt>(kotlin/Long?) // dev.weft.server/DocumentBuilder.expiresAt.<set-expiresAt>|<set-expiresAt>(kotlin.Long?){}[0]
+    final var requires // dev.weft.server/DocumentBuilder.requires|{}requires[0]
+        final fun <get-requires>(): dev.weft.core/Requirements // dev.weft.server/DocumentBuilder.requires.<get-requires>|<get-requires>(){}[0]
+        final fun <set-requires>(dev.weft.core/Requirements) // dev.weft.server/DocumentBuilder.requires.<set-requires>|<set-requires>(dev.weft.core.Requirements){}[0]
+    final var theme // dev.weft.server/DocumentBuilder.theme|{}theme[0]
+        final fun <get-theme>(): dev.weft.core/ThemeSpec? // dev.weft.server/DocumentBuilder.theme.<get-theme>|<get-theme>(){}[0]
+        final fun <set-theme>(dev.weft.core/ThemeSpec?) // dev.weft.server/DocumentBuilder.theme.<set-theme>|<set-theme>(dev.weft.core.ThemeSpec?){}[0]
+
+    final fun computed(kotlin/String, kotlin/String) // dev.weft.server/DocumentBuilder.computed|computed(kotlin.String;kotlin.String){}[0]
+    final fun content(kotlin/Function1<dev.weft.server/NodesBuilder, kotlin/Unit>) // dev.weft.server/DocumentBuilder.content|content(kotlin.Function1<dev.weft.server.NodesBuilder,kotlin.Unit>){}[0]
+    final fun experiment(kotlin/String, dev.weft.core/Experiment) // dev.weft.server/DocumentBuilder.experiment|experiment(kotlin.String;dev.weft.core.Experiment){}[0]
+    final fun experiment(kotlin/String, kotlin/Array<out kotlin/Pair<kotlin/String, kotlin/Int>>...) // dev.weft.server/DocumentBuilder.experiment|experiment(kotlin.String;kotlin.Array<out|kotlin.Pair<kotlin.String,kotlin.Int>>...){}[0]
+    final fun icon(kotlin/String, kotlin/String) // dev.weft.server/DocumentBuilder.icon|icon(kotlin.String;kotlin.String){}[0]
+    final fun machine(kotlin/String, kotlin/String, kotlin/Function1<dev.weft.server/MachineBuilder, kotlin/Unit>) // dev.weft.server/DocumentBuilder.machine|machine(kotlin.String;kotlin.String;kotlin.Function1<dev.weft.server.MachineBuilder,kotlin.Unit>){}[0]
+    final fun meta(kotlin/Array<out kotlin/Pair<kotlin/String, kotlin/Any?>>...) // dev.weft.server/DocumentBuilder.meta|meta(kotlin.Array<out|kotlin.Pair<kotlin.String,kotlin.Any?>>...){}[0]
+    final fun onLoad(kotlin/Function1<dev.weft.server/ActionsBuilder, kotlin/Unit>) // dev.weft.server/DocumentBuilder.onLoad|onLoad(kotlin.Function1<dev.weft.server.ActionsBuilder,kotlin.Unit>){}[0]
+    final fun persist(kotlin/Array<out kotlin/String>...) // dev.weft.server/DocumentBuilder.persist|persist(kotlin.Array<out|kotlin.String>...){}[0]
+    final fun sensitive(kotlin/Array<out kotlin/String>...) // dev.weft.server/DocumentBuilder.sensitive|sensitive(kotlin.Array<out|kotlin.String>...){}[0]
+    final fun source(kotlin/String, dev.weft.core/DataSource) // dev.weft.server/DocumentBuilder.source|source(kotlin.String;dev.weft.core.DataSource){}[0]
+    final fun source(kotlin/String, kotlin/String, kotlin/String? = ..., kotlin/Long? = ..., kotlin/String? = ...) // dev.weft.server/DocumentBuilder.source|source(kotlin.String;kotlin.String;kotlin.String?;kotlin.Long?;kotlin.String?){}[0]
+    final fun state(kotlin/String, kotlin/Any?, kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ...) // dev.weft.server/DocumentBuilder.state|state(kotlin.String;kotlin.Any?;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean){}[0]
+    final fun strings(kotlin/String, kotlin/Array<out kotlin/Pair<kotlin/String, kotlin/String>>...) // dev.weft.server/DocumentBuilder.strings|strings(kotlin.String;kotlin.Array<out|kotlin.Pair<kotlin.String,kotlin.String>>...){}[0]
+    final fun template(kotlin/String, kotlin/Function1<dev.weft.server/NodesBuilder, kotlin/Unit>) // dev.weft.server/DocumentBuilder.template|template(kotlin.String;kotlin.Function1<dev.weft.server.NodesBuilder,kotlin.Unit>){}[0]
+    final fun timer(kotlin/String, kotlin/Long, kotlin/Int? = ..., kotlin/Boolean = ..., kotlin/Function1<dev.weft.server/ActionsBuilder, kotlin/Unit>) // dev.weft.server/DocumentBuilder.timer|timer(kotlin.String;kotlin.Long;kotlin.Int?;kotlin.Boolean;kotlin.Function1<dev.weft.server.ActionsBuilder,kotlin.Unit>){}[0]
+    final fun undoable(kotlin/Array<out kotlin/String>...) // dev.weft.server/DocumentBuilder.undoable|undoable(kotlin.Array<out|kotlin.String>...){}[0]
+    final fun watch(kotlin/String, kotlin/Function1<dev.weft.server/ActionsBuilder, kotlin/Unit>) // dev.weft.server/DocumentBuilder.watch|watch(kotlin.String;kotlin.Function1<dev.weft.server.ActionsBuilder,kotlin.Unit>){}[0]
+}
+
+final class dev.weft.server/HtmlRenderer { // dev.weft.server/HtmlRenderer|null[0]
+    constructor <init>(dev.weft.core/WeftSession) // dev.weft.server/HtmlRenderer.<init>|<init>(dev.weft.core.WeftSession){}[0]
+
+    final fun body(): kotlin/String // dev.weft.server/HtmlRenderer.body|body(){}[0]
+    final fun page(kotlin/String): kotlin/String // dev.weft.server/HtmlRenderer.page|page(kotlin.String){}[0]
+
+    final object Companion { // dev.weft.server/HtmlRenderer.Companion|null[0]
+        final fun esc(kotlin/String): kotlin/String // dev.weft.server/HtmlRenderer.Companion.esc|esc(kotlin.String){}[0]
+    }
+}
+
+final class dev.weft.server/LiveDocuments { // dev.weft.server/LiveDocuments|null[0]
+    constructor <init>(kotlin/Int = ..., kotlin/Function0<kotlin/Long> = ...) // dev.weft.server/LiveDocuments.<init>|<init>(kotlin.Int;kotlin.Function0<kotlin.Long>){}[0]
+
+    final fun changes(kotlin/String, kotlin/Long): kotlinx.coroutines.flow/Flow<dev.weft.core/Patch> // dev.weft.server/LiveDocuments.changes|changes(kotlin.String;kotlin.Long){}[0]
+    final fun current(kotlin/String): dev.weft.core/Document? // dev.weft.server/LiveDocuments.current|current(kotlin.String){}[0]
+    final fun patch(kotlin/String, kotlin/Long): dev.weft.core/Patch? // dev.weft.server/LiveDocuments.patch|patch(kotlin.String;kotlin.Long){}[0]
+    final fun publish(dev.weft.core/Document, kotlin.collections/Set<kotlin/String> = ..., kotlin/String = ...): dev.weft.core/Document // dev.weft.server/LiveDocuments.publish|publish(dev.weft.core.Document;kotlin.collections.Set<kotlin.String>;kotlin.String){}[0]
+    final fun remove(kotlin/String) // dev.weft.server/LiveDocuments.remove|remove(kotlin.String){}[0]
+}
+
+final class dev.weft.server/MachineBuilder { // dev.weft.server/MachineBuilder|null[0]
+    final fun state(kotlin/String, kotlin/Function1<dev.weft.server/StateBuilder, kotlin/Unit> = ...) // dev.weft.server/MachineBuilder.state|state(kotlin.String;kotlin.Function1<dev.weft.server.StateBuilder,kotlin.Unit>){}[0]
+}
+
+final class dev.weft.server/MemoryScreenStore : dev.weft.server/ScreenStore { // dev.weft.server/MemoryScreenStore|null[0]
+    constructor <init>() // dev.weft.server/MemoryScreenStore.<init>|<init>(){}[0]
+
+    final suspend fun count(kotlin/String, kotlin/String, kotlin.collections/Set<kotlin/String>, kotlin.collections/Set<kotlin/String>): dev.weft.server/RolloutCount // dev.weft.server/MemoryScreenStore.count|count(kotlin.String;kotlin.String;kotlin.collections.Set<kotlin.String>;kotlin.collections.Set<kotlin.String>){}[0]
+    final suspend fun history(kotlin/String, kotlin/Int): kotlin.collections/List<dev.weft.server/ScreenEvent> // dev.weft.server/MemoryScreenStore.history|history(kotlin.String;kotlin.Int){}[0]
+    final suspend fun load(kotlin/String): dev.weft.server/SavedScreen? // dev.weft.server/MemoryScreenStore.load|load(kotlin.String){}[0]
+    final suspend fun save(dev.weft.server/SavedScreen, dev.weft.server/ScreenEvent): kotlin/Boolean // dev.weft.server/MemoryScreenStore.save|save(dev.weft.server.SavedScreen;dev.weft.server.ScreenEvent){}[0]
+    final suspend fun versions(): kotlin.collections/Map<kotlin/String, kotlin/Long> // dev.weft.server/MemoryScreenStore.versions|versions(){}[0]
+}
+
+final class dev.weft.server/NodeBuilder : dev.weft.server/NodesBuilder { // dev.weft.server/NodeBuilder|null[0]
+    final var a11y // dev.weft.server/NodeBuilder.a11y|{}a11y[0]
+        final fun <get-a11y>(): dev.weft.core/Accessibility? // dev.weft.server/NodeBuilder.a11y.<get-a11y>|<get-a11y>(){}[0]
+        final fun <set-a11y>(dev.weft.core/Accessibility?) // dev.weft.server/NodeBuilder.a11y.<set-a11y>|<set-a11y>(dev.weft.core.Accessibility?){}[0]
+    final var animate // dev.weft.server/NodeBuilder.animate|{}animate[0]
+        final fun <get-animate>(): dev.weft.core/Motion? // dev.weft.server/NodeBuilder.animate.<get-animate>|<get-animate>(){}[0]
+        final fun <set-animate>(dev.weft.core/Motion?) // dev.weft.server/NodeBuilder.animate.<set-animate>|<set-animate>(dev.weft.core.Motion?){}[0]
+    final var id // dev.weft.server/NodeBuilder.id|{}id[0]
+        final fun <get-id>(): kotlin/String? // dev.weft.server/NodeBuilder.id.<get-id>|<get-id>(){}[0]
+        final fun <set-id>(kotlin/String?) // dev.weft.server/NodeBuilder.id.<set-id>|<set-id>(kotlin.String?){}[0]
+    final var track // dev.weft.server/NodeBuilder.track|{}track[0]
+        final fun <get-track>(): dev.weft.core/Tracking? // dev.weft.server/NodeBuilder.track.<get-track>|<get-track>(){}[0]
+        final fun <set-track>(dev.weft.core/Tracking?) // dev.weft.server/NodeBuilder.track.<set-track>|<set-track>(dev.weft.core.Tracking?){}[0]
+    final var visibleIf // dev.weft.server/NodeBuilder.visibleIf|{}visibleIf[0]
+        final fun <get-visibleIf>(): kotlin/String? // dev.weft.server/NodeBuilder.visibleIf.<get-visibleIf>|<get-visibleIf>(){}[0]
+        final fun <set-visibleIf>(kotlin/String?) // dev.weft.server/NodeBuilder.visibleIf.<set-visibleIf>|<set-visibleIf>(kotlin.String?){}[0]
+
+    final fun at(kotlin/String, kotlin.collections/Map<kotlin/String, kotlin/Any?> = ..., kotlin.collections/Map<kotlin/String, kotlin/Any?> = ...) // dev.weft.server/NodeBuilder.at|at(kotlin.String;kotlin.collections.Map<kotlin.String,kotlin.Any?>;kotlin.collections.Map<kotlin.String,kotlin.Any?>){}[0]
+    final fun fallback(kotlin/Function1<dev.weft.server/NodesBuilder, kotlin/Unit>) // dev.weft.server/NodeBuilder.fallback|fallback(kotlin.Function1<dev.weft.server.NodesBuilder,kotlin.Unit>){}[0]
+    final fun modifier(kotlin/Array<out kotlin/Pair<kotlin/String, kotlin/Any?>>...) // dev.weft.server/NodeBuilder.modifier|modifier(kotlin.Array<out|kotlin.Pair<kotlin.String,kotlin.Any?>>...){}[0]
+    final fun on(kotlin/String, kotlin/Function1<dev.weft.server/ActionsBuilder, kotlin/Unit>) // dev.weft.server/NodeBuilder.on|on(kotlin.String;kotlin.Function1<dev.weft.server.ActionsBuilder,kotlin.Unit>){}[0]
+    final fun onClick(kotlin/Function1<dev.weft.server/ActionsBuilder, kotlin/Unit>) // dev.weft.server/NodeBuilder.onClick|onClick(kotlin.Function1<dev.weft.server.ActionsBuilder,kotlin.Unit>){}[0]
+    final fun prop(kotlin/String, kotlin/Any?) // dev.weft.server/NodeBuilder.prop|prop(kotlin.String;kotlin.Any?){}[0]
+    final fun repeat(kotlin/String, kotlin/String = ..., kotlin/String? = ...) // dev.weft.server/NodeBuilder.repeat|repeat(kotlin.String;kotlin.String;kotlin.String?){}[0]
+    final fun rules(kotlin/Array<out kotlin.collections/Map<kotlin/String, kotlin/Any?>>...) // dev.weft.server/NodeBuilder.rules|rules(kotlin.Array<out|kotlin.collections.Map<kotlin.String,kotlin.Any?>>...){}[0]
+    final fun slot(kotlin/String, kotlin/Function1<dev.weft.server/NodesBuilder, kotlin/Unit>) // dev.weft.server/NodeBuilder.slot|slot(kotlin.String;kotlin.Function1<dev.weft.server.NodesBuilder,kotlin.Unit>){}[0]
+}
+
+final class dev.weft.server/RolloutCount { // dev.weft.server/RolloutCount|null[0]
+    constructor <init>(kotlin/Int, kotlin/Int) // dev.weft.server/RolloutCount.<init>|<init>(kotlin.Int;kotlin.Int){}[0]
+
+    final val failing // dev.weft.server/RolloutCount.failing|{}failing[0]
+        final fun <get-failing>(): kotlin/Int // dev.weft.server/RolloutCount.failing.<get-failing>|<get-failing>(){}[0]
+    final val served // dev.weft.server/RolloutCount.served|{}served[0]
+        final fun <get-served>(): kotlin/Int // dev.weft.server/RolloutCount.served.<get-served>|<get-served>(){}[0]
+
+    final fun component1(): kotlin/Int // dev.weft.server/RolloutCount.component1|component1(){}[0]
+    final fun component2(): kotlin/Int // dev.weft.server/RolloutCount.component2|component2(){}[0]
+    final fun copy(kotlin/Int = ..., kotlin/Int = ...): dev.weft.server/RolloutCount // dev.weft.server/RolloutCount.copy|copy(kotlin.Int;kotlin.Int){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // dev.weft.server/RolloutCount.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // dev.weft.server/RolloutCount.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // dev.weft.server/RolloutCount.toString|toString(){}[0]
+}
+
+final class dev.weft.server/RolloutGuard { // dev.weft.server/RolloutGuard|null[0]
+    constructor <init>(kotlin/Double = ..., kotlin/Int = ...) // dev.weft.server/RolloutGuard.<init>|<init>(kotlin.Double;kotlin.Int){}[0]
+
+    final val maxFailing // dev.weft.server/RolloutGuard.maxFailing|{}maxFailing[0]
+        final fun <get-maxFailing>(): kotlin/Double // dev.weft.server/RolloutGuard.maxFailing.<get-maxFailing>|<get-maxFailing>(){}[0]
+    final val minFailing // dev.weft.server/RolloutGuard.minFailing|{}minFailing[0]
+        final fun <get-minFailing>(): kotlin/Int // dev.weft.server/RolloutGuard.minFailing.<get-minFailing>|<get-minFailing>(){}[0]
+
+    final fun component1(): kotlin/Double // dev.weft.server/RolloutGuard.component1|component1(){}[0]
+    final fun component2(): kotlin/Int // dev.weft.server/RolloutGuard.component2|component2(){}[0]
+    final fun copy(kotlin/Double = ..., kotlin/Int = ...): dev.weft.server/RolloutGuard // dev.weft.server/RolloutGuard.copy|copy(kotlin.Double;kotlin.Int){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // dev.weft.server/RolloutGuard.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // dev.weft.server/RolloutGuard.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // dev.weft.server/RolloutGuard.toString|toString(){}[0]
+}
+
+final class dev.weft.server/RolloutStatus { // dev.weft.server/RolloutStatus|null[0]
+    constructor <init>(dev.weft.core/Document, kotlin/Double, kotlin/Int, kotlin/Int) // dev.weft.server/RolloutStatus.<init>|<init>(dev.weft.core.Document;kotlin.Double;kotlin.Int;kotlin.Int){}[0]
+
+    final val candidate // dev.weft.server/RolloutStatus.candidate|{}candidate[0]
+        final fun <get-candidate>(): dev.weft.core/Document // dev.weft.server/RolloutStatus.candidate.<get-candidate>|<get-candidate>(){}[0]
+    final val failing // dev.weft.server/RolloutStatus.failing|{}failing[0]
+        final fun <get-failing>(): kotlin/Int // dev.weft.server/RolloutStatus.failing.<get-failing>|<get-failing>(){}[0]
+    final val percent // dev.weft.server/RolloutStatus.percent|{}percent[0]
+        final fun <get-percent>(): kotlin/Double // dev.weft.server/RolloutStatus.percent.<get-percent>|<get-percent>(){}[0]
+    final val served // dev.weft.server/RolloutStatus.served|{}served[0]
+        final fun <get-served>(): kotlin/Int // dev.weft.server/RolloutStatus.served.<get-served>|<get-served>(){}[0]
+
+    final fun component1(): dev.weft.core/Document // dev.weft.server/RolloutStatus.component1|component1(){}[0]
+    final fun component2(): kotlin/Double // dev.weft.server/RolloutStatus.component2|component2(){}[0]
+    final fun component3(): kotlin/Int // dev.weft.server/RolloutStatus.component3|component3(){}[0]
+    final fun component4(): kotlin/Int // dev.weft.server/RolloutStatus.component4|component4(){}[0]
+    final fun copy(dev.weft.core/Document = ..., kotlin/Double = ..., kotlin/Int = ..., kotlin/Int = ...): dev.weft.server/RolloutStatus // dev.weft.server/RolloutStatus.copy|copy(dev.weft.core.Document;kotlin.Double;kotlin.Int;kotlin.Int){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // dev.weft.server/RolloutStatus.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // dev.weft.server/RolloutStatus.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // dev.weft.server/RolloutStatus.toString|toString(){}[0]
+}
+
+final class dev.weft.server/Rollouts { // dev.weft.server/Rollouts|null[0]
+    constructor <init>(dev.weft.server/LiveDocuments = ..., dev.weft.server/RolloutGuard? = ..., kotlin/Function2<kotlin/String, kotlin/String, kotlin/Unit> = ...) // dev.weft.server/Rollouts.<init>|<init>(dev.weft.server.LiveDocuments;dev.weft.server.RolloutGuard?;kotlin.Function2<kotlin.String,kotlin.String,kotlin.Unit>){}[0]
+
+    final fun changes(kotlin/String, kotlin/String?, kotlin/Long): kotlinx.coroutines.flow/Flow<dev.weft.core/Patch> // dev.weft.server/Rollouts.changes|changes(kotlin.String;kotlin.String?;kotlin.Long){}[0]
+    final fun current(kotlin/String, kotlin/String?): dev.weft.core/Document? // dev.weft.server/Rollouts.current|current(kotlin.String;kotlin.String?){}[0]
+    final fun finish(kotlin/String): kotlin/Boolean // dev.weft.server/Rollouts.finish|finish(kotlin.String){}[0]
+    final fun included(kotlin/String, kotlin/String?): kotlin/Boolean // dev.weft.server/Rollouts.included|included(kotlin.String;kotlin.String?){}[0]
+    final fun percent(kotlin/String, kotlin/Number): kotlin/Boolean // dev.weft.server/Rollouts.percent|percent(kotlin.String;kotlin.Number){}[0]
+    final fun problem(dev.weft.core/ProblemReport, kotlin/String): kotlin/Boolean // dev.weft.server/Rollouts.problem|problem(dev.weft.core.ProblemReport;kotlin.String){}[0]
+    final fun publish(dev.weft.core/Document, kotlin.collections/Set<kotlin/String> = ...): dev.weft.core/Document // dev.weft.server/Rollouts.publish|publish(dev.weft.core.Document;kotlin.collections.Set<kotlin.String>){}[0]
+    final fun rollback(kotlin/String): kotlin/Boolean // dev.weft.server/Rollouts.rollback|rollback(kotlin.String){}[0]
+    final fun start(dev.weft.core/Document, kotlin/Number, kotlin/String = ..., kotlin.collections/Set<kotlin/String> = ...) // dev.weft.server/Rollouts.start|start(dev.weft.core.Document;kotlin.Number;kotlin.String;kotlin.collections.Set<kotlin.String>){}[0]
+    final fun status(kotlin/String): dev.weft.server/RolloutStatus? // dev.weft.server/Rollouts.status|status(kotlin.String){}[0]
+
+    final object Companion { // dev.weft.server/Rollouts.Companion|null[0]
+        final const val SAMPLE // dev.weft.server/Rollouts.Companion.SAMPLE|{}SAMPLE[0]
+            final fun <get-SAMPLE>(): kotlin/Int // dev.weft.server/Rollouts.Companion.SAMPLE.<get-SAMPLE>|<get-SAMPLE>(){}[0]
+    }
+}
+
+final class dev.weft.server/SavedRollout { // dev.weft.server/SavedRollout|null[0]
+    constructor <init>(dev.weft.core/Document, kotlin/Double, kotlin/String, kotlin.collections/Set<kotlin/String> = ..., kotlin/String) // dev.weft.server/SavedRollout.<init>|<init>(dev.weft.core.Document;kotlin.Double;kotlin.String;kotlin.collections.Set<kotlin.String>;kotlin.String){}[0]
+
+    final val document // dev.weft.server/SavedRollout.document|{}document[0]
+        final fun <get-document>(): dev.weft.core/Document // dev.weft.server/SavedRollout.document.<get-document>|<get-document>(){}[0]
+    final val name // dev.weft.server/SavedRollout.name|{}name[0]
+        final fun <get-name>(): kotlin/String // dev.weft.server/SavedRollout.name.<get-name>|<get-name>(){}[0]
+    final val percent // dev.weft.server/SavedRollout.percent|{}percent[0]
+        final fun <get-percent>(): kotlin/Double // dev.weft.server/SavedRollout.percent.<get-percent>|<get-percent>(){}[0]
+    final val push // dev.weft.server/SavedRollout.push|{}push[0]
+        final fun <get-push>(): kotlin.collections/Set<kotlin/String> // dev.weft.server/SavedRollout.push.<get-push>|<get-push>(){}[0]
+    final val token // dev.weft.server/SavedRollout.token|{}token[0]
+        final fun <get-token>(): kotlin/String // dev.weft.server/SavedRollout.token.<get-token>|<get-token>(){}[0]
+
+    final fun component1(): dev.weft.core/Document // dev.weft.server/SavedRollout.component1|component1(){}[0]
+    final fun component2(): kotlin/Double // dev.weft.server/SavedRollout.component2|component2(){}[0]
+    final fun component3(): kotlin/String // dev.weft.server/SavedRollout.component3|component3(){}[0]
+    final fun component4(): kotlin.collections/Set<kotlin/String> // dev.weft.server/SavedRollout.component4|component4(){}[0]
+    final fun component5(): kotlin/String // dev.weft.server/SavedRollout.component5|component5(){}[0]
+    final fun copy(dev.weft.core/Document = ..., kotlin/Double = ..., kotlin/String = ..., kotlin.collections/Set<kotlin/String> = ..., kotlin/String = ...): dev.weft.server/SavedRollout // dev.weft.server/SavedRollout.copy|copy(dev.weft.core.Document;kotlin.Double;kotlin.String;kotlin.collections.Set<kotlin.String>;kotlin.String){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // dev.weft.server/SavedRollout.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // dev.weft.server/SavedRollout.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // dev.weft.server/SavedRollout.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<dev.weft.server/SavedRollout> { // dev.weft.server/SavedRollout.$serializer|null[0]
+        final val descriptor // dev.weft.server/SavedRollout.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // dev.weft.server/SavedRollout.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // dev.weft.server/SavedRollout.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): dev.weft.server/SavedRollout // dev.weft.server/SavedRollout.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, dev.weft.server/SavedRollout) // dev.weft.server/SavedRollout.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;dev.weft.server.SavedRollout){}[0]
+    }
+
+    final object Companion { // dev.weft.server/SavedRollout.Companion|null[0]
+        final val $childSerializers // dev.weft.server/SavedRollout.Companion.$childSerializers|{}$childSerializers[0]
+
+        final fun serializer(): kotlinx.serialization/KSerializer<dev.weft.server/SavedRollout> // dev.weft.server/SavedRollout.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class dev.weft.server/SavedRollouts { // dev.weft.server/SavedRollouts|null[0]
+    constructor <init>(dev.weft.server/ScreenStore, dev.weft.server/RolloutGuard? = ..., kotlin/Function0<kotlin/Long> = ..., kotlin/Function2<kotlin/String, kotlin/String, kotlin/Unit> = ...) // dev.weft.server/SavedRollouts.<init>|<init>(dev.weft.server.ScreenStore;dev.weft.server.RolloutGuard?;kotlin.Function0<kotlin.Long>;kotlin.Function2<kotlin.String,kotlin.String,kotlin.Unit>){}[0]
+
+    final val screens // dev.weft.server/SavedRollouts.screens|{}screens[0]
+        final fun <get-screens>(): kotlin.collections/List<dev.weft.server/SavedScreen> // dev.weft.server/SavedRollouts.screens.<get-screens>|<get-screens>(){}[0]
+
+    final fun changes(kotlin/String, kotlin/String?, kotlin/Long): kotlinx.coroutines.flow/Flow<dev.weft.core/Patch> // dev.weft.server/SavedRollouts.changes|changes(kotlin.String;kotlin.String?;kotlin.Long){}[0]
+    final fun current(kotlin/String, kotlin/String?): dev.weft.core/Document? // dev.weft.server/SavedRollouts.current|current(kotlin.String;kotlin.String?){}[0]
+    final fun follow(kotlinx.coroutines/CoroutineScope, kotlin.time/Duration = ..., kotlin/Function1<kotlin/Exception, kotlin/Unit> = ...): kotlinx.coroutines/Job // dev.weft.server/SavedRollouts.follow|follow(kotlinx.coroutines.CoroutineScope;kotlin.time.Duration;kotlin.Function1<kotlin.Exception,kotlin.Unit>){}[0]
+    final fun included(kotlin/String, kotlin/String?): kotlin/Boolean // dev.weft.server/SavedRollouts.included|included(kotlin.String;kotlin.String?){}[0]
+    final suspend fun finish(kotlin/String, kotlin/String = ...): kotlin/Boolean // dev.weft.server/SavedRollouts.finish|finish(kotlin.String;kotlin.String){}[0]
+    final suspend fun history(kotlin/String, kotlin/Int = ...): kotlin.collections/List<dev.weft.server/ScreenEvent> // dev.weft.server/SavedRollouts.history|history(kotlin.String;kotlin.Int){}[0]
+    final suspend fun percent(kotlin/String, kotlin/Number, kotlin/String = ...): kotlin/Boolean // dev.weft.server/SavedRollouts.percent|percent(kotlin.String;kotlin.Number;kotlin.String){}[0]
+    final suspend fun problem(dev.weft.core/ProblemReport, kotlin/String): kotlin/Boolean // dev.weft.server/SavedRollouts.problem|problem(dev.weft.core.ProblemReport;kotlin.String){}[0]
+    final suspend fun publish(dev.weft.core/Document, kotlin.collections/Set<kotlin/String> = ..., kotlin/String = ...): dev.weft.core/Document // dev.weft.server/SavedRollouts.publish|publish(dev.weft.core.Document;kotlin.collections.Set<kotlin.String>;kotlin.String){}[0]
+    final suspend fun rollback(kotlin/String, kotlin/String = ..., kotlin/String = ...): kotlin/Boolean // dev.weft.server/SavedRollouts.rollback|rollback(kotlin.String;kotlin.String;kotlin.String){}[0]
+    final suspend fun start(dev.weft.core/Document, kotlin/Number, kotlin/String = ..., kotlin.collections/Set<kotlin/String> = ..., kotlin/String = ...) // dev.weft.server/SavedRollouts.start|start(dev.weft.core.Document;kotlin.Number;kotlin.String;kotlin.collections.Set<kotlin.String>;kotlin.String){}[0]
+    final suspend fun status(kotlin/String): dev.weft.server/RolloutStatus? // dev.weft.server/SavedRollouts.status|status(kotlin.String){}[0]
+    final suspend fun sync() // dev.weft.server/SavedRollouts.sync|sync(){}[0]
+}
+
+final class dev.weft.server/SavedScreen { // dev.weft.server/SavedScreen|null[0]
+    constructor <init>(dev.weft.core/Document, kotlin.collections/Set<kotlin/String> = ..., dev.weft.server/SavedRollout? = ..., kotlin/Long = ...) // dev.weft.server/SavedScreen.<init>|<init>(dev.weft.core.Document;kotlin.collections.Set<kotlin.String>;dev.weft.server.SavedRollout?;kotlin.Long){}[0]
+
+    final val id // dev.weft.server/SavedScreen.id|{}id[0]
+        final fun <get-id>(): kotlin/String // dev.weft.server/SavedScreen.id.<get-id>|<get-id>(){}[0]
+    final val next // dev.weft.server/SavedScreen.next|{}next[0]
+        final fun <get-next>(): dev.weft.server/SavedRollout? // dev.weft.server/SavedScreen.next.<get-next>|<get-next>(){}[0]
+    final val published // dev.weft.server/SavedScreen.published|{}published[0]
+        final fun <get-published>(): dev.weft.core/Document // dev.weft.server/SavedScreen.published.<get-published>|<get-published>(){}[0]
+    final val push // dev.weft.server/SavedScreen.push|{}push[0]
+        final fun <get-push>(): kotlin.collections/Set<kotlin/String> // dev.weft.server/SavedScreen.push.<get-push>|<get-push>(){}[0]
+    final val version // dev.weft.server/SavedScreen.version|{}version[0]
+        final fun <get-version>(): kotlin/Long // dev.weft.server/SavedScreen.version.<get-version>|<get-version>(){}[0]
+
+    final fun component1(): dev.weft.core/Document // dev.weft.server/SavedScreen.component1|component1(){}[0]
+    final fun component2(): kotlin.collections/Set<kotlin/String> // dev.weft.server/SavedScreen.component2|component2(){}[0]
+    final fun component3(): dev.weft.server/SavedRollout? // dev.weft.server/SavedScreen.component3|component3(){}[0]
+    final fun component4(): kotlin/Long // dev.weft.server/SavedScreen.component4|component4(){}[0]
+    final fun copy(dev.weft.core/Document = ..., kotlin.collections/Set<kotlin/String> = ..., dev.weft.server/SavedRollout? = ..., kotlin/Long = ...): dev.weft.server/SavedScreen // dev.weft.server/SavedScreen.copy|copy(dev.weft.core.Document;kotlin.collections.Set<kotlin.String>;dev.weft.server.SavedRollout?;kotlin.Long){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // dev.weft.server/SavedScreen.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // dev.weft.server/SavedScreen.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // dev.weft.server/SavedScreen.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<dev.weft.server/SavedScreen> { // dev.weft.server/SavedScreen.$serializer|null[0]
+        final val descriptor // dev.weft.server/SavedScreen.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // dev.weft.server/SavedScreen.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // dev.weft.server/SavedScreen.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): dev.weft.server/SavedScreen // dev.weft.server/SavedScreen.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, dev.weft.server/SavedScreen) // dev.weft.server/SavedScreen.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;dev.weft.server.SavedScreen){}[0]
+    }
+
+    final object Companion { // dev.weft.server/SavedScreen.Companion|null[0]
+        final val $childSerializers // dev.weft.server/SavedScreen.Companion.$childSerializers|{}$childSerializers[0]
+
+        final fun serializer(): kotlinx.serialization/KSerializer<dev.weft.server/SavedScreen> // dev.weft.server/SavedScreen.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class dev.weft.server/ScreenEvent { // dev.weft.server/ScreenEvent|null[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin/String, kotlin/Long, kotlin/String = ..., dev.weft.core/Document? = ...) // dev.weft.server/ScreenEvent.<init>|<init>(kotlin.String;kotlin.String;kotlin.String;kotlin.Long;kotlin.String;dev.weft.core.Document?){}[0]
+
+    final val action // dev.weft.server/ScreenEvent.action|{}action[0]
+        final fun <get-action>(): kotlin/String // dev.weft.server/ScreenEvent.action.<get-action>|<get-action>(){}[0]
+    final val at // dev.weft.server/ScreenEvent.at|{}at[0]
+        final fun <get-at>(): kotlin/Long // dev.weft.server/ScreenEvent.at.<get-at>|<get-at>(){}[0]
+    final val by // dev.weft.server/ScreenEvent.by|{}by[0]
+        final fun <get-by>(): kotlin/String // dev.weft.server/ScreenEvent.by.<get-by>|<get-by>(){}[0]
+    final val detail // dev.weft.server/ScreenEvent.detail|{}detail[0]
+        final fun <get-detail>(): kotlin/String // dev.weft.server/ScreenEvent.detail.<get-detail>|<get-detail>(){}[0]
+    final val document // dev.weft.server/ScreenEvent.document|{}document[0]
+        final fun <get-document>(): dev.weft.core/Document? // dev.weft.server/ScreenEvent.document.<get-document>|<get-document>(){}[0]
+    final val screen // dev.weft.server/ScreenEvent.screen|{}screen[0]
+        final fun <get-screen>(): kotlin/String // dev.weft.server/ScreenEvent.screen.<get-screen>|<get-screen>(){}[0]
+
+    final fun component1(): kotlin/String // dev.weft.server/ScreenEvent.component1|component1(){}[0]
+    final fun component2(): kotlin/String // dev.weft.server/ScreenEvent.component2|component2(){}[0]
+    final fun component3(): kotlin/String // dev.weft.server/ScreenEvent.component3|component3(){}[0]
+    final fun component4(): kotlin/Long // dev.weft.server/ScreenEvent.component4|component4(){}[0]
+    final fun component5(): kotlin/String // dev.weft.server/ScreenEvent.component5|component5(){}[0]
+    final fun component6(): dev.weft.core/Document? // dev.weft.server/ScreenEvent.component6|component6(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/Long = ..., kotlin/String = ..., dev.weft.core/Document? = ...): dev.weft.server/ScreenEvent // dev.weft.server/ScreenEvent.copy|copy(kotlin.String;kotlin.String;kotlin.String;kotlin.Long;kotlin.String;dev.weft.core.Document?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // dev.weft.server/ScreenEvent.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // dev.weft.server/ScreenEvent.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // dev.weft.server/ScreenEvent.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<dev.weft.server/ScreenEvent> { // dev.weft.server/ScreenEvent.$serializer|null[0]
+        final val descriptor // dev.weft.server/ScreenEvent.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // dev.weft.server/ScreenEvent.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // dev.weft.server/ScreenEvent.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): dev.weft.server/ScreenEvent // dev.weft.server/ScreenEvent.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, dev.weft.server/ScreenEvent) // dev.weft.server/ScreenEvent.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;dev.weft.server.ScreenEvent){}[0]
+    }
+
+    final object Companion { // dev.weft.server/ScreenEvent.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<dev.weft.server/ScreenEvent> // dev.weft.server/ScreenEvent.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class dev.weft.server/StateBuilder { // dev.weft.server/StateBuilder|null[0]
+    final fun after(kotlin/Long, kotlin/String) // dev.weft.server/StateBuilder.after|after(kotlin.Long;kotlin.String){}[0]
+    final fun entry(kotlin/Function1<dev.weft.server/ActionsBuilder, kotlin/Unit>) // dev.weft.server/StateBuilder.entry|entry(kotlin.Function1<dev.weft.server.ActionsBuilder,kotlin.Unit>){}[0]
+    final fun exit(kotlin/Function1<dev.weft.server/ActionsBuilder, kotlin/Unit>) // dev.weft.server/StateBuilder.exit|exit(kotlin.Function1<dev.weft.server.ActionsBuilder,kotlin.Unit>){}[0]
+    final fun on(kotlin/String, kotlin/String, kotlin/String? = ..., kotlin/Function1<dev.weft.server/ActionsBuilder, kotlin/Unit> = ...) // dev.weft.server/StateBuilder.on|on(kotlin.String;kotlin.String;kotlin.String?;kotlin.Function1<dev.weft.server.ActionsBuilder,kotlin.Unit>){}[0]
+}
+
+open class dev.weft.server/NodesBuilder { // dev.weft.server/NodesBuilder|null[0]
+    final fun <#A1: kotlin/Any> node(dev.weft.core/TypedComponent<#A1>, #A1, kotlin/Array<out kotlin/Pair<kotlin/String, kotlin/String>>..., kotlin/Function1<dev.weft.server/NodeBuilder, kotlin/Unit> = ...) // dev.weft.server/NodesBuilder.node|node(dev.weft.core.TypedComponent<0:0>;0:0;kotlin.Array<out|kotlin.Pair<kotlin.String,kotlin.String>>...;kotlin.Function1<dev.weft.server.NodeBuilder,kotlin.Unit>){0§<kotlin.Any>}[0]
+    final fun <#A1: kotlin/Any> node(dev.weft.core/TypedComponent<#A1>, #A1, kotlin/Function1<dev.weft.server/NodeBuilder, kotlin/Unit> = ...) // dev.weft.server/NodesBuilder.node|node(dev.weft.core.TypedComponent<0:0>;0:0;kotlin.Function1<dev.weft.server.NodeBuilder,kotlin.Unit>){0§<kotlin.Any>}[0]
+    final fun box(kotlin/String? = ..., kotlin/Function1<dev.weft.server/NodeBuilder, kotlin/Unit>) // dev.weft.server/NodesBuilder.box|box(kotlin.String?;kotlin.Function1<dev.weft.server.NodeBuilder,kotlin.Unit>){}[0]
+    final fun button(kotlin/String, kotlin/String? = ..., kotlin/String? = ..., kotlin/Function1<dev.weft.server/NodeBuilder, kotlin/Unit>) // dev.weft.server/NodesBuilder.button|button(kotlin.String;kotlin.String?;kotlin.String?;kotlin.Function1<dev.weft.server.NodeBuilder,kotlin.Unit>){}[0]
+    final fun calendar(kotlin/String, kotlin.collections/List<kotlin/Any?>? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Function1<dev.weft.server/NodeBuilder, kotlin/Unit> = ...) // dev.weft.server/NodesBuilder.calendar|calendar(kotlin.String;kotlin.collections.List<kotlin.Any?>?;kotlin.String?;kotlin.String?;kotlin.Function1<dev.weft.server.NodeBuilder,kotlin.Unit>){}[0]
+    final fun card(kotlin/String? = ..., kotlin/Number? = ..., kotlin/Function1<dev.weft.server/NodeBuilder, kotlin/Unit>) // dev.weft.server/NodesBuilder.card|card(kotlin.String?;kotlin.Number?;kotlin.Function1<dev.weft.server.NodeBuilder,kotlin.Unit>){}[0]
+    final fun chips(kotlin/String, kotlin.collections/List<kotlin/Any?>, kotlin/Boolean? = ..., kotlin/Function1<dev.weft.server/NodeBuilder, kotlin/Unit> = ...) // dev.weft.server/NodesBuilder.chips|chips(kotlin.String;kotlin.collections.List<kotlin.Any?>;kotlin.Boolean?;kotlin.Function1<dev.weft.server.NodeBuilder,kotlin.Unit>){}[0]
+    final fun column(kotlin/Number? = ..., kotlin/String? = ..., kotlin/Boolean? = ..., kotlin/Function1<dev.weft.server/NodeBuilder, kotlin/Unit>) // dev.weft.server/NodesBuilder.column|column(kotlin.Number?;kotlin.String?;kotlin.Boolean?;kotlin.Function1<dev.weft.server.NodeBuilder,kotlin.Unit>){}[0]
+    final fun divider() // dev.weft.server/NodesBuilder.divider|divider(){}[0]
+    final fun flowRow(kotlin/Number? = ..., kotlin/Function1<dev.weft.server/NodeBuilder, kotlin/Unit>) // dev.weft.server/NodesBuilder.flowRow|flowRow(kotlin.Number?;kotlin.Function1<dev.weft.server.NodeBuilder,kotlin.Unit>){}[0]
+    final fun form(kotlin/String, kotlin/Number? = ..., kotlin/Function1<dev.weft.server/NodeBuilder, kotlin/Unit>) // dev.weft.server/NodesBuilder.form|form(kotlin.String;kotlin.Number?;kotlin.Function1<dev.weft.server.NodeBuilder,kotlin.Unit>){}[0]
+    final fun grid(kotlin/Int? = ..., kotlin/Number? = ..., kotlin/Number? = ..., kotlin/Function1<dev.weft.server/NodeBuilder, kotlin/Unit>) // dev.weft.server/NodesBuilder.grid|grid(kotlin.Int?;kotlin.Number?;kotlin.Number?;kotlin.Function1<dev.weft.server.NodeBuilder,kotlin.Unit>){}[0]
+    final fun icon(kotlin/String, kotlin/String? = ..., kotlin/Function1<dev.weft.server/NodeBuilder, kotlin/Unit> = ...) // dev.weft.server/NodesBuilder.icon|icon(kotlin.String;kotlin.String?;kotlin.Function1<dev.weft.server.NodeBuilder,kotlin.Unit>){}[0]
+    final fun iconButton(kotlin/String, kotlin/String, kotlin/Function1<dev.weft.server/NodeBuilder, kotlin/Unit>) // dev.weft.server/NodesBuilder.iconButton|iconButton(kotlin.String;kotlin.String;kotlin.Function1<dev.weft.server.NodeBuilder,kotlin.Unit>){}[0]
+    final fun image(kotlin/String, kotlin/String, kotlin/Function1<dev.weft.server/NodeBuilder, kotlin/Unit> = ...) // dev.weft.server/NodesBuilder.image|image(kotlin.String;kotlin.String;kotlin.Function1<dev.weft.server.NodeBuilder,kotlin.Unit>){}[0]
+    final fun lazyColumn(kotlin/Number? = ..., kotlin/Number? = ..., kotlin/Function1<dev.weft.server/NodeBuilder, kotlin/Unit>) // dev.weft.server/NodesBuilder.lazyColumn|lazyColumn(kotlin.Number?;kotlin.Number?;kotlin.Function1<dev.weft.server.NodeBuilder,kotlin.Unit>){}[0]
+    final fun markdown(kotlin/String, kotlin/Function1<dev.weft.server/NodeBuilder, kotlin/Unit> = ...) // dev.weft.server/NodesBuilder.markdown|markdown(kotlin.String;kotlin.Function1<dev.weft.server.NodeBuilder,kotlin.Unit>){}[0]
+    final fun node(kotlin/String, kotlin/Array<out kotlin/Pair<kotlin/String, kotlin/Any?>>..., kotlin/Function1<dev.weft.server/NodeBuilder, kotlin/Unit> = ...) // dev.weft.server/NodesBuilder.node|node(kotlin.String;kotlin.Array<out|kotlin.Pair<kotlin.String,kotlin.Any?>>...;kotlin.Function1<dev.weft.server.NodeBuilder,kotlin.Unit>){}[0]
+    final fun qrCode(kotlin/String, kotlin/String? = ..., kotlin/Number? = ...) // dev.weft.server/NodesBuilder.qrCode|qrCode(kotlin.String;kotlin.String?;kotlin.Number?){}[0]
+    final fun reorderable(kotlin/String, kotlin/Number? = ..., kotlin/Function1<dev.weft.server/NodeBuilder, kotlin/Unit>) // dev.weft.server/NodesBuilder.reorderable|reorderable(kotlin.String;kotlin.Number?;kotlin.Function1<dev.weft.server.NodeBuilder,kotlin.Unit>){}[0]
+    final fun row(kotlin/Number? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Function1<dev.weft.server/NodeBuilder, kotlin/Unit>) // dev.weft.server/NodesBuilder.row|row(kotlin.Number?;kotlin.String?;kotlin.String?;kotlin.Function1<dev.weft.server.NodeBuilder,kotlin.Unit>){}[0]
+    final fun scaffold(kotlin/Function1<dev.weft.server/NodeBuilder, kotlin/Unit>) // dev.weft.server/NodesBuilder.scaffold|scaffold(kotlin.Function1<dev.weft.server.NodeBuilder,kotlin.Unit>){}[0]
+    final fun section(kotlin/String, kotlin/Function1<dev.weft.server/NodeBuilder, kotlin/Unit>) // dev.weft.server/NodesBuilder.section|section(kotlin.String;kotlin.Function1<dev.weft.server.NodeBuilder,kotlin.Unit>){}[0]
+    final fun sections(kotlin/Number? = ..., kotlin/Function1<dev.weft.server/NodeBuilder, kotlin/Unit>) // dev.weft.server/NodesBuilder.sections|sections(kotlin.Number?;kotlin.Function1<dev.weft.server.NodeBuilder,kotlin.Unit>){}[0]
+    final fun spacer(kotlin/Number? = ...) // dev.weft.server/NodesBuilder.spacer|spacer(kotlin.Number?){}[0]
+    final fun tabs(kotlin/String, kotlin.collections/List<kotlin/String>, kotlin/Function1<dev.weft.server/NodeBuilder, kotlin/Unit>) // dev.weft.server/NodesBuilder.tabs|tabs(kotlin.String;kotlin.collections.List<kotlin.String>;kotlin.Function1<dev.weft.server.NodeBuilder,kotlin.Unit>){}[0]
+    final fun text(kotlin/String, kotlin/String? = ..., kotlin/String? = ..., kotlin/Function1<dev.weft.server/NodeBuilder, kotlin/Unit> = ...) // dev.weft.server/NodesBuilder.text|text(kotlin.String;kotlin.String?;kotlin.String?;kotlin.Function1<dev.weft.server.NodeBuilder,kotlin.Unit>){}[0]
+    final fun textField(kotlin/String, kotlin/String, kotlin/String? = ..., kotlin/Function1<dev.weft.server/NodeBuilder, kotlin/Unit> = ...) // dev.weft.server/NodesBuilder.textField|textField(kotlin.String;kotlin.String;kotlin.String?;kotlin.Function1<dev.weft.server.NodeBuilder,kotlin.Unit>){}[0]
+    final fun toggle(kotlin/String, kotlin/String, kotlin/Function1<dev.weft.server/NodeBuilder, kotlin/Unit> = ...) // dev.weft.server/NodesBuilder.toggle|toggle(kotlin.String;kotlin.String;kotlin.Function1<dev.weft.server.NodeBuilder,kotlin.Unit>){}[0]
+    final fun topBar(kotlin/String, kotlin/Function1<dev.weft.server/NodeBuilder, kotlin/Unit> = ...) // dev.weft.server/NodesBuilder.topBar|topBar(kotlin.String;kotlin.Function1<dev.weft.server.NodeBuilder,kotlin.Unit>){}[0]
+    final fun use(kotlin/String, kotlin/Array<out kotlin/Pair<kotlin/String, kotlin/Any?>>..., kotlin/Function1<dev.weft.server/NodeBuilder, kotlin/Unit> = ...) // dev.weft.server/NodesBuilder.use|use(kotlin.String;kotlin.Array<out|kotlin.Pair<kotlin.String,kotlin.Any?>>...;kotlin.Function1<dev.weft.server.NodeBuilder,kotlin.Unit>){}[0]
+    final fun video(kotlin/String, kotlin/String? = ..., kotlin/String? = ...) // dev.weft.server/NodesBuilder.video|video(kotlin.String;kotlin.String?;kotlin.String?){}[0]
+}
+
+final fun (dev.weft.core/Document).dev.weft.server/toKotlin(kotlin/String = ...): kotlin/String // dev.weft.server/toKotlin|toKotlin@dev.weft.core.Document(kotlin.String){}[0]
+final fun dev.weft.server/actionsOf(kotlin/Function1<dev.weft.server/ActionsBuilder, kotlin/Unit>): kotlin.collections/List<dev.weft.core/Action> // dev.weft.server/actionsOf|actionsOf(kotlin.Function1<dev.weft.server.ActionsBuilder,kotlin.Unit>){}[0]
+final fun dev.weft.server/check(kotlin/String, kotlin/String): kotlin.collections/Map<kotlin/String, kotlin/Any?> // dev.weft.server/check|check(kotlin.String;kotlin.String){}[0]
+final fun dev.weft.server/document(kotlin/String, kotlin/Long = ..., kotlin/Function1<dev.weft.server/DocumentBuilder, kotlin/Unit>): dev.weft.core/Document // dev.weft.server/document|document(kotlin.String;kotlin.Long;kotlin.Function1<dev.weft.server.DocumentBuilder,kotlin.Unit>){}[0]
+final fun dev.weft.server/rule(kotlin/String, kotlin/String? = ..., kotlin/Any? = ...): kotlin.collections/Map<kotlin/String, kotlin/Any?> // dev.weft.server/rule|rule(kotlin.String;kotlin.String?;kotlin.Any?){}[0]

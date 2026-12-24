@@ -119,8 +119,30 @@ The new version is taken back when at least 5 people, and 5% of those who have i
 `RolloutGuard`. Take `userId` from your login, never from the request, or anyone could stop a rollout. Use one id per person: people without
 one always get the published version.
 
-Everything is in memory. After a restart, make the same `publish` and `start` calls again. With several servers, make them on each one; every
-server counts problems on its own.
+`Rollouts` keeps everything in memory. After a restart, make the same `publish` and `start` calls again. With several servers, make them on
+each one; every server counts problems on its own. Or save them:
+
+## Save screens and rollouts
+
+`SavedRollouts` does the same with a database behind it. Screens and rollouts survive a restart, all servers show the same thing, and they
+count problems together. `weft-postgres` has the store; bring your own driver and connection pool.
+```kotlin
+val store = PostgresScreenStore(dataSource)
+val rollouts = SavedRollouts(store, onRollback = { screen, why -> alert("$screen was rolled back: $why") })
+
+store.createTables()              // Or run PostgresScreenStore.SCHEMA with your migration tool
+rollouts.sync()                   // Load everything before serving
+rollouts.follow(scope) { log(it) } // Then pick up what other servers do, once a second
+
+rollouts.publish(shop(), by = "ann")
+rollouts.start(newShop(), 5, by = "ann")
+rollouts.history("shop")          // Who did what, the newest first
+```
+Serve `current` and `changes` as above. Reading a screen never waits for the database: if it is down, each server keeps showing what it has,
+and only changes fail. A `publish` with the same content as before does nothing, so it is safe to call at every start.
+
+User ids are saved as hashes, only while a rollout runs. That is still personal data in most places, since anyone who can guess an id can
+check for it. For another database, implement `ScreenStore`; `MemoryScreenStore` is there for tests.
 
 ## Your own components
 

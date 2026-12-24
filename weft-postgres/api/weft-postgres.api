@@ -1,0 +1,16 @@
+public final class dev/weft/postgres/PostgresScreenStore : dev/weft/server/ScreenStore {
+	public static final field Companion Ldev/weft/postgres/PostgresScreenStore$Companion;
+	public static final field SCHEMA Ljava/lang/String;
+	public fun <init> (Ljavax/sql/DataSource;Lkotlinx/coroutines/CoroutineDispatcher;)V
+	public synthetic fun <init> (Ljavax/sql/DataSource;Lkotlinx/coroutines/CoroutineDispatcher;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun count (Ljava/lang/String;Ljava/lang/String;Ljava/util/Set;Ljava/util/Set;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun createTables (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun history (Ljava/lang/String;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun load (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun save (Ldev/weft/server/SavedScreen;Ldev/weft/server/ScreenEvent;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun versions (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class dev/weft/postgres/PostgresScreenStore$Companion {
+}
+

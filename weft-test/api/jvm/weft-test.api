@@ -1,0 +1,73 @@
+public final class dev/weft/test/FakeNetwork : dev/weft/core/Transport {
+	public static final field $stable I
+	public fun <init> ()V
+	public final fun getOnline ()Z
+	public final fun getRequests ()Ljava/util/List;
+	public final fun getUnexpected ()Ljava/util/List;
+	public final fun on (Ljava/lang/String;Ljava/lang/String;I)V
+	public final fun on (Ljava/lang/String;Lkotlin/jvm/functions/Function2;)V
+	public static synthetic fun on$default (Ldev/weft/test/FakeNetwork;Ljava/lang/String;Ljava/lang/String;IILjava/lang/Object;)V
+	public final fun requestsTo (Ljava/lang/String;)Ljava/util/List;
+	public fun send (Ldev/weft/core/HttpRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun setOnline (Z)V
+	public fun upload (Ldev/weft/core/HttpRequest;Ldev/weft/core/PickedFile;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class dev/weft/test/FakeRequest {
+	public static final field $stable I
+	public fun <init> (Ldev/weft/core/HttpRequest;Ljava/util/Map;Ldev/weft/core/PickedFile;)V
+	public synthetic fun <init> (Ldev/weft/core/HttpRequest;Ljava/util/Map;Ldev/weft/core/PickedFile;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getBody ()Ljava/lang/String;
+	public final fun getFile ()Ldev/weft/core/PickedFile;
+	public final fun getParams ()Ljava/util/Map;
+	public final fun getRequest ()Ldev/weft/core/HttpRequest;
+}
+
+public final class dev/weft/test/ImagesKt {
+	public static final fun assertImage (Ldev/weft/test/WeftTest;Ljava/lang/String;Ljava/lang/String;Ljava/io/File;D)V
+	public static synthetic fun assertImage$default (Ldev/weft/test/WeftTest;Ljava/lang/String;Ljava/lang/String;Ljava/io/File;DILjava/lang/Object;)V
+}
+
+public final class dev/weft/test/WeftTest {
+	public static final field $stable I
+	public final fun advance (J)V
+	public final fun assertNoProblems ()V
+	public final fun back ()Z
+	public final fun clearProblems ()V
+	public final fun dontSee (Ljava/lang/String;)V
+	public final fun fill (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;)V
+	public static synthetic fun fill$default (Ldev/weft/test/WeftTest;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;ILjava/lang/Object;)V
+	public final fun get (Ljava/lang/String;)Ljava/lang/Object;
+	public final fun getConfig ()Ldev/weft/core/WeftConfig;
+	public final fun getEffects ()Ljava/util/List;
+	public final fun getEvents ()Ljava/util/List;
+	public final fun getNetwork ()Ldev/weft/test/FakeNetwork;
+	public final fun getProblems ()Ljava/util/List;
+	public final fun getRouter ()Ldev/weft/core/Router;
+	public final fun getScreen ()Ljava/lang/String;
+	public final fun getSession ()Ldev/weft/core/WeftSession;
+	public final fun getUi ()Landroidx/compose/ui/test/ComposeUiTest;
+	public final fun goOffline ()V
+	public final fun goOnline (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun longPress (Ljava/lang/String;Ljava/lang/Integer;)V
+	public static synthetic fun longPress$default (Ldev/weft/test/WeftTest;Ljava/lang/String;Ljava/lang/Integer;ILjava/lang/Object;)V
+	public final fun pick (Ljava/lang/String;Ldev/weft/core/PickedFile;Ljava/lang/Integer;)V
+	public static synthetic fun pick$default (Ldev/weft/test/WeftTest;Ljava/lang/String;Ldev/weft/core/PickedFile;Ljava/lang/Integer;ILjava/lang/Object;)V
+	public final fun publish (Ldev/weft/core/Document;)V
+	public final fun scrollTo (Ljava/lang/String;)V
+	public final fun see (Ljava/lang/String;Ljava/lang/Integer;)V
+	public static synthetic fun see$default (Ldev/weft/test/WeftTest;Ljava/lang/String;Ljava/lang/Integer;ILjava/lang/Object;)V
+	public final fun tap (Ljava/lang/String;Ljava/lang/Integer;)V
+	public static synthetic fun tap$default (Ldev/weft/test/WeftTest;Ljava/lang/String;Ljava/lang/Integer;ILjava/lang/Object;)V
+	public final fun type (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;)V
+	public static synthetic fun type$default (Ldev/weft/test/WeftTest;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;ILjava/lang/Object;)V
+}
+
+public final class dev/weft/test/WeftTestKt {
+	public static final field TEST_START_MS J
+	public static final fun weftTest-VGuIyfE (Ljava/util/List;Ljava/lang/String;Ldev/weft/test/FakeNetwork;JZLjava/lang/String;Ljava/util/Map;Ljava/util/Map;Ldev/weft/compose/RendererRegistry;Ldev/weft/core/Catalog;Ldev/weft/core/FunctionRegistry;Ljava/util/Map;Lkotlin/jvm/functions/Function6;Ldev/weft/core/HostBridge;ZLkotlin/jvm/functions/Function2;)V
+	public static synthetic fun weftTest-VGuIyfE$default (Ljava/util/List;Ljava/lang/String;Ldev/weft/test/FakeNetwork;JZLjava/lang/String;Ljava/util/Map;Ljava/util/Map;Ldev/weft/compose/RendererRegistry;Ldev/weft/core/Catalog;Ldev/weft/core/FunctionRegistry;Ljava/util/Map;Lkotlin/jvm/functions/Function6;Ldev/weft/core/HostBridge;ZLkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
+	public static final fun weftTest-bqHkOkc (Ldev/weft/core/Document;Ldev/weft/test/FakeNetwork;JZLjava/lang/String;Ljava/util/Map;Ljava/util/Map;Ldev/weft/compose/RendererRegistry;Ldev/weft/core/Catalog;Ldev/weft/core/FunctionRegistry;Ljava/util/Map;Lkotlin/jvm/functions/Function6;Ldev/weft/core/HostBridge;ZLkotlin/jvm/functions/Function2;)V
+	public static synthetic fun weftTest-bqHkOkc$default (Ldev/weft/core/Document;Ldev/weft/test/FakeNetwork;JZLjava/lang/String;Ljava/util/Map;Ljava/util/Map;Ldev/weft/compose/RendererRegistry;Ldev/weft/core/Catalog;Ldev/weft/core/FunctionRegistry;Ljava/util/Map;Lkotlin/jvm/functions/Function6;Ldev/weft/core/HostBridge;ZLkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
+}
+

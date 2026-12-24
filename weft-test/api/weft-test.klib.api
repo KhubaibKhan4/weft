@@ -1,0 +1,101 @@
+// Klib ABI Dump
+// Targets: [iosArm64, iosSimulatorArm64, js, wasmJs]
+// Alias: ios => [iosArm64, iosSimulatorArm64]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <io.github.khubaibkhan4:weft-test>
+final class dev.weft.test/FakeNetwork : dev.weft.core/Transport { // dev.weft.test/FakeNetwork|null[0]
+    constructor <init>() // dev.weft.test/FakeNetwork.<init>|<init>(){}[0]
+
+    final val requests // dev.weft.test/FakeNetwork.requests|{}requests[0]
+        final fun <get-requests>(): kotlin.collections/List<dev.weft.core/HttpRequest> // dev.weft.test/FakeNetwork.requests.<get-requests>|<get-requests>(){}[0]
+    final val unexpected // dev.weft.test/FakeNetwork.unexpected|{}unexpected[0]
+        final fun <get-unexpected>(): kotlin.collections/List<dev.weft.core/HttpRequest> // dev.weft.test/FakeNetwork.unexpected.<get-unexpected>|<get-unexpected>(){}[0]
+
+    final var online // dev.weft.test/FakeNetwork.online|{}online[0]
+        final fun <get-online>(): kotlin/Boolean // dev.weft.test/FakeNetwork.online.<get-online>|<get-online>(){}[0]
+        final fun <set-online>(kotlin/Boolean) // dev.weft.test/FakeNetwork.online.<set-online>|<set-online>(kotlin.Boolean){}[0]
+
+    final fun on(kotlin/String, kotlin.coroutines/SuspendFunction1<dev.weft.test/FakeRequest, dev.weft.core/HttpResponse>) // dev.weft.test/FakeNetwork.on|on(kotlin.String;kotlin.coroutines.SuspendFunction1<dev.weft.test.FakeRequest,dev.weft.core.HttpResponse>){}[0]
+    final fun on(kotlin/String, kotlin/String, kotlin/Int = ...) // dev.weft.test/FakeNetwork.on|on(kotlin.String;kotlin.String;kotlin.Int){}[0]
+    final fun requestsTo(kotlin/String): kotlin.collections/List<dev.weft.core/HttpRequest> // dev.weft.test/FakeNetwork.requestsTo|requestsTo(kotlin.String){}[0]
+    final suspend fun send(dev.weft.core/HttpRequest): dev.weft.core/HttpResponse // dev.weft.test/FakeNetwork.send|send(dev.weft.core.HttpRequest){}[0]
+    final suspend fun upload(dev.weft.core/HttpRequest, dev.weft.core/PickedFile, kotlin/String, kotlin/Function1<kotlin/Float, kotlin/Unit>): dev.weft.core/HttpResponse // dev.weft.test/FakeNetwork.upload|upload(dev.weft.core.HttpRequest;dev.weft.core.PickedFile;kotlin.String;kotlin.Function1<kotlin.Float,kotlin.Unit>){}[0]
+}
+
+final class dev.weft.test/FakeRequest { // dev.weft.test/FakeRequest|null[0]
+    constructor <init>(dev.weft.core/HttpRequest, kotlin.collections/Map<kotlin/String, kotlin/String>, dev.weft.core/PickedFile? = ...) // dev.weft.test/FakeRequest.<init>|<init>(dev.weft.core.HttpRequest;kotlin.collections.Map<kotlin.String,kotlin.String>;dev.weft.core.PickedFile?){}[0]
+
+    final val body // dev.weft.test/FakeRequest.body|{}body[0]
+        final fun <get-body>(): kotlin/String // dev.weft.test/FakeRequest.body.<get-body>|<get-body>(){}[0]
+    final val file // dev.weft.test/FakeRequest.file|{}file[0]
+        final fun <get-file>(): dev.weft.core/PickedFile? // dev.weft.test/FakeRequest.file.<get-file>|<get-file>(){}[0]
+    final val params // dev.weft.test/FakeRequest.params|{}params[0]
+        final fun <get-params>(): kotlin.collections/Map<kotlin/String, kotlin/String> // dev.weft.test/FakeRequest.params.<get-params>|<get-params>(){}[0]
+    final val request // dev.weft.test/FakeRequest.request|{}request[0]
+        final fun <get-request>(): dev.weft.core/HttpRequest // dev.weft.test/FakeRequest.request.<get-request>|<get-request>(){}[0]
+}
+
+final class dev.weft.test/WeftTest { // dev.weft.test/WeftTest|null[0]
+    final val config // dev.weft.test/WeftTest.config|{}config[0]
+        final fun <get-config>(): dev.weft.core/WeftConfig // dev.weft.test/WeftTest.config.<get-config>|<get-config>(){}[0]
+    final val effects // dev.weft.test/WeftTest.effects|{}effects[0]
+        final fun <get-effects>(): kotlin.collections/List<dev.weft.core/Effect> // dev.weft.test/WeftTest.effects.<get-effects>|<get-effects>(){}[0]
+    final val events // dev.weft.test/WeftTest.events|{}events[0]
+        final fun <get-events>(): kotlin.collections/List<dev.weft.core/AnalyticsEvent> // dev.weft.test/WeftTest.events.<get-events>|<get-events>(){}[0]
+    final val network // dev.weft.test/WeftTest.network|{}network[0]
+        final fun <get-network>(): dev.weft.test/FakeNetwork // dev.weft.test/WeftTest.network.<get-network>|<get-network>(){}[0]
+    final val problems // dev.weft.test/WeftTest.problems|{}problems[0]
+        final fun <get-problems>(): kotlin.collections/List<dev.weft.core/Problem> // dev.weft.test/WeftTest.problems.<get-problems>|<get-problems>(){}[0]
+    final val router // dev.weft.test/WeftTest.router|{}router[0]
+        final fun <get-router>(): dev.weft.core/Router // dev.weft.test/WeftTest.router.<get-router>|<get-router>(){}[0]
+    final val screen // dev.weft.test/WeftTest.screen|{}screen[0]
+        final fun <get-screen>(): kotlin/String // dev.weft.test/WeftTest.screen.<get-screen>|<get-screen>(){}[0]
+    final val session // dev.weft.test/WeftTest.session|{}session[0]
+        final fun <get-session>(): dev.weft.core/WeftSession // dev.weft.test/WeftTest.session.<get-session>|<get-session>(){}[0]
+    final val ui // dev.weft.test/WeftTest.ui|{}ui[0]
+        final fun <get-ui>(): androidx.compose.ui.test/ComposeUiTest // dev.weft.test/WeftTest.ui.<get-ui>|<get-ui>(){}[0]
+
+    final fun advance(kotlin/Long) // dev.weft.test/WeftTest.advance|advance(kotlin.Long){}[0]
+    final fun assertNoProblems() // dev.weft.test/WeftTest.assertNoProblems|assertNoProblems(){}[0]
+    final fun back(): kotlin/Boolean // dev.weft.test/WeftTest.back|back(){}[0]
+    final fun clearProblems() // dev.weft.test/WeftTest.clearProblems|clearProblems(){}[0]
+    final fun dontSee(kotlin/String) // dev.weft.test/WeftTest.dontSee|dontSee(kotlin.String){}[0]
+    final fun fill(kotlin/String, kotlin/String, kotlin/Int? = ...) // dev.weft.test/WeftTest.fill|fill(kotlin.String;kotlin.String;kotlin.Int?){}[0]
+    final fun get(kotlin/String): kotlin/Any? // dev.weft.test/WeftTest.get|get(kotlin.String){}[0]
+    final fun goOffline() // dev.weft.test/WeftTest.goOffline|goOffline(){}[0]
+    final fun longPress(kotlin/String, kotlin/Int? = ...) // dev.weft.test/WeftTest.longPress|longPress(kotlin.String;kotlin.Int?){}[0]
+    final fun pick(kotlin/String, dev.weft.core/PickedFile?, kotlin/Int? = ...) // dev.weft.test/WeftTest.pick|pick(kotlin.String;dev.weft.core.PickedFile?;kotlin.Int?){}[0]
+    final fun publish(dev.weft.core/Document) // dev.weft.test/WeftTest.publish|publish(dev.weft.core.Document){}[0]
+    final fun scrollTo(kotlin/String) // dev.weft.test/WeftTest.scrollTo|scrollTo(kotlin.String){}[0]
+    final fun see(kotlin/String, kotlin/Int? = ...) // dev.weft.test/WeftTest.see|see(kotlin.String;kotlin.Int?){}[0]
+    final fun tap(kotlin/String, kotlin/Int? = ...) // dev.weft.test/WeftTest.tap|tap(kotlin.String;kotlin.Int?){}[0]
+    final fun type(kotlin/String, kotlin/String, kotlin/Int? = ...) // dev.weft.test/WeftTest.type|type(kotlin.String;kotlin.String;kotlin.Int?){}[0]
+    final suspend fun goOnline(): dev.weft.core/FlushResult // dev.weft.test/WeftTest.goOnline|goOnline(){}[0]
+}
+
+final const val dev.weft.test/TEST_START_MS // dev.weft.test/TEST_START_MS|{}TEST_START_MS[0]
+    final fun <get-TEST_START_MS>(): kotlin/Long // dev.weft.test/TEST_START_MS.<get-TEST_START_MS>|<get-TEST_START_MS>(){}[0]
+
+final val dev.weft.test/dev_weft_test_FakeNetwork$stableprop // dev.weft.test/dev_weft_test_FakeNetwork$stableprop|#static{}dev_weft_test_FakeNetwork$stableprop[0]
+final val dev.weft.test/dev_weft_test_FakeRequest$stableprop // dev.weft.test/dev_weft_test_FakeRequest$stableprop|#static{}dev_weft_test_FakeRequest$stableprop[0]
+final val dev.weft.test/dev_weft_test_WeftTest$stableprop // dev.weft.test/dev_weft_test_WeftTest$stableprop|#static{}dev_weft_test_WeftTest$stableprop[0]
+
+final fun dev.weft.test/dev_weft_test_FakeNetwork$stableprop_getter(): kotlin/Int // dev.weft.test/dev_weft_test_FakeNetwork$stableprop_getter|dev_weft_test_FakeNetwork$stableprop_getter(){}[0]
+final fun dev.weft.test/dev_weft_test_FakeRequest$stableprop_getter(): kotlin/Int // dev.weft.test/dev_weft_test_FakeRequest$stableprop_getter|dev_weft_test_FakeRequest$stableprop_getter(){}[0]
+final fun dev.weft.test/dev_weft_test_WeftTest$stableprop_getter(): kotlin/Int // dev.weft.test/dev_weft_test_WeftTest$stableprop_getter|dev_weft_test_WeftTest$stableprop_getter(){}[0]
+
+// Targets: [ios]
+final fun dev.weft.test/weftTest(dev.weft.core/Document, dev.weft.test/FakeNetwork = ..., androidx.compose.ui.unit/DpSize = ..., kotlin/Boolean = ..., kotlin/String = ..., kotlin.collections/Map<kotlin/String, kotlin/Any?> = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., dev.weft.compose/RendererRegistry = ..., dev.weft.core/Catalog = ..., dev.weft.core/FunctionRegistry = ..., kotlin.collections/Map<kotlin/String, dev.weft.core/ActionHandler> = ..., kotlin/Function6<kotlin/String, kotlin/String?, androidx.compose.ui.layout/ContentScale, androidx.compose.ui/Modifier, androidx.compose.runtime/Composer, kotlin/Int, kotlin/Unit>? = ..., dev.weft.core/HostBridge = ..., kotlin/Boolean = ..., kotlin.coroutines/SuspendFunction1<dev.weft.test/WeftTest, kotlin/Unit>) // dev.weft.test/weftTest|weftTest(dev.weft.core.Document;dev.weft.test.FakeNetwork;androidx.compose.ui.unit.DpSize;kotlin.Boolean;kotlin.String;kotlin.collections.Map<kotlin.String,kotlin.Any?>;kotlin.collections.Map<kotlin.String,kotlin.String>;dev.weft.compose.RendererRegistry;dev.weft.core.Catalog;dev.weft.core.FunctionRegistry;kotlin.collections.Map<kotlin.String,dev.weft.core.ActionHandler>;kotlin.Function6<kotlin.String,kotlin.String?,androidx.compose.ui.layout.ContentScale,androidx.compose.ui.Modifier,androidx.compose.runtime.Composer,kotlin.Int,kotlin.Unit>?;dev.weft.core.HostBridge;kotlin.Boolean;kotlin.coroutines.SuspendFunction1<dev.weft.test.WeftTest,kotlin.Unit>){}[0]
+
+// Targets: [ios]
+final fun dev.weft.test/weftTest(kotlin.collections/List<dev.weft.core/Document>, kotlin/String = ..., dev.weft.test/FakeNetwork = ..., androidx.compose.ui.unit/DpSize = ..., kotlin/Boolean = ..., kotlin/String = ..., kotlin.collections/Map<kotlin/String, kotlin/Any?> = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., dev.weft.compose/RendererRegistry = ..., dev.weft.core/Catalog = ..., dev.weft.core/FunctionRegistry = ..., kotlin.collections/Map<kotlin/String, dev.weft.core/ActionHandler> = ..., kotlin/Function6<kotlin/String, kotlin/String?, androidx.compose.ui.layout/ContentScale, androidx.compose.ui/Modifier, androidx.compose.runtime/Composer, kotlin/Int, kotlin/Unit>? = ..., dev.weft.core/HostBridge = ..., kotlin/Boolean = ..., kotlin.coroutines/SuspendFunction1<dev.weft.test/WeftTest, kotlin/Unit>) // dev.weft.test/weftTest|weftTest(kotlin.collections.List<dev.weft.core.Document>;kotlin.String;dev.weft.test.FakeNetwork;androidx.compose.ui.unit.DpSize;kotlin.Boolean;kotlin.String;kotlin.collections.Map<kotlin.String,kotlin.Any?>;kotlin.collections.Map<kotlin.String,kotlin.String>;dev.weft.compose.RendererRegistry;dev.weft.core.Catalog;dev.weft.core.FunctionRegistry;kotlin.collections.Map<kotlin.String,dev.weft.core.ActionHandler>;kotlin.Function6<kotlin.String,kotlin.String?,androidx.compose.ui.layout.ContentScale,androidx.compose.ui.Modifier,androidx.compose.runtime.Composer,kotlin.Int,kotlin.Unit>?;dev.weft.core.HostBridge;kotlin.Boolean;kotlin.coroutines.SuspendFunction1<dev.weft.test.WeftTest,kotlin.Unit>){}[0]
+
+// Targets: [js, wasmJs]
+final fun dev.weft.test/weftTest(dev.weft.core/Document, dev.weft.test/FakeNetwork = ..., androidx.compose.ui.unit/DpSize = ..., kotlin/Boolean = ..., kotlin/String = ..., kotlin.collections/Map<kotlin/String, kotlin/Any?> = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., dev.weft.compose/RendererRegistry = ..., dev.weft.core/Catalog = ..., dev.weft.core/FunctionRegistry = ..., kotlin.collections/Map<kotlin/String, dev.weft.core/ActionHandler> = ..., kotlin/Function6<kotlin/String, kotlin/String?, androidx.compose.ui.layout/ContentScale, androidx.compose.ui/Modifier, androidx.compose.runtime/Composer, kotlin/Int, kotlin/Unit>? = ..., dev.weft.core/HostBridge = ..., kotlin/Boolean = ..., kotlin.coroutines/SuspendFunction1<dev.weft.test/WeftTest, kotlin/Unit>): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // dev.weft.test/weftTest|weftTest(dev.weft.core.Document;dev.weft.test.FakeNetwork;androidx.compose.ui.unit.DpSize;kotlin.Boolean;kotlin.String;kotlin.collections.Map<kotlin.String,kotlin.Any?>;kotlin.collections.Map<kotlin.String,kotlin.String>;dev.weft.compose.RendererRegistry;dev.weft.core.Catalog;dev.weft.core.FunctionRegistry;kotlin.collections.Map<kotlin.String,dev.weft.core.ActionHandler>;kotlin.Function6<kotlin.String,kotlin.String?,androidx.compose.ui.layout.ContentScale,androidx.compose.ui.Modifier,androidx.compose.runtime.Composer,kotlin.Int,kotlin.Unit>?;dev.weft.core.HostBridge;kotlin.Boolean;kotlin.coroutines.SuspendFunction1<dev.weft.test.WeftTest,kotlin.Unit>){}[0]
+
+// Targets: [js, wasmJs]
+final fun dev.weft.test/weftTest(kotlin.collections/List<dev.weft.core/Document>, kotlin/String = ..., dev.weft.test/FakeNetwork = ..., androidx.compose.ui.unit/DpSize = ..., kotlin/Boolean = ..., kotlin/String = ..., kotlin.collections/Map<kotlin/String, kotlin/Any?> = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., dev.weft.compose/RendererRegistry = ..., dev.weft.core/Catalog = ..., dev.weft.core/FunctionRegistry = ..., kotlin.collections/Map<kotlin/String, dev.weft.core/ActionHandler> = ..., kotlin/Function6<kotlin/String, kotlin/String?, androidx.compose.ui.layout/ContentScale, androidx.compose.ui/Modifier, androidx.compose.runtime/Composer, kotlin/Int, kotlin/Unit>? = ..., dev.weft.core/HostBridge = ..., kotlin/Boolean = ..., kotlin.coroutines/SuspendFunction1<dev.weft.test/WeftTest, kotlin/Unit>): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // dev.weft.test/weftTest|weftTest(kotlin.collections.List<dev.weft.core.Document>;kotlin.String;dev.weft.test.FakeNetwork;androidx.compose.ui.unit.DpSize;kotlin.Boolean;kotlin.String;kotlin.collections.Map<kotlin.String,kotlin.Any?>;kotlin.collections.Map<kotlin.String,kotlin.String>;dev.weft.compose.RendererRegistry;dev.weft.core.Catalog;dev.weft.core.FunctionRegistry;kotlin.collections.Map<kotlin.String,dev.weft.core.ActionHandler>;kotlin.Function6<kotlin.String,kotlin.String?,androidx.compose.ui.layout.ContentScale,androidx.compose.ui.Modifier,androidx.compose.runtime.Composer,kotlin.Int,kotlin.Unit>?;dev.weft.core.HostBridge;kotlin.Boolean;kotlin.coroutines.SuspendFunction1<dev.weft.test.WeftTest,kotlin.Unit>){}[0]

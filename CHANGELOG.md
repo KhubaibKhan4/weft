@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Saved screens and rollouts:** `SavedRollouts` and the new `weft-postgres` keep them in a database. They survive a restart, several
+  servers agree and count problems together, and there is a history of who changed what. See
+  [Save screens and rollouts](docs/guide.md#save-screens-and-rollouts).
+
 ## 0.2.0
 
 The first version on Maven Central. Built with Kotlin 2.5.0, Compose Multiplatform 1.13.0, Material 3 1.13.0, Ktor 3.6.3 and Coil 3.7.0.

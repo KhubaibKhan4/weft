@@ -1,0 +1,36 @@
+package dev.weft.postgres
+
+import dev.weft.core.*
+import dev.weft.server.*
+import io.zonky.test.db.postgres.embedded.EmbeddedPostgres
+import kotlinx.coroutines.*
+import kotlin.test.*
+
+class PostgresScreenStoreTest {
+    private companion object { val db: EmbeddedPostgres by lazy { EmbeddedPostgres.builder().start().also { Runtime.getRuntime().addShutdownHook(Thread(it::close)) } } }
+    private val id = "shop-${System.nanoTime()}"
+    private fun shop(title: String) = document(id) { state("price", 12.5); content { text(title) } }
+    private fun server(stopped: (String) -> Unit = {}) = SavedRollouts(PostgresScreenStore(db.postgresDatabase)) { _, why -> stopped(why) }
+    private fun test(block: suspend CoroutineScope.() -> Unit) = runBlocking { withTimeout(60_000) { List(4) { async { PostgresScreenStore(db.postgresDatabase).createTables() } }.awaitAll(); block() } }
+    private fun people() = db.postgresDatabase.connection.use { c -> c.createStatement().use { s -> s.executeQuery("SELECT person FROM weft_people WHERE screen = '$id'").use { r -> buildList { while (r.next()) add(r.getString(1)) } } } }
+
+    @Test fun aRestartChangesNothing() = test {
+        val a = server(); val first = a.publish(shop("old"), setOf("price"), by = "ann"); assertEquals(first, a.publish(shop("old"), setOf("price")), "nothing changed")
+        a.start(shop("it's 'new' \u00e9 \ud83c\udf75"), 40); val users = (1..200).map { "u$it" }
+        val b = server(); b.sync(); assertEquals(users.map { a.current(id, it) }, users.map { b.current(id, it) }); assertEquals(first, b.current(id, null))
+        assertEquals(listOf("start", "publish"), b.history(id).map { it.action }); assertEquals("ann", b.history(id).last().by); assertEquals(1, b.history(id, 1).size)
+    }
+    @Test fun everyChangeIsKept() = test {
+        val servers = List(6) { server() }; servers[0].publish(shop("old")); servers.mapIndexed { i, s -> async(Dispatchers.IO) { repeat(3) { n -> s.publish(shop("v$i.$n")) } } }.awaitAll()
+        servers.forEach { it.sync() }; assertEquals(1, servers.map { it.current(id, null) }.distinct().size); assertEquals(19, servers[0].history(id).size)
+        val revisions = servers[0].history(id).map { it.document!!.revision }; assertEquals(revisions.sortedDescending().distinct(), revisions)
+    }
+    @Test fun serversCountTogether() = test {
+        val stopped = java.util.Collections.synchronizedList(mutableListOf<String>()); val servers = List(3) { server(stopped::add) }
+        servers[0].publish(shop("old")); servers[0].start(shop("new"), 100); servers.forEach { it.sync() }; val revision = servers[0].current(id, "x")!!.revision
+        val users = (0 until 90).map { "ann$it" }; users.forEachIndexed { i, u -> servers[i % 3].current(id, u) }; servers.map { s -> async(Dispatchers.IO) { s.sync() } }.awaitAll()
+        assertEquals(91 to 0, servers[1].status(id)!!.let { it.served to it.failing }); assertEquals(91, people().size); assertTrue(people().none { "ann" in it }, "names are not stored")
+        val results = users.take(12).mapIndexed { i, u -> async(Dispatchers.IO) { servers[i % 3].problem(ProblemReport(id, revision, "boom"), u) } }.awaitAll()
+        assertEquals(1, results.count { it }, "one server takes it back"); assertEquals(1, stopped.size); servers.forEach { it.sync(); assertNull(it.status(id)) }; assertEquals(emptyList(), people(), "forgotten when the rollout ends")
+    }
+}
