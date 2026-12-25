@@ -35,7 +35,7 @@ class PortalTest {
         suspend fun version(app: String, id: String) = dash(app, HttpMethod.Get, "screens/$id")["version"]
     }
     private fun with(store: PortalStore = MemoryPortalStore(), open: Boolean = false, test: suspend ApplicationTestBuilder.(Portal, () -> Person) -> Unit) = testApplication {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default); val portal = Portal(store, "http://localhost", scope, "CODE", open, clock = { now }, passwordRounds = 1_000)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default); val portal = Portal(store, "http://localhost", scope, "CODE", open, clock = { now }, hashRounds = 1_000)
         routing { weftPortal(portal) }
         try { test(portal) { Person(createClient { followRedirects = false }) } } finally { scope.cancel() }
     }
@@ -123,6 +123,48 @@ class PortalTest {
         scope.cancel()
     }
     private fun now() { now += 5_000 }
+
+    @Test fun appsSendAnalyticsAndGetSettings() = with { portal, new -> services(portal, new) }
+    @Test fun analyticsAndSettingsSurviveInPostgres() {
+        val store = PostgresPortalStore(EmbeddedPostgres.builder().start().also { Runtime.getRuntime().addShutdownHook(Thread(it::close)) }.postgresDatabase); runBlocking { store.createTables() }
+        with(store) { portal, new ->
+            services(portal, new)
+            // A second server with the same database, while the first one still runs.
+            with(store) { _, other ->
+                val ann = other().apply { post("sign-in", """{"email":"ann@example.com","password":"a long password"}""") }
+                assertEquals(2, ann.insights("tea-shop")); val delivery = ann.dash("tea-shop", HttpMethod.Get, "delivery")["versions"]!!.jsonArray; assertEquals(2, delivery.size)
+                assertTrue("Published app configuration v1" in ann.dash("tea-shop", HttpMethod.Get, "workspace").toString())
+                ann.dash("tea-shop", HttpMethod.Post, "delivery", """{"version":0,"entries":[]}""", 409)
+            }
+        }
+    }
+    private suspend fun Person.insights(app: String) = dash(app, HttpMethod.Get, "insights?minutes=1440")["events"]!!.jsonPrimitive.int
+    private suspend fun ApplicationTestBuilder.services(portal: Portal, new: () -> Person) {
+        val ann = new().first(); val tea = ann.app(); val book = ann.app("Books"); val key = ann.get("apps/$tea")["key"]!!.jsonPrimitive.content; ann.post("apps/$tea/goals", """{"name":"purchase","on":true}""")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default); val http = createClient { }
+        val app = PortalClient(http, "http://localhost", tea, key, scope) { "u1" }.services("Android", 7); val nobody = PortalClient(http, "http://localhost", tea, key, scope).services("Android", 7)
+        assertTrue(app.track("purchase", "basket", revenueCents = 450, token = "one")); assertFalse(app.track("purchase", "basket", revenueCents = 450, token = "one")) // a retry counts once
+        assertTrue(app.report(IllegalStateException("private"), true, "basket"))
+        assertEquals(2, ann.insights(tea)); assertEquals(0, ann.insights(book)); assertEquals(1L, ann.events(tea, "purchase")); assertFalse("private" in ann.dash(tea, HttpMethod.Get, "insights?minutes=1440").toString())
+        assertFails { PortalClient(http, "http://localhost", book, key, scope).services("Android", 7).configuration() }
+
+        val entries = """[{"key":"new_basket","kind":"flag","platform":"All","percent":100,"value":"true"},{"key":"few","kind":"flag","platform":"All","percent":99,"value":"true"},
+            {"key":"update.Android","kind":"update","platform":"Android","percent":100,"latest":9,"minimum":8,"value":"Please update","url":"https://play.google.com/store/apps/details?id=a"}]"""
+        ann.dash(tea, HttpMethod.Post, "delivery", """{"version":0,"entries":$entries}"""); ann.dash(tea, HttpMethod.Post, "delivery", """{"version":0,"entries":[]}""", 409)
+        val config = app.configuration(); assertTrue(config["values"]!!.jsonObject["new_basket"]!!.jsonPrimitive.boolean); assertTrue(config["update"]!!.jsonObject["required"]!!.jsonPrimitive.boolean)
+        assertEquals(setOf("new_basket"), nobody.configuration()["values"]!!.jsonObject.keys) // without an id nobody can be in a share of the users
+        val ed = new().join(ann, tea, "Editor", "ed"); ed.dash(tea, HttpMethod.Post, "delivery", """{"version":1,"entries":[]}""", 403)
+        portal.flush(); scope.cancel()
+    }
+
+    @Test fun slackStaysOnTheServer() = with { _, new ->
+        val ann = new().first(); val tea = ann.app(); val hook = "https://hooks.slack.com/services/made/up"
+        fun settings(more: String) = """{"name":"Tea shop","facts":{},"start":"","needsApproval":false$more}"""
+        ann.ask(422, HttpMethod.Put, "apps/$tea/settings", settings(",\"slack\":\"https://example.com/hook\"")); ann.ask(200, HttpMethod.Put, "apps/$tea/settings", settings(",\"slack\":\"$hook\""))
+        val shown = ann.get("apps/$tea"); assertTrue(shown["slack"]!!.jsonPrimitive.boolean); assertFalse(hook in shown.toString()); assertFalse(hook in ann.dash(tea, HttpMethod.Get, "workspace").toString())
+        ann.ask(200, HttpMethod.Put, "apps/$tea/settings", settings("")); assertTrue(ann.get("apps/$tea")["slack"]!!.jsonPrimitive.boolean)
+        ann.ask(200, HttpMethod.Put, "apps/$tea/settings", settings(",\"slack\":\"\"")); assertFalse(ann.get("apps/$tea")["slack"]!!.jsonPrimitive.boolean)
+    }
 
     @Test fun flowsShowWhereScreensLead() = with { _, new ->
         val ann = new().first(); val app = ann.app()

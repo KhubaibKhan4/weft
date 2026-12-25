@@ -388,6 +388,8 @@ Try it with `./gradlew :weft-portal:demo`. For your own server, run the `portal-
 DATABASE_URL=jdbc:postgresql://localhost/weft DATABASE_USER=weft DATABASE_PASSWORD=... \
   PORTAL_URL=https://weft.example.com PORT=8080 portal-server/build/install/portal-server/bin/portal-server
 ```
+Or [host it with Docker](#host-the-portal-with-docker), which brings the database and https along.
+
 It prints a code for the first account. Put a server with https in front of it, such as Caddy or nginx, that passes `PORTAL_URL` on to this
 port. Without `DATABASE_URL` everything is forgotten when it stops. Or add the portal to a Ktor server you have:
 ```kotlin
@@ -404,7 +406,9 @@ routing { weftPortal(portal) }
 - **Team:** invite people with a link that works once. They can look, review, edit, release, or own the app.
 - **Testers:** phones that show drafts before anyone else sees them, also while someone is editing. Add the id that your app gives as `user`.
   Someone who has the key and knows that id can see the drafts too, so use ids that nobody can guess.
-- **Settings:** the code to connect your app, what releases can be aimed at, and whether drafts need an approval.
+- **Analytics, Crash reports, Remote config, In-app updates:** in the menu of **Screens**. Your app needs `portal.services`, see below.
+- **Settings:** the code to connect your app, what releases can be aimed at, whether drafts need an approval, and a Slack channel that hears
+  about releases and about versions that were taken back.
 
 Connect an app with the code from its Settings page:
 ```kotlin
@@ -414,6 +418,16 @@ val config = WeftConfig(KtorTransport(client), analytics = portal::track, onProb
 val router = Router(DocumentRepository(portal.screens, storage), "home", scope, config, live = portal.live)
 ```
 
+For analytics, crash reports, settings and update prompts, add:
+```kotlin
+val services = portal.services(platform = "Android", build = 7)   // Android, iOS, Desktop or Web
+val settings = services.configuration()                            // for WeftAppGate, and your own flags in settings["values"]
+if (agreed) services.track("purchase", screen = "basket", revenueCents = 450)
+```
+Only track people who agreed to it. An event is counted under **Events** too, so send each one either with `services.track` or with
+`portal.track`, not both. Analytics go back one day and hold the latest 20,000 events of each app. **Events** keeps the counts per day for longer. See
+[App services](app-services.md) for what each setting does.
+
 - **The key is no secret.** It is in every copy of your app. Someone who takes it out can load the released screens and send wrong events,
   problems or facts. So do not put private data into a screen, and treat the numbers as a guide. If you turn on rollouts, keep in mind that made-up
   problems could take a version back. To check who asks, serve screens from [your own server](#save-screens-and-rollouts) instead.
@@ -422,6 +436,25 @@ val router = Router(DocumentRepository(portal.screens, storage), "home", scope, 
 - **Leaving:** people can delete their account themselves. What they did stays in the history, under their address.
 - **Forgotten passwords:** the portal sends no email. The person with the first account can make a link for a new password, under their name.
 - **Several servers:** they can share a database. Limits on sign-in attempts count per server.
+
+### Host the portal with Docker
+
+You need a server with Docker, and a domain name that points to it. Build the program, choose a password and start everything:
+```bash
+./gradlew :portal-server:installDist
+cd portal-server/deploy
+cp example.env .env     # set DOMAIN and DATABASE_PASSWORD in it
+docker compose up --build --detach
+docker compose logs portal     # shows the code for the first account
+```
+This starts the portal, a PostgreSQL database, and Caddy, which gets the https certificate. With `DOMAIN=localhost` you can try it on your
+computer; the browser then warns about the certificate, because Caddy made it itself.
+
+- **Suggested translations:** set `TRANSLATE_URL` to a [LibreTranslate](https://libretranslate.com) server. Editors then get a button for texts
+  that are missing. The texts of the screen are sent to that server.
+- **Generate with AI:** set `AI_URL`, `AI_MODEL` and `AI_KEY`. What an editor writes in that box is sent to that service.
+- **Backups:** everything is in the database, pictures too. `docker compose exec db pg_dump -U weft weft > backup.sql` saves it to a file.
+- **Updates:** get the new code, build it, and run `docker compose up --build --detach` again. New tables are added when it starts.
 
 ## Start from a Figma design
 

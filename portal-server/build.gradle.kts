@@ -10,6 +10,7 @@ java { targetCompatibility = JavaVersion.VERSION_17; sourceCompatibility = JavaV
 
 dependencies {
     implementation(project(":weft-portal"))
+    implementation(project(":weft-dashboard"))
     implementation(libs.ktor.server.netty)
     implementation(libs.hikari)
     runtimeOnly(libs.postgres.driver)

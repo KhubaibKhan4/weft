@@ -29,6 +29,11 @@ Android apps need `compileSdk` 37.1, because of Compose 1.13. The libraries work
 - **Compare and restore:** see two versions of a screen side by side, and release an earlier one again. See
   [Dashboard workspaces](docs/dashboard.md).
 - **New components:** `feedbackScale`, `checklist`, `releaseNotes`, `updateCard`, `comparisonBars` and `messageList`. A `dropdown` can be searched.
+- **Portal as a platform:** each app has its own analytics, crash reports, settings and update prompts, kept in the database and shared
+  between servers. `PortalClient.services` connects them. Slack can hear about releases. See
+  [Run a portal for several apps](docs/guide.md#run-a-portal-for-several-apps).
+- **Portal with Docker:** one command starts it with its database and https. Settings turn on suggested translations and generated screens. See
+  [Host the portal with Docker](docs/guide.md#host-the-portal-with-docker).
 - **Planned releases:** a screen goes live at a set time, and the version from before returns at another. In code or in the dashboard. See
   [Release at a set time](docs/guide.md#release-at-a-set-time).
 - **A/B tests:** show two versions, count who reaches a goal, and see whether the difference is more than luck. See

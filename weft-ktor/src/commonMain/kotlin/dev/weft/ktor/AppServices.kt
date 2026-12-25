@@ -9,7 +9,7 @@ import kotlinx.coroutines.delay
 import kotlinx.serialization.json.*
 import kotlin.random.Random
 
-/** App-facing routes use the host's authenticated client. Create a fresh instance per session. */
+/** Events, crash reports and settings, from `weftAppServices` or a portal (see [PortalClient.services]). Create one each time the app starts. */
 public class WeftAppClient(
     private val client: HttpClient,
     baseUrl: String,
@@ -21,6 +21,8 @@ public class WeftAppClient(
     private val campaign: String = "Unknown",
     private val country: String = "Unknown",
     private val network: String = "Unknown",
+    /** Sent with every request, for example to sign in. */
+    private val headers: () -> Map<String, String> = { emptyMap() },
 ) {
     private val root = baseUrl.trimEnd('/')
     private val session = Random.nextLong().toULong().toString(36)
@@ -46,7 +48,7 @@ public class WeftAppClient(
         repeat(3) { attempt ->
             val response = client.post("$root/events") {
                 expectSuccess = false
-                header("Weft-App", "1"); contentType(ContentType.Application.Json); setBody(payload)
+                header("Weft-App", "1"); headers().forEach { (k, v) -> header(k, v) }; contentType(ContentType.Application.Json); setBody(payload)
             }
             val text = response.bodyAsText()
             if (response.status.isSuccess()) return Json.parseToJsonElement(text).jsonObject.getValue("accepted").jsonPrimitive.boolean
@@ -67,6 +69,7 @@ public class WeftAppClient(
     public suspend fun configuration(): JsonObject {
         val response = client.get("$root/config") {
             expectSuccess = false
+            headers().forEach { (k, v) -> header(k, v) }
             parameter("platform", platform); parameter("build", build)
         }
         check(response.status.isSuccess()) { "Configuration unavailable (${response.status.value})" }

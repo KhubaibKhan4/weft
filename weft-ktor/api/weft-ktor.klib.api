@@ -34,13 +34,14 @@ final class dev.weft.ktor/PortalClient { // dev.weft.ktor/PortalClient|null[0]
         final fun <get-screens>(): dev.weft.core/DocumentLoader // dev.weft.ktor/PortalClient.screens.<get-screens>|<get-screens>(){}[0]
 
     final fun report(dev.weft.core/Problem) // dev.weft.ktor/PortalClient.report|report(dev.weft.core.Problem){}[0]
+    final fun services(kotlin/String, kotlin/Int, kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ...): dev.weft.ktor/WeftAppClient // dev.weft.ktor/PortalClient.services|services(kotlin.String;kotlin.Int;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String){}[0]
     final fun track(dev.weft.core/AnalyticsEvent) // dev.weft.ktor/PortalClient.track|track(dev.weft.core.AnalyticsEvent){}[0]
     final fun track(kotlin/String) // dev.weft.ktor/PortalClient.track|track(kotlin.String){}[0]
     final suspend fun send() // dev.weft.ktor/PortalClient.send|send(){}[0]
 }
 
 final class dev.weft.ktor/WeftAppClient { // dev.weft.ktor/WeftAppClient|null[0]
-    constructor <init>(io.ktor.client/HttpClient, kotlin/String, kotlin/String, kotlin/Int, kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ...) // dev.weft.ktor/WeftAppClient.<init>|<init>(io.ktor.client.HttpClient;kotlin.String;kotlin.String;kotlin.Int;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String){}[0]
+    constructor <init>(io.ktor.client/HttpClient, kotlin/String, kotlin/String, kotlin/Int, kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/Function0<kotlin.collections/Map<kotlin/String, kotlin/String>> = ...) // dev.weft.ktor/WeftAppClient.<init>|<init>(io.ktor.client.HttpClient;kotlin.String;kotlin.String;kotlin.Int;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.Function0<kotlin.collections.Map<kotlin.String,kotlin.String>>){}[0]
 
     final suspend fun configuration(): kotlinx.serialization.json/JsonObject // dev.weft.ktor/WeftAppClient.configuration|configuration(){}[0]
     final suspend fun report(kotlin/Throwable, kotlin/Boolean, kotlin/String, kotlin/Long? = ...): kotlin/Boolean // dev.weft.ktor/WeftAppClient.report|report(kotlin.Throwable;kotlin.Boolean;kotlin.String;kotlin.Long?){}[0]

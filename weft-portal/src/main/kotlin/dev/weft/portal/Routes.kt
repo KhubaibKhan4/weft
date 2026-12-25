@@ -115,7 +115,7 @@ public fun Route.weftPortal(portal: Portal) {
     read("apps/{app}") { call ->
         val me = call.person(); val a = call.app(me)
         buildJsonObject {
-            put("id", a.id); put("name", a.name); put("key", a.key); put("url", portal.url); put("role", a.members[me.email]?.name); put("closed", a.closed); put("needsApproval", a.needsApproval); put("start", a.start)
+            put("id", a.id); put("name", a.name); put("key", a.key); put("url", portal.url); put("role", a.members[me.email]?.name); put("closed", a.closed); put("needsApproval", a.needsApproval); put("start", a.start); put("slack", a.slack != null)
             putJsonArray("testers") { if (a.members.getValue(me.email) >= Role.Editor) a.testers.forEach { (name, id) -> addJsonObject { put("name", name); put("id", id) } } }
             putJsonArray("goals") { a.goals.forEach { add(it) } }; putJsonArray("roles") { Role.entries.forEach { add(it.name) } }
             putJsonObject("facts") { a.facts.forEach { (k, v) -> putJsonArray(k) { v.forEach { add(it) } } } }
@@ -130,7 +130,9 @@ public fun Route.weftPortal(portal: Portal) {
         }
         if (facts.size > 30) refuse(422, "Use at most 30 facts.")
         val start = body.text("start").ifEmpty { null }; if (start != null && !Portal.SCREEN.matches(start)) refuse(422, "This is not the name of a screen.")
-        portal.edit(app.id) { it.copy(name = name, facts = facts, needsApproval = body["needsApproval"] == JsonPrimitive(true), start = start) }; DONE
+        // Left out means unchanged, since the page never gets to see it.
+        val slack = (body["slack"] as? JsonPrimitive)?.contentOrNull?.trim(); if (!slack.isNullOrEmpty() && (!slack.startsWith("https://hooks.slack.com/services/") || slack.length > 300)) refuse(422, "This is not the address of a Slack webhook. It starts with https://hooks.slack.com/services/.")
+        portal.edit(app.id) { it.copy(slack = if (slack == null) it.slack else slack.ifEmpty { null }, name = name, facts = facts, needsApproval = body["needsApproval"] == JsonPrimitive(true), start = start) }; DONE
     }
     write("apps/{app}/goals") { call, body ->
         val app = call.app(call.person(), Role.Releaser); val name = body.text("name"); val on = body["on"] == JsonPrimitive(true)
@@ -192,7 +194,7 @@ public fun Route.weftPortal(portal: Portal) {
     route("/v1/{app}") {
         options("{path...}") {
             call.response.headers.append(HttpHeaders.AccessControlAllowOrigin, "*"); call.response.headers.append(HttpHeaders.AccessControlAllowMethods, "GET, POST")
-            call.response.headers.append(HttpHeaders.AccessControlAllowHeaders, "Weft-Key, Weft-User, Weft-Facts, Weft-Capabilities, Content-Type"); call.response.headers.append(HttpHeaders.AccessControlMaxAge, "86400"); call.respond(HttpStatusCode.NoContent)
+            call.response.headers.append(HttpHeaders.AccessControlAllowHeaders, "Weft-Key, Weft-User, Weft-Facts, Weft-Capabilities, Weft-App, Content-Type"); call.response.headers.append(HttpHeaders.AccessControlMaxAge, "86400"); call.respond(HttpStatusCode.NoContent)
         }
         get("/screens/{id}") { call.forApp { app ->
             val id = call.parameters["id"].orEmpty(); val document = portal.current(app, id, call.user(), portal.facts(app, call.request.headers["Weft-Facts"])) ?: return@forApp call.respondText("There is no such screen.", status = HttpStatusCode.NotFound)
@@ -209,13 +211,25 @@ public fun Route.weftPortal(portal: Portal) {
             }
         } }
         post("/events") { call.forApp { app ->
-            val events = try { call.body(100_000)["events"] as? JsonArray } catch (e: Refused) { return@forApp call.respondText(e.message.orEmpty(), status = HttpStatusCode.fromValue(e.status)) }
-            var taken = 0
+            val body = try { call.body(100_000) } catch (e: Refused) { return@forApp call.respondText(e.message.orEmpty(), status = HttpStatusCode.fromValue(e.status)) }
+            // One event with everything about it, for Analytics and Crash reports. WeftAppClient sends these.
+            if ("event" in body) {
+                val name = body.text("event"); val session = body.text("session"); val user = call.user()
+                if (session.length !in 1..64 || name == Portal.OPENED || name == Portal.PROBLEM) return@forApp call.respondText("This is not an event.", status = HttpStatusCode.BadRequest)
+                val new = portal.workspace(app).workspace.capture("${user.orEmpty()}/$session", body)
+                if (new && portal.count(app.id, name, body.text("screen")) && name in app.goals && user != null) portal.running(app.id).rollouts.reached(name, user)
+                return@forApp call.respondText("""{"accepted":$new}""", ContentType.Application.Json)
+            }
+            val events = body["events"] as? JsonArray; var taken = 0
             events.orEmpty().take(200).forEach { e ->
                 if (e !is JsonObject) return@forEach; val name = e.text("name"); if (name == Portal.OPENED || name == Portal.PROBLEM) return@forEach
                 if (portal.count(app.id, name, e.text("screen"))) { taken++; if (name in app.goals) call.user()?.let { portal.running(app.id).rollouts.reached(name, it) } }
             }
             call.respondText("""{"taken":$taken}""", ContentType.Application.Json)
+        } }
+        get("/config") { call.forApp { app ->
+            val build = call.request.queryParameters["build"]?.toLongOrNull()?.takeIf { it >= 0 } ?: return@forApp call.respondText("The build number is missing.", status = HttpStatusCode.BadRequest)
+            call.respondText(portal.workspace(app).workspace.configuration(call.user(), call.request.queryParameters["platform"].orEmpty(), build).toString(), ContentType.Application.Json)
         } }
         post("/problems") { call.forApp { app ->
             val report = try { ProblemReport.decode(call.body(20_000).toString()) } catch (_: WeftException) { return@forApp call.respondText("This is not a problem report.", status = HttpStatusCode.BadRequest) } catch (e: Refused) { return@forApp call.respondText(e.message.orEmpty(), status = HttpStatusCode.fromValue(e.status)) }

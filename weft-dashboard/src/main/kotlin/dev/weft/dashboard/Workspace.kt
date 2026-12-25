@@ -1,6 +1,7 @@
 package dev.weft.dashboard
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.*
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
 import java.net.URI
@@ -11,23 +12,29 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.Duration
+import java.util.UUID
 
 /** Configure one instance per environment. Only the names and local paths are sent to browsers. */
 public class DashboardWorkspace(
     public val name: String,
     public val environments: Map<String, String> = emptyMap(),
     internal val generate: (suspend (String) -> String)? = null,
-    internal val slackWebhook: String? = null,
+    slackWebhook: String? = null,
     internal val resendKey: String? = null,
     internal val emailFrom: String? = null,
     internal val emailTo: String? = null,
 ) {
     init {
         require(environments.values.all { Regex("/[A-Za-z0-9_/-]+/").matches(it) && !it.startsWith("//") })
-        require(slackWebhook == null || slackWebhook.startsWith("https://hooks.slack.com/services/"))
         val mail = listOf(resendKey, emailFrom, emailTo)
         require(mail.all { it == null } || mail.all { !it.isNullOrBlank() })
     }
+
+    /** An incoming webhook of Slack that hears about releases. */
+    @Volatile
+    public var slackWebhook: String? = null
+        set(value) { require(value == null || value.startsWith("https://hooks.slack.com/services/")); field = value }
+    init { this.slackWebhook = slackWebhook }
 
     internal val insights = Insights()
     internal val delivery = Delivery()
@@ -47,8 +54,66 @@ public class DashboardWorkspace(
     public fun capture(session: String, event: JsonObject): Boolean =
         try { ingest(session, event) } catch (_: Refused) { false }
 
-    /** Resolve app-visible settings for a stable audience key. Do not store secrets in these values. */
-    public fun configuration(subject: String, platform: String, build: Long): JsonObject =
+    // ---- Kept outside this server ----
+    private var store: WorkspaceStore? = null
+    private val gate = Mutex(); private val source = UUID.randomUUID().toString()
+    private val known = mutableMapOf<String, Long>(); private var last = 0L; @Volatile private var changed = false; @Volatile private var synced = 0L
+
+    /** Keeps settings, activity, decisions about issues and analytics in [store]. Call it before the first use, instead of the `persist` functions. */
+    public suspend fun connect(store: WorkspaceStore) {
+        gate.withLock {
+            check(this.store == null && operations == null && insights.log == null) { "This workspace already has a place to keep things." }
+            val salt = store.load("salt")?.data ?: UUID.randomUUID().toString().let { new -> if (store.save("salt", 0, new)) new else store.load("salt")!!.data }
+            insights.share(salt); this.store = store
+        }
+        sync()
+    }
+    /** Whether [sync] has something to save. */
+    public val pending: Boolean get() = changed || insights.waiting()
+    /** Like [sync], unless the last one was less than five seconds ago. */
+    public suspend fun refresh() { if (System.nanoTime() - synced > 5_000_000_000 || synced == 0L) sync() }
+
+    /** Saves what is new and takes over what other servers did. Call it every few seconds while [pending], and before the server stops. */
+    public suspend fun sync(): Unit = gate.withLock {
+        val store = store ?: return
+        pull(store)
+        val saved = store.load("activity")
+        if (saved != null && saved.version != known["activity"]) { takeOver(saved.data); known["activity"] = saved.version }
+        if (changed) {
+            changed = false
+            // If another server was faster, the next time has its changes too.
+            try { if (store.save("activity", saved?.version ?: 0, activity().toString())) known["activity"] = (saved?.version ?: 0) + 1 else changed = true } catch (e: Exception) { changed = true; throw e }
+        }
+        val hits = insights.take()
+        if (hits.isNotEmpty()) try { store.append(source, hits.maxOf { it.time }, hits.size, hits.joinToString("\n") { encode(it) }) } catch (e: Exception) { insights.putBack(hits); throw e }
+        val entries = store.entries(last, System.currentTimeMillis() - 86_400_000)
+        insights.merge(entries.filter { it.source != source }.flatMap { e -> e.data.lines().map(::decode) })
+        entries.lastOrNull()?.let { last = it.id }
+        synced = System.nanoTime()
+    }
+    private suspend fun pull(store: WorkspaceStore) { store.load("settings")?.let { if (it.version != known["settings"]) { delivery.replace(it.data); known["settings"] = it.version } } }
+
+    internal suspend fun publish(body: JsonObject, by: String): JsonObject {
+        val store = store ?: return withContext(Dispatchers.IO) { delivery.publish(body, by) }
+        return gate.withLock {
+            pull(store); val before = delivery.saved(); val answer = delivery.publish(body, by); val at = known["settings"] ?: 0
+            val done = try { store.save("settings", at, delivery.saved()) } catch (e: Exception) { delivery.replace(before); throw e }
+            if (!done) { delivery.replace(before); refuse(409, "This configuration changed. Reload and review the new version.") }
+            known["settings"] = at + 1; answer
+        }
+    }
+    @Synchronized
+    private fun activity() = buildJsonObject { put("events", JsonArray(events.toList())); put("tracked", insights.tracked()) }
+    @Synchronized
+    private fun takeOver(text: String) {
+        val saved = Json.parseToJsonElement(text).jsonObject
+        val all = (events + saved.getValue("events").jsonArray.map { it.jsonObject }).distinct().sortedByDescending { it.long("at") }; events.clear()
+        for (e in all) if (events.size < 200 && !(e.str("action") == SAVED && events.lastOrNull()?.let { l -> l.str("action") == SAVED && l.str("id") == e.str("id") && l.str("by") == e.str("by") } == true)) events.addLast(e)
+        insights.mergeTracked(saved.getValue("tracked").jsonArray)
+    }
+
+    /** Resolve app-visible settings for a stable audience key. Without a [subject], settings for only some people are left out. Do not store secrets in these values. */
+    public fun configuration(subject: String?, platform: String, build: Long): JsonObject =
         delivery.resolve(subject, platform, build)
 
     @Synchronized
@@ -83,6 +148,7 @@ public class DashboardWorkspace(
     }
 
     private fun saveOperations() {
+        if (store != null) { changed = true; return }
         val target = operations ?: return
         val snapshot = buildJsonObject {
             put("format",1); put("workspace",name); put("events",JsonArray(events.toList()))
@@ -104,9 +170,9 @@ public class DashboardWorkspace(
 
     @Synchronized
     internal fun details(): JsonObject = buildJsonObject {
-        put("analyticsPersistent",insights.log != null)
+        put("analyticsPersistent",insights.log != null || store != null)
         put("analyticsError",insights.log?.failed == true)
-        put("persistent",operations != null); put("storageError",writeFailed)
+        put("persistent",operations != null || store != null); put("storageError",writeFailed)
         put("name", name); put("demo", demo); put("simulated",simulated)
         putJsonObject("environments") { environments.forEach { (label, path) -> put(label, path) } }
         put("ai", generate != null)
@@ -176,5 +242,23 @@ public fun screenGenerator(endpoint: String, model: String, key: String): suspen
                     .getValue("message").jsonObject.getValue("content").jsonPrimitive.content
             } catch (_: Exception) { refuse(502, "The generation service could not produce a screen. Check its configuration or try again.") }
         }
+    }
+}
+
+/**
+ * Suggests translations with a [LibreTranslate](https://libretranslate.com) server, your own or theirs. [url] is its address, such as
+ * `http://localhost:5000`. The texts of a screen are sent there when an editor asks for suggestions.
+ */
+public fun libreTranslate(url: String, key: String? = null): Translate = { texts, from, to ->
+    withContext(Dispatchers.IO) {
+        val body = buildJsonObject {
+            putJsonArray("q") { texts.forEach { add(it) } }; put("source", from.substringBefore('-').lowercase()); put("target", to.substringBefore('-').lowercase()); put("format", "text")
+            key?.let { put("api_key", it) }
+        }
+        try {
+            val response = client.send(request(url.trimEnd('/') + "/translate", body, null), HttpResponse.BodyHandlers.ofInputStream())
+            val bytes = response.body().use { it.readNBytes(4_000_001) }; require(response.statusCode() in 200..299 && bytes.size <= 4_000_000)
+            Json.parseToJsonElement(bytes.decodeToString()).jsonObject.getValue("translatedText").jsonArray.map { it.jsonPrimitive.content }.also { require(it.size == texts.size) }
+        } catch (_: Exception) { refuse(502, "The translation service did not answer as expected. It may not know this language.") }
     }
 }

@@ -18,9 +18,11 @@ public final class dev/weft/portal/EventCount {
 public final class dev/weft/portal/MemoryPortalStore : dev/weft/portal/PortalStore {
 	public fun <init> ()V
 	public fun addCounts (Ljava/lang/String;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun addEntry (Ljava/lang/String;Ljava/lang/String;JILjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun all (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun counts (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun delete (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun entries (Ljava/lang/String;JJLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun get (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getScreens ()Ldev/weft/server/ScreenStore;
 	public fun picture (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -30,8 +32,8 @@ public final class dev/weft/portal/MemoryPortalStore : dev/weft/portal/PortalSto
 
 public final class dev/weft/portal/Portal {
 	public static final field Companion Ldev/weft/portal/Portal$Companion;
-	public fun <init> (Ldev/weft/portal/PortalStore;Ljava/lang/String;Lkotlinx/coroutines/CoroutineScope;Ljava/lang/String;ZLdev/weft/core/Linter;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function4;I)V
-	public synthetic fun <init> (Ldev/weft/portal/PortalStore;Ljava/lang/String;Lkotlinx/coroutines/CoroutineScope;Ljava/lang/String;ZLdev/weft/core/Linter;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function4;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ldev/weft/portal/PortalStore;Ljava/lang/String;Lkotlinx/coroutines/CoroutineScope;Ljava/lang/String;ZLdev/weft/core/Linter;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function4;ILkotlin/jvm/functions/Function2;)V
+	public synthetic fun <init> (Ldev/weft/portal/PortalStore;Ljava/lang/String;Lkotlinx/coroutines/CoroutineScope;Ljava/lang/String;ZLdev/weft/core/Linter;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function4;ILkotlin/jvm/functions/Function2;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun flush (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getSetupCode ()Ljava/lang/String;
 	public final fun needsSetup (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -43,9 +45,11 @@ public final class dev/weft/portal/Portal$Companion {
 
 public abstract interface class dev/weft/portal/PortalStore {
 	public abstract fun addCounts (Ljava/lang/String;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun addEntry (Ljava/lang/String;Ljava/lang/String;JILjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun all (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun counts (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun delete (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun entries (Ljava/lang/String;JJLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun get (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getScreens ()Ldev/weft/server/ScreenStore;
 	public abstract fun picture (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -66,10 +70,12 @@ public final class dev/weft/portal/PostgresPortalStore : dev/weft/portal/PortalS
 	public fun <init> (Ljavax/sql/DataSource;Lkotlinx/coroutines/CoroutineDispatcher;)V
 	public synthetic fun <init> (Ljavax/sql/DataSource;Lkotlinx/coroutines/CoroutineDispatcher;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun addCounts (Ljava/lang/String;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun addEntry (Ljava/lang/String;Ljava/lang/String;JILjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun all (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun counts (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun createTables (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun delete (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun entries (Ljava/lang/String;JJLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun get (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getScreens ()Ldev/weft/server/ScreenStore;
 	public fun picture (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
