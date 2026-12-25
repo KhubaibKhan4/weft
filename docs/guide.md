@@ -260,6 +260,16 @@ missing never matches, so they keep the version from before. After `finish`, eve
 `weft-dashboard` adds a page to your Ktor server. People change a screen in the builder, which saves a draft that users do not see. Then
 they release it to some users or to everyone, watch how many have a problem, and take it back if needed. Try it with
 `./gradlew :weft-dashboard:demo`.
+
+See [Dashboard workspaces](dashboard.md) for environment setup, analytics, notifications and AI generation.
+
+In **Screen library**, select a count to filter the list, then search by screen name or draft author.
+Counts cover all screens and can overlap. For example, an A/B test also counts as a rollout.
+Choose **With issues** and sort by **Most affected users first** to review rollout problems.
+**Next scheduled change** sorts by start time for upcoming releases and end time for running ones.
+**Reset** clears the search and filter and restores name order.
+
+
 ```kotlin
 routing {
     route("/weft") {
@@ -626,7 +636,7 @@ The web tests need `binaries.executable()` on the `js` and `wasmJs` targets, and
 - Undo and redo, persisted state, plural-aware translations, deterministic experiments.
 
 **UI**
-- [109 components](components.md), including charts, Lottie animations, calendar, QR codes, drag to reorder, chat, tables and markdown.
+- [115 components](components.md), including charts, Lottie animations, calendar, QR codes, drag to reorder, chat, tables and markdown.
 - Templates with slots, per-width overrides, enter, exit and loop animation, document theming with dark mode, RTL.
 - Visibility tracking with a threshold and dwell time. Accessibility fields on every node.
 - System back and iOS swipe back, deep links, and a back stack that survives process death.

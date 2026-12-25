@@ -22,6 +22,13 @@ Android apps need `compileSdk` 37.1, because of Compose 1.13. The libraries work
 - **Dashboard:** `weft-dashboard` adds a page to your Ktor server for editing screens in the builder, saving drafts, releasing them to some
   users or everyone, and taking them back. Your own login decides who may do what. See
   [Edit and release in the browser](docs/guide.md#edit-and-release-in-the-browser).
+- **Analytics and crash reports:** the dashboard shows live sessions, funnels, builds side by side, and problems your team can assign and
+  resolve. Apps send events with `WeftAppClient`. See [App services](docs/app-services.md).
+- **App settings:** change values, announcements and required updates without an app release. `WeftAppGate` shows the update screen. See
+  [App services](docs/app-services.md).
+- **Compare and restore:** see two versions of a screen side by side, and release an earlier one again. See
+  [Dashboard workspaces](docs/dashboard.md).
+- **New components:** `feedbackScale`, `checklist`, `releaseNotes`, `updateCard`, `comparisonBars` and `messageList`. A `dropdown` can be searched.
 - **Planned releases:** a screen goes live at a set time, and the version from before returns at another. In code or in the dashboard. See
   [Release at a set time](docs/guide.md#release-at-a-set-time).
 - **A/B tests:** show two versions, count who reaches a goal, and see whether the difference is more than luck. See

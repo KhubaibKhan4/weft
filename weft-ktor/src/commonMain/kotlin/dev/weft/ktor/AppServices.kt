@@ -1,0 +1,75 @@
+package dev.weft.ktor
+
+import io.ktor.client.HttpClient
+import io.ktor.client.plugins.expectSuccess
+import io.ktor.client.request.*
+import io.ktor.client.statement.*
+import io.ktor.http.*
+import kotlinx.coroutines.delay
+import kotlinx.serialization.json.*
+import kotlin.random.Random
+
+/** App-facing routes use the host's authenticated client. Create a fresh instance per session. */
+public class WeftAppClient(
+    private val client: HttpClient,
+    baseUrl: String,
+    private val platform: String,
+    private val build: Int,
+    private val device: String = "Unknown",
+    private val os: String = "Unknown",
+    private val source: String = "Unknown",
+    private val campaign: String = "Unknown",
+    private val country: String = "Unknown",
+    private val network: String = "Unknown",
+) {
+    private val root = baseUrl.trimEnd('/')
+    private val session = Random.nextLong().toULong().toString(36)
+
+    /** Call only when the user has opted in. Reuse [token] for retries of the same event. */
+    public suspend fun track(
+        event: String,
+        screen: String? = null,
+        revision: Long? = null,
+        durationMs: Long? = null,
+        revenueCents: Long? = null,
+        code: String? = null,
+        token: String = Random.nextLong().toULong().toString(36),
+    ): Boolean {
+        val payload = buildJsonObject {
+            put("session", session); put("token", token); put("event", event)
+            put("platform", platform); put("build", build); put("device", device); put("os", os)
+            put("country", country); put("source", source); put("campaign", campaign); put("network", network)
+            screen?.let { put("screen", it) }; revision?.let { put("revision", it) }
+            durationMs?.let { put("durationMs", it) }; revenueCents?.let { put("revenueCents", it) }
+            code?.let { put("code", it) }
+        }.toString()
+        repeat(3) { attempt ->
+            val response = client.post("$root/events") {
+                expectSuccess = false
+                header("Weft-App", "1"); contentType(ContentType.Application.Json); setBody(payload)
+            }
+            val text = response.bodyAsText()
+            if (response.status.isSuccess()) return Json.parseToJsonElement(text).jsonObject.getValue("accepted").jsonPrimitive.boolean
+            if (response.status.value !in listOf(429, 502, 503, 504) || attempt == 2)
+                throw IllegalStateException("Event rejected (${response.status.value})")
+            delay(1000L * (attempt + 1))
+        }
+        return false
+    }
+
+    /** Report a sanitized exception category. No exception messages, identifiers or stack traces are uploaded. */
+    public suspend fun report(error: Throwable, fatal: Boolean, screen: String, revision: Long? = null): Boolean {
+        val code = error::class.simpleName?.take(64)?.replace(Regex("[^a-zA-Z0-9_-]"), "_")?.ifBlank { null } ?: "UnknownError"
+        return track(if (fatal) "crash" else "error", screen, revision, code = code)
+    }
+
+    /** Fetch on startup and foreground. Retain the last known good response on transient failures. */
+    public suspend fun configuration(): JsonObject {
+        val response = client.get("$root/config") {
+            expectSuccess = false
+            parameter("platform", platform); parameter("build", build)
+        }
+        check(response.status.isSuccess()) { "Configuration unavailable (${response.status.value})" }
+        return Json.parseToJsonElement(response.bodyAsText()).jsonObject
+    }
+}

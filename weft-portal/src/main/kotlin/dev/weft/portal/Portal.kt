@@ -47,7 +47,7 @@ public class Portal(
     internal val url = url.trimEnd('/')
     internal val accounts = Accounts(store, clock, passwordRounds)
 
-    internal class Running(val rollouts: SavedRollouts, val screens: ScreenStore, val drafts: LiveDocuments)
+    internal class Running(val rollouts: SavedRollouts, val screens: ScreenStore, val drafts: LiveDocuments, val workspace: DashboardWorkspace)
     private val running = ConcurrentHashMap<String, Running>(); private val starting = Mutex()
     private val versions = object : ScreenStore by store.screens {
         // Every app looks for changes each second. They share one look at the database.
@@ -101,14 +101,14 @@ public class Portal(
     }
 
     internal suspend fun running(id: String): Running = running[id] ?: starting.withLock {
-        running[id] ?: Running(SavedRollouts(AppScreens(versions, id), clock = clock), AppScreens(store.screens, id), LiveDocuments(clock = clock)).also {
+        running[id] ?: Running(SavedRollouts(AppScreens(versions, id), clock = clock), AppScreens(store.screens, id), LiveDocuments(clock = clock), DashboardWorkspace(id)).also {
             it.rollouts.sync(); it.rollouts.follow(scope) { e -> System.err.println("Weft portal, $id: $e") }; running[id] = it
         }
     }
     internal suspend fun dashboard(app: App): Dashboard = running(app.id).let { r ->
         val pictures = "$url/pictures/${app.id}/"
         Dashboard(r.rollouts, r.screens, linter, saveImage = { name, bytes -> store.savePicture(app.id, name, bytes); pictures + name },
-            loadImage = { address -> if (address.startsWith(pictures)) store.picture(app.id, address.removePrefix(pictures)) else null }, goals = app.goals, facts = app.facts, needsApproval = app.needsApproval, translate = translate)
+            loadImage = { address -> if (address.startsWith(pictures)) store.picture(app.id, address.removePrefix(pictures)) else null }, goals = app.goals, facts = app.facts, needsApproval = app.needsApproval, translate = translate, workspace = r.workspace)
     }
 
     // ---- Events ----

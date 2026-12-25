@@ -15,7 +15,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 public class SavedRollouts(
     private val store: ScreenStore,
-    private val guard: RolloutGuard? = RolloutGuard(),
+    public val guard: RolloutGuard? = RolloutGuard(),
     private val clock: () -> Long = { kotlin.time.Clock.System.now().toEpochMilliseconds() },
     /** Called on the server that took a new version back, with the screen and the reason. */
     private val onRollback: (String, String) -> Unit = { _, _ -> },

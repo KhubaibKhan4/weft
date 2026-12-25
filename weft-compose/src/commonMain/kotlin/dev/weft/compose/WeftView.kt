@@ -53,7 +53,7 @@ public class RendererRegistry private constructor(internal val renderers: Map<St
 
     public companion object {
         public val Default: RendererRegistry = RendererRegistry(
-            layoutRenderers + moreLayoutRenderers + displayRenderers + moreDisplayRenderers + chartRenderers + moreChartRenderers + inputRenderers + moreInputRenderers,
+            layoutRenderers + moreLayoutRenderers + displayRenderers + moreDisplayRenderers + chartRenderers + moreChartRenderers + inputRenderers + moreInputRenderers + engagementRenderers,
             setOf("button", "iconButton", "fab", "card", "listItem"),
         )
     }

@@ -57,6 +57,24 @@ val starters: Map<String, Starter> = buildMap {
 
     add("progress", "Data", "Progress") { node("progress", "value" to 0.6) }
     add("filePicker", "Input", "File or photo", mapOf("photo" to null)) { name -> node("filePicker", "url" to "/photos", "bind" to name("photo"), "label" to "Photo", "text" to "Add a photo", "accept" to "image/*") }
+    add("feedbackScale", "Engagement", "Feedback scale", mapOf("score" to -1)) { name ->
+        node("feedbackScale", "label" to "Would you recommend us?", "bind" to name("score"), "low" to "Not likely", "high" to "Very likely")
+    }
+    add("checklist", "Engagement", "Checklist", mapOf("done" to emptyList<String>())) { name ->
+        node("checklist", "label" to "Get started", "bind" to name("done"), "options" to listOf("Create a profile", "Pick a theme", "Invite a friend"))
+    }
+    add("releaseNotes", "Engagement", "Release notes") {
+        node("releaseNotes", "title" to "What's new", "version" to "2.0", "preview" to 2, "items" to listOf("Fast checkout", "Saved favorites", "New themes"))
+    }
+    add("updateCard", "Engagement", "Update card") {
+        node("updateCard", "title" to "An update is ready", "message" to "Get the latest improvements.")
+    }
+    add("comparisonBars", "Engagement", "Comparison bars") {
+        node("comparisonBars", "items" to listOf(mapOf("label" to "Original", "value" to 18), mapOf("label" to "New version", "value" to 24)), "suffix" to "%")
+    }
+    add("messageList", "Engagement", "Message inbox", mapOf("read" to emptyList<String>())) { name ->
+        node("messageList", "bind" to name("read"), "items" to listOf(mapOf("id" to "welcome", "title" to "Welcome", "text" to "Your account is ready.")))
+    }
     add("rating", "Data", "Rating", mapOf("stars" to 4)) { name -> node("rating", "bind" to name("stars")) }
     add("barChart", "Data", "Bar chart") { node("chart", "kind" to "bar", "values" to listOf(4, 7, 5, 9), "labels" to listOf("Mon", "Tue", "Wed", "Thu")) }
     add("lineChart", "Data", "Line chart") { node("chart", "kind" to "line", "values" to listOf(3, 5, 4, 8, 7)) }

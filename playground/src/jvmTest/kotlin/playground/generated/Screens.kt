@@ -474,7 +474,7 @@ private fun screen4() = document("gallery", revision = 1) {
         scaffold {
             slot("topBar") {
                 topBar("Component gallery") {
-                    prop("subtitle", "A sample of the 109 components")
+                    prop("subtitle", "A sample of the 115 components")
                     slot("leading") { iconButton("back", "Back") { onClick { back() } } }
                 }
             }
@@ -1242,7 +1242,7 @@ private fun screen11() = document("gallery", revision = 1) {
         scaffold {
             slot("topBar") {
                 topBar("Component gallery") {
-                    prop("subtitle", "A sample of the 109 components")
+                    prop("subtitle", "A sample of the 115 components")
                     slot("leading") { iconButton("back", "Back") { onClick { back() } } }
                 }
             }

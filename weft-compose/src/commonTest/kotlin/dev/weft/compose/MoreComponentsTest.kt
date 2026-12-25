@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.dp
 import dev.weft.core.*
 import dev.weft.server.*
 import kotlin.test.*
+import kotlinx.serialization.json.jsonObject
 
 class MoreComponentsTest {
     private fun ComposeUiTest.show(config: WeftConfig = WeftConfig(clock = { 1_777_593_600_000 }), dark: Boolean? = false, width: Int = 400, state: Map<String, Any?> = emptyMap(), build: NodesBuilder.() -> Unit): WeftSession {
@@ -18,6 +19,60 @@ class MoreComponentsTest {
         val doc = document("a") { state.forEach { (k, v) -> state(k, v) }; content(build) }
         setContent { session = rememberWeftSession(doc, config); WeftView(session, Modifier.requiredSize(width.dp, 700.dp), dark = dark) }
         waitForIdle(); return session
+    }
+
+    @Test fun dropdownSearchesDescriptionsAndBindsTheValue() = uiTest {
+        val s = show(state = mapOf("place" to "")) {
+            node("dropdown","label" to "City","bind" to "place","searchable" to true,
+                "options" to listOf(mapOf("label" to "Tokyo","description" to "Japan","value" to "TYO"),
+                    mapOf("label" to "London","description" to "UK","value" to "LON")))
+        }
+        onNode(hasSetTextAction()).performClick()
+        onNode(hasSetTextAction()).performTextInput("jap")
+        waitForIdle()
+        onNodeWithText("London").assertDoesNotExist()
+        onNodeWithText("Tokyo").performClick()
+        waitForIdle()
+        assertEquals("TYO",s["place"])
+    }
+
+    @Test fun engagementInputsAndActions() = uiTest {
+        val s = show(state = mapOf("done" to emptyList<String>(), "read" to emptyList<String>(), "score" to -1)) {
+            column(scroll = true) {
+                node("checklist","bind" to "done","options" to listOf("Task")) { on("complete") { set("finished",true) } }
+                node("feedbackScale","bind" to "score","max" to 5)
+                node("messageList","bind" to "read","unreadOnly" to true,"items" to listOf(mapOf("id" to "1","title" to "News","text" to "Hello")))
+                node("releaseNotes","title" to "Version","items" to listOf("alpha","beta"),"preview" to 1)
+                node("comparisonBars","items" to listOf(mapOf("label" to "Old","value" to 1)))
+                node("updateCard","title" to "New release","message" to "Available") { on("later") { set("later",true) } }
+            }
+        }
+        onNodeWithText("Task").performClick()
+        onNodeWithContentDescription("4 / 5").performClick()
+        onNodeWithText("News").performClick()
+        onNodeWithText("No messages").assertExists()
+        onNodeWithText("Show all").performClick()
+        onNodeWithText("•  beta").assertExists()
+        onNodeWithText("Old").assertExists()
+        onNodeWithText("Later").performScrollTo().performClick()
+        waitForIdle()
+        assertEquals(true,s["finished"]); assertEquals(4.0,s["score"]); assertEquals(listOf("1"),s["read"]); assertEquals(true,s["later"])
+    }
+
+    @Test fun optionalUpdatesCanBeDismissedAndRequiredOnesHideContent() = uiTest {
+        var required by mutableStateOf(false)
+        var opened = ""
+        setContent {
+            val config = kotlinx.serialization.json.Json.parseToJsonElement("""{"update":{"required":$required,"message":"New release","url":"https://play.google.com/store"}}""").jsonObject
+            WeftAppGate(config,{ opened = it }) { androidx.compose.material3.Text("App content") }
+        }
+        onNodeWithText("Later").performClick()
+        onNodeWithText("App content").assertExists()
+        runOnIdle { required = true }
+        onNodeWithText("Later").assertDoesNotExist()
+        onNodeWithText("App content").assertDoesNotExist()
+        onNodeWithText("Update now").performClick()
+        assertEquals("https://play.google.com/store",opened)
     }
 
     @Test fun themeCornersShapeBuiltInParts() = uiTest {

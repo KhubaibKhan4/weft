@@ -39,5 +39,13 @@ final class dev.weft.ktor/PortalClient { // dev.weft.ktor/PortalClient|null[0]
     final suspend fun send() // dev.weft.ktor/PortalClient.send|send(){}[0]
 }
 
+final class dev.weft.ktor/WeftAppClient { // dev.weft.ktor/WeftAppClient|null[0]
+    constructor <init>(io.ktor.client/HttpClient, kotlin/String, kotlin/String, kotlin/Int, kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ...) // dev.weft.ktor/WeftAppClient.<init>|<init>(io.ktor.client.HttpClient;kotlin.String;kotlin.String;kotlin.Int;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String){}[0]
+
+    final suspend fun configuration(): kotlinx.serialization.json/JsonObject // dev.weft.ktor/WeftAppClient.configuration|configuration(){}[0]
+    final suspend fun report(kotlin/Throwable, kotlin/Boolean, kotlin/String, kotlin/Long? = ...): kotlin/Boolean // dev.weft.ktor/WeftAppClient.report|report(kotlin.Throwable;kotlin.Boolean;kotlin.String;kotlin.Long?){}[0]
+    final suspend fun track(kotlin/String, kotlin/String? = ..., kotlin/Long? = ..., kotlin/Long? = ..., kotlin/Long? = ..., kotlin/String? = ..., kotlin/String = ...): kotlin/Boolean // dev.weft.ktor/WeftAppClient.track|track(kotlin.String;kotlin.String?;kotlin.Long?;kotlin.Long?;kotlin.Long?;kotlin.String?;kotlin.String){}[0]
+}
+
 final fun (io.ktor.client/HttpClient).dev.weft.ktor/livePatches(kotlin/String, kotlin/Long = ..., kotlin.coroutines/SuspendFunction1<kotlin/String, dev.weft.core/Patch> = ..., kotlin/Function1<kotlin/Throwable, kotlin/Unit> = ..., kotlin/Function1<io.ktor.client.request/HttpRequestBuilder, kotlin/Unit> = ...): kotlinx.coroutines.flow/Flow<dev.weft.core/Patch> // dev.weft.ktor/livePatches|livePatches@io.ktor.client.HttpClient(kotlin.String;kotlin.Long;kotlin.coroutines.SuspendFunction1<kotlin.String,dev.weft.core.Patch>;kotlin.Function1<kotlin.Throwable,kotlin.Unit>;kotlin.Function1<io.ktor.client.request.HttpRequestBuilder,kotlin.Unit>){}[0]
 final fun (io.ktor.client/HttpClient).dev.weft.ktor/serverEvents(kotlin/String, kotlin/Long = ..., kotlin/Function1<io.ktor.client.request/HttpRequestBuilder, kotlin/Unit> = ...): kotlinx.coroutines.flow/Flow<kotlin/String> // dev.weft.ktor/serverEvents|serverEvents@io.ktor.client.HttpClient(kotlin.String;kotlin.Long;kotlin.Function1<io.ktor.client.request.HttpRequestBuilder,kotlin.Unit>){}[0]

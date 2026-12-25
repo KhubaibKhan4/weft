@@ -22,17 +22,19 @@ fun fakeBackend(storage: Storage): Backend = FakeServer().let { Backend("https:/
 
 /** What a real app does: load signed screens over HTTP, follow live patches, and send actions. */
 @OptIn(ExperimentalCoroutinesApi::class)
-fun realBackend(url: String, storage: Storage): Backend {
+fun realBackend(url: String, storage: Storage, audience: String? = null): Backend {
+    val headers = audience?.let { mapOf("Weft-Demo-Audience" to it) }.orEmpty()
+    val prefix = if (url.endsWith("/app")) "dashboard.$url." else "server."
     val client = HttpClient()
     // Kept apart, because the pretend server's screens are not signed.
     val own = object : Storage {
-        override suspend fun read(key: String) = storage.read("server.$key")
-        override suspend fun write(key: String, value: String?) = storage.write("server.$key", value)
+        override suspend fun read(key: String) = storage.read("$prefix$key")
+        override suspend fun write(key: String, value: String?) = storage.write("$prefix$key", value)
     }
     val verifier = DocumentVerifier(SAMPLE_KEYS, own)
-    val loader = KtorDocumentLoader(client, "$url/ui", COMPONENTS.capabilities(WeftConfig()))
+    val loader = KtorDocumentLoader(client, "$url/ui", COMPONENTS.capabilities(WeftConfig())) { headers }
     val transport = KtorTransport(client)
-    val live = KtorLiveSource(client, "$url/live", verifier, onError = { println("live: ${it.message}") })
+    val live = KtorLiveSource(client, "$url/live", verifier, onError = { println("live: ${it.message}") }, headers = { headers })
     val up = MutableStateFlow(true)
     fun online() { if (!up.value) throw OfflineException() }
     return Backend(

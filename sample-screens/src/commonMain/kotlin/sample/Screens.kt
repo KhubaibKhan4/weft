@@ -192,7 +192,7 @@ private fun gallery() = document("gallery", 1) {
     state("tab", 0); state("day", "2026-05-14"); state("order", listOf("Espresso", "Flat white", "Cortado"), undoable = true); state("vote", null); state("plan", "pro"); state("phone", ""); state("tags", listOf("kotlin", "ui")); state("photo", null)
     state("range", emptyList<Any>()); state("answers", emptyMap<String, Any>()); state("sold", 1280); state("party", 0); state("tint", "#2A9D74"); state("secret", "", sensitive = true)
     content { scaffold {
-        slot("topBar") { back("Component gallery", "A sample of the 109 components") }
+        slot("topBar") { back("Component gallery", "A sample of the 115 components") }
         tabs("tab", listOf("Input", "Show", "Charts")) {
             column(spacing = 20, scroll = true) { modifier("padding" to 16, "fillWidth" to true)
                 calendar("day", marks = listOf("2026-05-03", mapOf("date" to "2026-05-20", "color" to "ember")))

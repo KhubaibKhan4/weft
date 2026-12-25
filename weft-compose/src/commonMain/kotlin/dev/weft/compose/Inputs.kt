@@ -158,9 +158,39 @@ internal val inputRenderers: Map<String, Renderer> = renderers {
     }
     r("dropdown") {
         val value = bound(); val all = choices(); var open by remember { mutableStateOf(false) }; val problem = error(); val enabled = props.bool("enabled", true)
-        ExposedDropdownMenuBox(open && enabled, { if (enabled) open = it }, modifier) {
-            OutlinedTextField(all.firstOrNull { it.value == value }?.label ?: "", {}, Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled).fillMaxWidth(), readOnly = true, enabled = enabled, label = props.textOrNull("label")?.let { { Text(it) } }, placeholder = props.textOrNull("placeholder")?.let { { Text(it) } }, trailingIcon = { WeftIcon("expand", null) }, isError = problem != null, supportingText = problem?.let { { ErrorText(it) } }, singleLine = true)
-            ExposedDropdownMenu(open && enabled, { open = false }) { all.forEach { c -> DropdownMenuItem({ Text(c.label) }, { open = false; update(c.value) }) } }
+        val searchable = props.bool("searchable", false)
+        var query by remember { mutableStateOf("") }
+        val matching = if (!searchable || query.isBlank()) all else all.filter {
+            it.label.contains(query, true) || it.description?.contains(query, true) == true
+        }
+        ExposedDropdownMenuBox(open && enabled, { if (enabled) { open = it; query = "" } }, modifier) {
+            val current = all.firstOrNull { it.value == value }
+            OutlinedTextField(
+                if (searchable && open) query else current?.label.orEmpty(),
+                { query = it; open = true },
+                Modifier.menuAnchor(if (searchable) ExposedDropdownMenuAnchorType.PrimaryEditable else ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled).fillMaxWidth(),
+                readOnly = !searchable, enabled = enabled, singleLine = true,
+                shape = MaterialTheme.shapes.medium,
+                label = props.textOrNull("label")?.let { { Text(it) } },
+                placeholder = props.textOrNull("placeholder")?.let { { Text(it) } },
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(open) },
+                isError = problem != null, supportingText = problem?.let { { ErrorText(it) } },
+            )
+            ExposedDropdownMenu(open && enabled, { open = false }, modifier = Modifier.heightIn(max = 320.dp)) {
+                if (matching.isEmpty()) DropdownMenuItem({ Text(props.textOrNull("emptyText") ?: "No matches") }, {}, enabled = false)
+                matching.forEach { c ->
+                    val selected = c.value == value
+                    DropdownMenuItem(
+                        text = { Column {
+                            Text(c.label, color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                            c.description?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        } },
+                        onClick = { open = false; query = ""; update(c.value) },
+                        trailingIcon = if (selected) ({ Text("✓", color = MaterialTheme.colorScheme.primary) }) else null,
+                        modifier = Modifier.semantics { this.selected = selected },
+                    )
+                }
+            }
         }
     }
     r("segmented") {

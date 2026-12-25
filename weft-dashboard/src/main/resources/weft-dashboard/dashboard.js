@@ -6,7 +6,7 @@
   const $ = (id) => document.getElementById(id);
   const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k) => k != null)); return e; };
   let user = { name: "", edit: false, release: false, approve: false };
-  let id = null, data = null, draft = 0, unsaved = null, timer = 0, saving = null, round = 0;
+  let id = null, data = null, draft = 0, unsaved = null, timer = 0, saving = null, savingText = null, round = 0;
 
   async function ask(method, path, body) {
     let response;
@@ -36,7 +36,7 @@
   const those = (a) => a ? `people whose ${a.rules.map((r) => `${word(r.fact)} ${COMPARE[r.compare]} ${r.values.join(" or ")}`).join(" and ")}` : "users";
   const REVIEW = { approved: "approved", asked: "waiting for a review", changes: "changes asked for", changed: "changed since the approval" };
 
-  const WORDS = { publish: "Released to everyone", start: "Released to", percent: "Changed to", finish: "Gave the new version to everyone", rollback: "Took the new version back", test: "Started an A/B test with", plan: "Planned", unplan: "Dropped the plan", begin: "The planned version began", end: "The planned version ended", miss: "No server was running at the planned time", offline: "Taken offline", online: "Brought back" };
+  const WORDS = { restore: "Released again:", publish: "Released to everyone", start: "Released to", percent: "Changed to", finish: "Gave the new version to everyone", rollback: "Took the new version back", test: "Started an A/B test with", plan: "Planned", unplan: "Dropped the plan", begin: "The planned version began", end: "The planned version ended", miss: "No server was running at the planned time", offline: "Taken offline", online: "Brought back" };
   /** One entry of a history, in words. */
   function happened(h) {
     const detail = (h.detail ?? "").replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, (t) => when(new Date(t)));
@@ -44,61 +44,631 @@
   }
 
   // ---- All screens ----
+  let inventory = [], selected = "All screens";
+  const filters = new Map([
+    ["All screens", () => true],
+    ["Drafts", s => s.draft],
+    ["Scheduled", s => s.plan],
+    ["Rollouts", s => s.rollout],
+    ["A/B tests", s => s.rollout?.test],
+    ["With issues", s => s.rollout?.failing > 0],
+  ]);
+  const nextChange = s => (s.plan?.running ? s.plan.until : s.plan?.at) ?? Infinity;
+  const sorts = {
+    name: (a, b) => a.id.localeCompare(b.id, "en", { numeric: true }),
+    recent: (a, b) => (b.draft?.at ?? 0) - (a.draft?.at ?? 0),
+    issues: (a, b) => (b.rollout?.failing ?? 0) - (a.rollout?.failing ?? 0),
+    next: (a, b) => nextChange(a) - nextChange(b),
+  };
+  function icon(path) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    const line = document.createElementNS(svg.namespaceURI, "path");
+    line.setAttribute("d", path); svg.append(line);
+    return svg;
+  }
+  const symbols = [
+    "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
+    "M4 16 16 4q2-2 4 0t0 4L8 20l-5 1z M14 6l4 4",
+    "M4 5h16v16H4z M4 10h16 M8 3v4 M16 3v4 M8 14h2 M14 14h2 M8 17h2",
+    "M4 20v-5 M10 20V9 M16 20V4 M3 9l5-5",
+    "M8 3h8 M10 3v7L4 20q0 1 2 1h12q2 0 2-1l-6-10V3 M8 14h8",
+    "M12 3 2 21h20z M12 10v4 M12 17v.5"
+  ];
+  for (const label of filters.keys()) {
+    $("metrics").append(make("button", { type: "button", onclick: () => {
+      selected = label; drawList();
+    } }, icon(symbols[$("metrics").childElementCount]), label, make("strong")));
+  }
+  $("query").oninput = $("order").onchange = drawList;
+  $("reset-list").onclick = () => {
+    setCollection(""); selected = "All screens"; $("query").value = ""; $("order").value = "name";
+    drawList(); $("query").focus();
+  };
+
   async function showList() {
-    const mine = ++round; const all = await ask("GET", "screens"); if (mine !== round) return;
+    const mine = ++round;
+    let all;
+    try { all = await ask("GET", "screens"); }
+    catch (e) {
+      if (mine === round) $("sync").textContent = e.message + " Retrying…";
+      return;
+    }
+    if (mine !== round) return;
     know(all.user);
-    const rows = all.screens.map((s) => make("li", {}, make("a", { href: "#" + at(s.id) }, make("b", { textContent: s.id }),
-      s.plan ? make("span", { textContent: s.plan.running ? `A planned version shows until ${when(s.plan.until)}${s.plan.audience ? ` to ${those(s.plan.audience)}` : ""}` : `A new version is planned for ${when(s.plan.at)}` })
-        : s.rollout ? make("span", {}, s.rollout.test ? `A/B test: ${word(s.rollout.test.goal)}` : `${percent(s.rollout.percent)} of ${those(s.rollout.audience)} see a new version`, s.rollout.failing ? make("span", { className: "bad", textContent: `, ${people(s.rollout.failing)} had a problem` }) : null)
-        : make("span", { className: s.offline ? "bad" : "soft", textContent: s.offline ? "Offline: nobody gets it" : s.published ? "Everyone sees the same version" : "Not released yet" }),
-      make("span", { className: "soft", textContent: s.draft ? `Draft by ${s.draft.by}, ${ago(s.draft.at)}${s.draft.review ? `, ${REVIEW[s.draft.review]}` : ""}` : "" }))));
-    const name = make("input", { placeholder: "Name, such as home", pattern: "[A-Za-z0-9_\\-][A-Za-z0-9._\\-]*", maxLength: 100, required: true, title: "Letters, digits, dots, dashes and underscores" }); name.setAttribute("aria-label", "Name of the new screen");
-    const add = make("form", { className: "row", onsubmit: (e) => { e.preventDefault(); create(name.value, all.screens); } }, name, make("button", { className: "primary", textContent: "New screen" }), make("button", { type: "button", textContent: "Import", onclick: openImport }));
-    const more = make("p", { className: "row" }, make("button", { type: "button", className: "link", textContent: "Activity", onclick: run(openActivity) }), all.screens.length ? make("a", { href: "api/export", download: "screens.weft.json", textContent: "Export all screens" }) : null);
-    const find = make("input", { type: "search", id: "find", placeholder: "Find a screen", value: wantedName, oninput: () => { wantedName = find.value; sift(); } }); find.setAttribute("aria-label", "Find a screen");
-    if (document.activeElement?.closest?.("#list form") || document.activeElement?.id === "find") return; // do not take the field away from someone who is typing
-    $("list").replaceChildren(...(user.edit ? [add] : []), ...(rows.length > 7 ? [find] : []), rows.length ? make("ul", {}, ...rows) : make("p", { className: "soft", textContent: "There are no screens yet." }), more); sift();
-  }
-  function openCopy() {
-    const name = make("input", { value: `${id}-copy`, pattern: "[A-Za-z0-9_\\-][A-Za-z0-9._\\-]*", maxLength: 100, required: true, title: "Letters, digits, dots, dashes and underscores" });
-    openDialog("Copy this screen", "Copy", async () => {
-      if (routes.includes(name.value)) throw new Error("There is already a screen with this name.");
-      await make1(name.value, JSON.stringify({ ...JSON.parse(text()), id: name.value }, null, 2));
-    }, line("Name of the copy", name, "It starts as a draft that users do not see."));
-  }
-  let wantedName = "";
-  function sift() { const all = [...$("list").querySelectorAll("li")], q = wantedName.trim().toLowerCase(); for (const li of all) li.hidden = all.length > 7 && !li.querySelector("b").textContent.toLowerCase().includes(q); }
-  async function openActivity() {
-    const { events } = await ask("GET", "activity");
-    openDialog("Activity", "", null, events.length ? make("ol", { className: "activity" }, ...events.map((e) => make("li", {}, make("a", { href: "#" + at(e.screen), textContent: e.screen, onclick: () => $("wire").close() }), ` ${happened(e)}`, make("span", { className: "soft", textContent: ` ${e.by}, ${ago(e.at)}` })))) : make("p", { className: "soft", textContent: "Nothing happened yet." }));
-  }
-  async function create(name, all) {
-    if (all.some((s) => s.id === name)) { location.hash = "#" + at(name); return; }
-    await make1(name, JSON.stringify({ id: name, root: { type: "column", props: { spacing: 12, scroll: true }, modifier: { padding: 16, fillWidth: true }, children: [{ type: "text", props: { text: name, style: "headlineSmall" } }] } }, null, 2)).catch((e) => notice(e.message));
-  }
-  async function make1(name, text) { await ask("PUT", "screens" + at(name) + "/draft", { text, version: 0 }); location.hash = "#" + at(name);
+    inventory = all.screens;
+    analytics(); agenda(); studio.experiments();
+    loadWorkspace().catch(e => { $("sync").textContent = e.message; });
+    $("sync").textContent = "Updated " + new Date().toLocaleTimeString();
+    if (!user.edit) $("creation").replaceChildren();
+    else if (!$("creation").firstChild) createForm();
+
+    drawList();
   }
 
-  // ---- Designs from Figma ----
-  let design = null;
-  function openImport() { design = null; $("import-text").value = ""; $("import-file").value = ""; $("import-done").replaceChildren(); $("import-say").textContent = ""; $("import-go").disabled = true; $("import-go").hidden = false; $("import").showModal(); }
-  function readDesign(text) {
-    design = null; $("import-done").replaceChildren(); $("import-go").hidden = false;
-    try { const d = JSON.parse(text); if (["figma", "screens"].includes(d.weft) && d.screens.length) design = d; } catch { /* said below */ }
-    $("import-say").textContent = design ? `${design.screens.length === 1 ? "1 screen" : design.screens.length + " screens"}: ${design.screens.map((s) => s.id).join(", ")}` : text.trim() ? "This did not come from the Weft plugin for Figma or another dashboard." : "";
-    $("import-go").disabled = !design;
+  function drawList() {
+    let i = 0;
+    for (const label of filters.keys()) $("metrics").children[i++].setAttribute("aria-pressed", label === selected);
+    const query = $("query").value.trim().toLowerCase();
+    const sort = collection === "recent" ? (a, b) => prefs.recent.indexOf(a.id) - prefs.recent.indexOf(b.id) : sorts[$("order").value];
+    const subset = inventory.filter(inCollection);
+    let j = 0;
+    for (const accepts of filters.values()) {
+      const count = subset.filter(accepts).length, metric = $("metrics").children[j++];
+      metric.lastChild.textContent = count;
+      metric.style.setProperty("--share", (count * 100 / (subset.length || 1)) + "%");
+    }
+    visible = subset.filter(filters.get(selected)).filter(s =>
+      [s.id, s.draft?.by ?? ""].some(value => value.toLowerCase().includes(query))
+    ).sort((a, b) => sort(a, b) || sorts.name(a, b));
+    const rows = visible.map((s) => make("li", {}, favorite(s.id), make("a", { href: "#" + at(s.id) }, make("b", {}, icon("M7 2h10q2 0 2 2v16q0 2-2 2H7q-2 0-2-2V4q0-2 2-2 M11 18h2"), s.id),
+      s.plan ? make("span", { className: "tag plan", textContent: s.plan.running ? `A planned version shows until ${when(s.plan.until)}${s.plan.audience ? ` to ${those(s.plan.audience)}` : ""}` : `A new version is planned for ${when(s.plan.at)}` })
+        : s.rollout ? make("span", { className: "tag rollout" }, s.rollout.test ? `A/B test: ${word(s.rollout.test.goal)}` : `Rollout · ${percent(s.rollout.percent)}${s.rollout.audience ? ` of ${those(s.rollout.audience)}` : ""}`, s.rollout.failing ? make("span", { className: "bad", textContent: ` · ${s.rollout.failing} affected` }) : null)
+        : s.offline ? make("span", { className: "tag bad", textContent: "Offline: nobody gets it" })
+        : make("span", { className: s.published != null ? "tag live" : "tag", title: s.published != null ? "Revision " + s.published : "", textContent: s.published != null ? "Live" : "Not released yet" }),
+      make("span", { className: "soft", textContent: s.draft ? `Draft by ${s.draft.by}, ${ago(s.draft.at)}${s.draft.review ? `, ${REVIEW[s.draft.review]}` : ""}` : "No draft" }))));
+    const summary = !inventory.length ? "There are no screens yet." :
+      !subset.length && collection === "favorites" ? "Star a screen in the library to save it here." :
+      !subset.length && collection === "mine" ? "You have no drafts in this workspace." :
+      !subset.length && collection === "recent" ? "Open a screen to see it here." : !rows.length ?
+      "No matching screens. Try another search or reset the filters." : `${rows.length} of ${subset.length} ${subset.length === 1 ? "screen" : "screens"}`;
+    if ($("matches").textContent !== summary) $("matches").textContent = summary;
+    const list = $("results"), active = document.activeElement;
+    const focused = list.contains(active) && active.closest("li")?.querySelector("a").href;
+    list.hidden = !rows.length; $("export-all").hidden = !inventory.length;
+    list.replaceChildren(...rows);
+    if (focused) {
+      const link = [...list.querySelectorAll("a")].find(a => a.href === focused);
+      ((active.tagName === "BUTTON" ? link?.previousSibling : link) ?? $("query")).focus({ preventScroll: true });
+    }
   }
-  $("import-text").oninput = () => readDesign($("import-text").value);
-  $("import-file").onchange = async () => { const f = $("import-file").files[0]; if (f) readDesign(await f.text()); };
+
+  // Local preferences never contain document bodies or team notes.
+  let collection = "", visible = [], prefs = {}, owner = "";
+  function remember() {
+    try { localStorage.setItem(owner, JSON.stringify(prefs)); } catch { /* session only */ }
+  }
+  function applyPrefs() {
+    document.documentElement.style.colorScheme = prefs.theme === "system" ? "light dark" : prefs.theme;
+    $("theme").value = prefs.theme;
+    $("results").classList.toggle("grid", prefs.grid);
+    $("layout").textContent = prefs.grid ? "List view" : "Grid view";
+    $("layout").setAttribute("aria-pressed", !!prefs.grid);
+  }
+  function preferences() {
+    const key = JSON.stringify(["weft.dashboard.v1", location.pathname, user.name]);
+    if (key === owner) return;
+    owner = key;
+    let saved;
+    try { saved = JSON.parse(localStorage.getItem(key)); } catch { /* storage unavailable */ }
+    const ids = values => Array.isArray(values) ? values.filter(v => typeof v === "string") : [];
+    prefs = { alerts:saved?.alerts !== false, compact:!!saved?.compact, read:Number(saved?.read) || 0,
+      frequency:[2,5,15,60].includes(saved?.frequency) ? saved.frequency : 2, favorites: ids(saved?.favorites), recent: ids(saved?.recent), grid: !!saved?.grid,
+      theme: ["dark", "light"].includes(saved?.theme) ? saved.theme : "system" };
+    applyPrefs(); studio.preferences();
+  }
+  $("theme").onchange = () => { prefs.theme = $("theme").value; applyPrefs(); remember(); };
+  $("layout").onclick = () => { prefs.grid = !prefs.grid; applyPrefs(); remember(); };
+
+  const star = "M12 2l3 6.5 7 .9-5 5 1.2 7-6.2-3.3-6.2 3.3 1.2-7-5-5 7-.9z";
+  const navIcons = [symbols[0], symbols[2], "M4 20V10h4v10z M10 20V4h4v16z M16 20V8h4v12z",
+    "M2 12h5l3-8 4 16 3-8h5", "M4 7h4m4 0h8M4 17h8m4 0h4M8 5h4v4H8zM12 15h4v4h-4z",
+    star, symbols[1], "M3 12a9 9 0 1 0 9-9 9 9 0 0 0-9 9M12 7v5l4 2"];
+  navIcons.splice(3,0, symbols[5], symbols[4],
+    "M3 6h18M3 12h18M3 18h18M8 4v4M16 10v4M9 16v4",
+    "M5 12l7-7 7 7M12 5v14M4 20h16",
+    "M4 17h16l-2-3V9a6 6 0 0 0-12 0v5zM10 20h4");
+  document.querySelectorAll("nav button").forEach((button, i) => button.prepend(icon(navIcons[i])));
+  function libraryTitle() {
+    const current = document.querySelector("nav [data-collection][aria-pressed=true]");
+    $("heading").textContent = current?.textContent ?? "Screen library";
+  }
+  function setCollection(value) {
+    collection = value;
+    for (const b of document.querySelectorAll("[data-collection]")) b.setAttribute("aria-pressed", b.dataset.collection === value);
+    document.querySelector('[data-view="library"]').setAttribute("aria-pressed", !value);
+    $("order").disabled = value === "recent";
+    if (view === "library") libraryTitle();
+  }
+  for (const b of document.querySelectorAll("[data-collection]")) b.onclick = () => {
+    document.querySelector('[data-view="library"]').click();
+    $("query").value = ""; selected = "All screens";
+    setCollection(b.dataset.collection); drawList();
+  };
+  function inCollection(s) {
+    if (collection === "mine") return s.draft?.by === user.name;
+    return !collection || prefs[collection].includes(s.id);
+  }
+  function favorite(name) {
+    const marked = prefs.favorites.includes(name);
+    const button = make("button", { className: "favorite", title: (marked ? "Unstar " : "Star ") + name,
+      onclick: () => {
+        prefs.favorites = marked ? prefs.favorites.filter(v => v !== name) : [...prefs.favorites, name];
+        remember(); drawList();
+      } }, icon(star));
+    button.setAttribute("aria-pressed", marked);
+    button.setAttribute("aria-label", button.title);
+    return button;
+  }
+  function download(filename, content, type) {
+    const url = URL.createObjectURL(new Blob([content], { type }));
+    make("a", { download: filename, href: url }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  }
+  function csv(name, rows) {
+    const field = v => {
+      const text = String(v ?? "").replace(/^([\s]*[=+@-])/, "'$1");
+      return '"' + text.replaceAll('"', '""') + '"';
+    };
+    download(name + ".csv", rows.map(r => r.map(field).join(",")).join("\r\n"), "text/csv;charset=utf-8");
+  }
+  const stamp = t => t == null ? "" : new Date(t).toISOString();
+  $("export-list").onclick = () => csv("weft-screens", [
+    ["Screen", "Live revision", "Draft author", "Edited UTC", "Scheduled UTC", "Ends UTC", "Rollout %", "Served", "Problems", "Goal", "Reached", "Candidate", "Original reached", "Original"],
+    ...visible.map(s => {
+      const r = s.rollout, t = r?.test;
+      return [s.id, s.published, s.draft?.by, stamp(s.draft?.at), stamp(s.plan?.at), stamp(s.plan?.until),
+        r?.percent, r?.served, r?.failing, t?.goal, t?.reached, t?.people, t?.oldReached, t?.oldPeople];
+    })]);
+  $("download").onclick = () => download(id + ".json", unsaved ?? savingText ?? data.draft?.text ?? data.text, "application/json");
+  $("share-link").onclick = async () => {
+    try { await navigator.clipboard.writeText(location.href); $("share-link").textContent = "Copied";
+      setTimeout(() => $("share-link").textContent = "Copy link", 1800);
+    } catch { notice("Copy the screen URL from the address bar."); }
+  };
+  function events() {
+    const q = $("event-filter").value.toLowerCase().trim(), kind = $("event-kind").value;
+    const matches = workspace.events.filter(e => (kind === "all" || kind === (e.note ? "notes" : /draft/i.test(e.action) ? "draft" : "other"))
+      && [e.id, e.by, e.action, e.note].some(v => v?.toLowerCase().includes(q)));
+    return $("event-order").value === "asc" ? matches.reverse() : matches;
+  }
+  function drawFeed() {
+    const matches = events();
+    const groups = new Map();
+    for (const event of matches) {
+      const date = new Date(event.at).toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"});
+      if (!groups.has(date)) groups.set(date,[]);
+      groups.get(date).push(event);
+    }
+    const summary = make("div",{className:"row"},
+      make("span",{className:"tag live",textContent:matches.length + " events"}),
+      make("span",{className:"tag rollout",textContent:new Set(matches.map(e => e.by)).size + " contributors"}),
+      make("span",{className:"tag",textContent:matches.filter(e => e.note).length + (matches.filter(e => e.note).length === 1 ? " note" : " notes")}));
+    $("feed").replaceChildren(card("Team activity",summary,hint(workspace.persistent ? "The latest 200 events, saved across restarts." : "The latest 200 events. Releases are saved; drafts and settings changes since the server started."),
+      ...(matches.length ? [...groups].flatMap(([date,events]) => [make("h4",{textContent:date}), ...events.map(eventRow)]) : [hint("No matching events.")])));
+  }
+  $("event-filter").oninput = $("event-kind").onchange = $("event-order").onchange = drawFeed;
+  $("event-export").onclick = () => csv("weft-activity", [["Time UTC", "Screen", "Person", "Action", "Note"],
+    ...events().map(e => [stamp(e.at), e.id, e.by, e.action, e.note])]);
+
+  function agenda() {
+    const planned = inventory.filter(s => s.plan).sort(sorts.next);
+    const active = inventory.filter(s => s.rollout).sort(sorts.issues);
+    const entry = (s, label, detail) => make("a", { href: "#" + at(s.id), className: "release" },
+      make("strong", { textContent: s.id }), make("span", { textContent: label }), hint(detail));
+    const released = inventory.filter(s => s.published != null);
+    const upcoming = planned.filter(s => !s.plan.running || s.plan.until);
+    const schedule = actionButton("Export calendar", () => {
+      const date = t => new Date(t).toISOString().replaceAll("-","").replaceAll(":","").replace(/\.\d{3}/,"");
+      const lines = ["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Weft//Release schedule//EN"];
+      for (const s of upcoming) {
+        const t = s.plan.running ? s.plan.until : s.plan.at;
+        lines.push("BEGIN:VEVENT","UID:" + s.id + "-" + t + "@weft","DTSTAMP:" + date(Date.now()),"DTSTART:" + date(t),
+          "SUMMARY:" + (s.plan.running ? "End release " : "Release ") + s.id);
+        if (!s.plan.running && s.plan.until) lines.push("DTEND:" + date(s.plan.until));
+        lines.push("END:VEVENT");
+      }
+      download("weft-releases.ics",lines.concat("END:VCALENDAR","").join("\r\n"),"text/calendar");
+    });
+    schedule.disabled = !upcoming.length;
+    const totals = [["Published",released.length],["Rollouts",active.length],["Planned",planned.length],["With problems",active.filter(s=>s.rollout.failing).length]];
+    $("agenda").replaceChildren(
+      make("div",{className:"stats"},...totals.map(([label,n])=>make("div",{className:"stat"},make("span",{textContent:label}),make("strong",{textContent:n})))) ,
+      card("Release schedule", schedule, hint("Times in " + Intl.DateTimeFormat().resolvedOptions().timeZone),
+        ...(planned.length ? planned.map(s => entry(s, s.plan.running ? "Active" : "Scheduled",
+          (s.plan.running ? "Started " : "Starts ") + when(s.plan.at) + (s.plan.until ? " · Ends " + when(s.plan.until) : "") + " · " + s.plan.by))
+        : [hint("No scheduled changes. Open a draft on a published screen to plan a release.")])),
+      card("Running now", hint("Sorted by number of people reporting problems."),
+        ...(active.length ? active.map(s => entry(s, s.rollout.test ? "A/B test" : "Rollout",
+          percent(s.rollout.percent) + " rollout · " + people(s.rollout.failing) + " affected · " +
+          (s.rollout.served ? percent(100 - 100 * s.rollout.failing / s.rollout.served) + " without reported problems" : "Awaiting traffic"))) : [hint("No active rollouts.")])),
+      card("Published revisions",hint("Open a screen to compare revisions or restore a previous release. Scheduled changes and active rollouts must end first."),
+        ...released.map(s => entry(s,"Revision " + s.published, s.draft ? "Draft by " + s.draft.by : "No pending draft"))));
+  }
+
+  // Move the original menu and account controls so permissions and handlers stay in sync.
+  const narrow = matchMedia("(max-width: 1050px)");
+  const menu = $("mobile-menu"), nav = document.querySelector("nav");
+  const dockItems = ["library","analytics","agenda"].map(name => {
+    const original = nav.querySelector('[data-view="' + name + '"]');
+    const shortcut = original.cloneNode(true);
+    shortcut.removeAttribute("data-view");
+    shortcut.dataset.shortcut = name;
+    shortcut.onclick = () => original.click();
+    $("dock").insertBefore(shortcut,$("more"));
+    return shortcut;
+  });
+  function updateDock() {
+    const selected = nav.querySelector("button[aria-pressed=true]")?.dataset.view;
+    for (const button of dockItems) button.setAttribute("aria-pressed",button.dataset.shortcut === selected);
+    $("more").setAttribute("aria-pressed",!dockItems.some(b => b.dataset.shortcut === selected));
+  }
+  function layoutMenu() {
+    menu.close();
+    if (narrow.matches) {
+      menu.insertBefore(nav,$("mobile-account"));
+      $("mobile-account").append($("person"),$("theme"));
+    } else {
+      menu.after(nav);
+      $("inbox").before($("theme"));
+      $("inbox").after($("person"));
+    }
+    updateDock();
+  }
+  narrow.addEventListener("change",layoutMenu);
+  layoutMenu();
+  $("more").onclick = () => menu.showModal();
+  $("close-menu").onclick = () => menu.close();
+  nav.addEventListener("click",event => {
+    if (!event.target.closest("button")) return;
+    menu.close();
+    updateDock();
+    if (narrow.matches) window.scrollTo(0,0);
+  });
+  function releaseMode(enabled) {
+    $("screen").classList.toggle("releasing",enabled);
+    $("edit-mode").setAttribute("aria-pressed",!enabled);
+    $("release-mode").setAttribute("aria-pressed",enabled);
+  }
+  $("edit-mode").onclick = () => releaseMode(false);
+  $("release-mode").onclick = () => releaseMode(true);
+  function choices() {
+    const query = $("jump").value.toLowerCase().trim();
+    const items = [...document.querySelectorAll("nav button")].map(b => [b.textContent, () => {
+      b.click(); if (id) location.hash = "#/";
+    }]);
+    if (user.edit && !id) items.unshift(["New screen", () => newScreen()]);
+    items.push(...inventory.map(s => ["Open / " + s.id, () => { location.hash = "#" + at(s.id); }]));
+    const hits = items.filter(([label]) => label.toLowerCase().includes(query)).slice(0, 40);
+    $("choices").replaceChildren(...(hits.length ? hits.map(([label, run]) =>
+      actionButton(label, () => { $("palette").close(); run(); })) : [hint("No matches")]));
+  }
+  $("commands").onclick = () => { $("jump").value = ""; choices(); $("palette").showModal(); $("jump").focus(); };
+  $("jump").oninput = choices;
+  $("palette").onkeydown = e => {
+    const buttons = [...$("choices").children];
+    if (e.key === "Enter" && e.target === $("jump")) { e.preventDefault(); buttons[0]?.click(); }
+    if (["ArrowDown", "ArrowUp"].includes(e.key)) {
+      e.preventDefault();
+      (buttons[buttons.indexOf(e.target) + (e.key === "ArrowDown" ? 1 : -1)] ?? $("jump")).focus();
+    }
+  };
+  addEventListener("keydown", e => {
+    if (document.querySelector("dialog[open]") || ($("list").hidden && !id)) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); $("commands").click(); }
+    if (e.key === "/" && !id && !e.target.matches("input, textarea, select, [contenteditable]")) {
+      e.preventDefault(); document.querySelector('[data-view="library"]').click(); $("query").focus();
+    }
+  });
+
+  // The overview and editor share the same authenticated workspace.
+  let workspace = { events: [], environments: {} }, view = "library";
+  const actionButton = (textContent, onclick, className = "") => make("button", { type: "button", textContent, onclick, className });
+  const card = (title, ...children) => make("article", {}, make("h3", { textContent: title }), ...children);
+  const hint = textContent => make("p", { className: "soft", textContent });
+  function eventRow(event) {
+    return make("div", { className: "event" },
+      make("b", { textContent: event.by }), " · ", event.action, " ",
+      make("a", { href: "#" + at(event.id), textContent: event.id, hidden: !event.id }),
+      make("small", { textContent: when(event.at) }), event.note ? make("p", { textContent: event.note }) : null);
+  }
+  let workspaceRequest = 0;
+  async function loadWorkspace() {
+    const request = ++workspaceRequest;
+    const { workspace: w, guard } = await ask("GET", "workspace");
+    if (request !== workspaceRequest) return;
+    if (w.analyticsError && !workspace?.analyticsError) notice("Analytics storage unavailable. New reports may be rejected until the server can write again.");
+    if (w.storageError && !workspace?.storageError) notice("Activity storage failed. Recent decisions may be lost on restart.");
+    // Releases come from the store, in its own words.
+    w.events = w.events.map(e => e.kind ? { ...e, action: happened({ action: e.kind, detail: e.detail }) + " ·" } : e);
+    workspace = w;
+    $("scope").textContent = w.name + (w.demo ? " · Demo" : "");
+    studio.preferences();
+    const env = $("environment");
+    if (env.dataset.name !== w.name) {
+      env.dataset.name = w.name;
+      env.replaceChildren(...Object.entries(w.environments).map(([label, path]) => new Option(label, path, false, label === w.name)));
+      env.hidden = !w.environments[w.name];
+    }
+    const access = [user.edit && "Edit", user.release && "Release"].filter(Boolean).join(" + ") || "View only";
+    $("server-settings").replaceChildren(
+      card("Data retention",
+        hint(w.analyticsError ? "Analytics storage failed. Check disk space and file permissions." :
+          w.analyticsPersistent ? "Analytics saved · Up to 20,000 events over 24 hours" : "Analytics held in memory · Resets on restart"),
+        hint(w.storageError ? "Activity storage failed." : w.persistent ? "Team activity and issue decisions saved" : "Team activity and issue decisions reset on restart")),
+      card("Automatic rollback", hint(guard ? `Weft rolls back when at least ${guard.minimum} people report problems and they account for ${percent(guard.rate * 100)} or more of the candidate audience.` : "Disabled on this server.")),
+      card("Release notifications", hint("Slack · " + (w.slack ? "Configured" : "Off")), hint("Email · " + (w.email ? "Configured" : "Off"))),
+      card("AI screen generation", hint(w.ai ? "Enabled for editors" : "No generator configured")),
+      card("Your access", hint(user.name + " · " + access),
+        hint("The server administrator manages access and integrations.")));
+    drawFeed();
+  }
+  $("environment").onchange = async e => {
+    const path = e.target.value;
+    e.target.value = workspace.environments[workspace.name];
+    try { if (unsaved !== null || saving) await save(); location.assign(path); }
+    catch (error) { if (!error.shown) notice(error.message); }
+  };
+  for (const button of document.querySelectorAll("[data-view]")) button.onclick = () => {
+    view = button.dataset.view;
+    setCollection("");
+    if (view === "library") drawList();
+    for (const b of document.querySelectorAll("[data-view]")) {
+      $(b.dataset.view).hidden = b !== button;
+      b.setAttribute("aria-pressed", b === button);
+    }
+    studio.navigate();
+    $("list").scrollTop = 0;
+    $("creation").hidden = view !== "library";
+    $("heading").textContent = view === "library" ? "Screen library" : button.textContent;
+  };
+
+  function analytics() {
+    const active = inventory.filter(s => s.rollout);
+    const chart = (label, count, total) => {
+      const rate = total ? count * 100 / total : 0;
+      return make("div", { className: "chart" }, make("div", { className: "overview" }, label,
+        make("b", { textContent: total ? `${count} / ${total} · ${percent(rate)}` : "Waiting for data" })),
+        make("progress", { max: 100, value: rate, title: label, ariaLabel: label }));
+    };
+    $("rollout-charts").replaceChildren(...(active.length ? active.map(({id, rollout: r}) => {
+      const t = r.test;
+      return card(id, hint(`${percent(r.percent)} rollout · ${people(r.served)} served the candidate`),
+        chart("Reported problems", r.failing, r.served),
+        ...(t ? [make("h4", { textContent: "Goal · " + word(t.goal) }), chart("Original", t.oldReached, t.oldPeople),
+          chart("Candidate", t.reached, t.people), hint("Verdict · " + word(t.verdict))] : []),
+        make("a", { textContent: "Review rollout →", href: "#" + at(id) }));
+    }) : [card("No active rollouts", hint("Start a gradual release or A/B test to see live results."))]));
+  }
+
+  function createForm() {
+    $("creation").replaceChildren(actionButton("Generate with AI", () => {
+      if (workspace.ai) newScreen("",true);
+      else openDialog("Connect an AI provider", "Done", async () => {}, hint("Configure DashboardWorkspace.generate on the server with a trusted provider. Only your prompt is shared. Drafts are validated before saving."),
+        make("pre",{className:"json-view",textContent:"generate = screenGenerator(endpoint, model, key)"}));
+    }),actionButton("Import", openImport), actionButton("+ New screen", () => newScreen(), "primary"));
+  }
+  const templates = {
+    Blank: ["New screen"],
+    Welcome: ["Welcome back", "Your next adventure starts here.", "Get started"],
+    Offer: ["Weekend special", "Save 20% on your next order.", "Shop now"],
+    Help: ["How can we help?", "Orders and delivery", "Returns", "Contact us"],
+  };
+  function newScreen(source = "", ai = false) {
+    const name = words(source ? source.slice(0, 95) + "-copy" : "", "e.g. checkout", {
+      required: true, maxLength: 100, pattern: "[A-Za-z0-9_\\-][A-Za-z0-9._\\-]*"
+    });
+    const options = Object.keys(templates).map(t => [t, t]);
+    if (workspace.ai) options.push(["ai", "Generate with AI"]);
+    const start = choose([...options, ...inventory.map(s => ["copy:" + s.id, "Copy · " + s.id])], source ? "copy:" + source : ai ? "ai" : "Blank");
+    const prompt = make("textarea", { rows: 4, maxLength: 2000 });
+    const description = line("Describe your screen", prompt, "Sent to the configured AI provider. Leave out confidential information.");
+    const examples = make("div",{className:"row"}, ...["Welcome","Checkout","Profile"].map(name => actionButton(name,() => {
+      prompt.value = {Welcome:"Create a welcome screen with a headline, three benefits and a get started button.",Checkout:"Build a shopping cart summary with three line items, total and a checkout button.",Profile:"Create an account page with a name, membership status and profile settings buttons."}[name];
+    })));
+    let proposal = null;
+    const generated = make("pre",{className:"json-view",hidden:true});
+    const preview = actionButton("Preview generated layout",async () => {
+      if (!prompt.value.trim()) { prompt.focus(); return; }
+      const request = prompt.value;
+      preview.disabled = true; preview.textContent = "Generating…";
+      try {
+        const result = await ask("POST","generate",{prompt:request});
+        if (request !== prompt.value || !prompt.isConnected) return;
+        proposal = {request, text:result.text};
+        generated.textContent = result.text; generated.hidden = false;
+        $("wire-say").textContent = "";
+      } catch(e) { if (prompt.isConnected) $("wire-say").textContent = e.message; }
+      finally { preview.disabled = false; preview.textContent = "Generate another layout"; }
+    });
+    prompt.oninput = () => { generated.hidden = true; proposal = null; };
+    for (const b of examples.children) b.addEventListener("click",prompt.oninput);
+    start.onchange = () => { generated.hidden = true; preview.hidden = examples.hidden = description.hidden = start.value !== "ai"; prompt.required = !description.hidden; };
+    start.onchange();
+    openDialog(source ? "Duplicate screen" : "New screen", "Create draft", async () => {
+      const target = name.value, template = start.value;
+      if (inventory.some(s => s.id === target)) throw Error("That screen already exists.");
+      let doc;
+      if (template.startsWith("copy:")) {
+        const original = await ask("GET", "screens" + at(template.slice(5)));
+        doc = JSON.parse(original.draft?.text ?? original.text);
+        if (doc.meta) delete doc.meta.replies;
+      } else if (template === "ai") {
+        if (preview.disabled) throw Error("Wait for the preview before creating this draft.");
+        doc = JSON.parse(proposal?.request === prompt.value ? proposal.text : (await ask("POST", "generate", { prompt: prompt.value })).text);
+      } else {
+        const children = templates[template].map((text, i, items) => {
+          if (!i) return { type: "text", props: { text: template === "Blank" ? target : text, style: "headlineSmall" } };
+          if (template === "Help") return { type: "listItem", props: { title: text } };
+          if (i === items.length - 1) return { type: "button", props: { text }, modifier: { fillWidth: true } };
+          return { type: "text", props: { text } };
+        });
+        doc = { root: { type: "column", props: { spacing: 16, scroll: true }, modifier: { padding: 20, fillWidth: true }, children } };
+      }
+      if (!$("wire").open || !name.isConnected) return;
+      doc.id = target; delete doc.revision;
+      await ask("PUT", "screens" + at(target) + "/draft", { text: JSON.stringify(doc, null, 2), version: 0 });
+      location.hash = "#" + at(target);
+    }, line("Screen name", name), line("Start from", start, "Copies use the latest draft when available. Review actions and links before release."), description, examples, preview, generated);
+  }
+  $("copy-screen").onclick = async () => {
+    try { await save(); newScreen(id); } catch (e) { if (!e.shown) notice(e.message); }
+  };
+
+  const previews = new Map();
+  let versions = [], comparison = 0;
+  function versionOptions() {
+    const items = [];
+    if (data.liveText) items.push(["Live", data.liveText]);
+    if (data.rollout || (data.plan && !data.plan.running)) items.push(["Candidate", data.text]);
+    if (unsaved !== null || savingText !== null || data.draft) items.push(["Draft", unsaved ?? savingText ?? data.draft.text]);
+    const seen = new Set([data.published, data.rollout?.revision]);
+    for (const h of data.history) {
+      if (h.revision == null || seen.has(h.revision)) continue;
+      items.push([when(h.at) + " · " + h.by + " · " + h.revision, null, h.revision]);
+      seen.add(h.revision);
+    }
+    return items;
+  }
+  function showDelta(original, updated) {
+    const changes = [];
+    function visit(a, b, path) {
+      if (a === b || changes.length >= 300) return;
+      if (a && b && typeof a === "object" && typeof b === "object" && Array.isArray(a) === Array.isArray(b)) {
+        for (const key of new Set([...Object.keys(a), ...Object.keys(b)]))
+          visit(Object.hasOwn(a, key) ? a[key] : undefined, Object.hasOwn(b, key) ? b[key] : undefined, path + "/" + key);
+        return;
+      }
+      const value = v => v === undefined ? "Absent" : JSON.stringify(v, null, 2);
+      changes.push(make("div", { className: "delta" }, make("b", { textContent: path || "/" }),
+        make("pre", { textContent: value(a) }), make("pre", { textContent: value(b) })));
+    }
+    visit(JSON.parse(original), JSON.parse(updated), "");
+    $("deltas").replaceChildren(hint(changes.length === 300 ? "Showing the first 300 changes." :
+      changes.length ? (changes.length === 1 ? "1 changed field" : changes.length + " changed fields") + " · Original on the left, updated on the right" : "No differences in the JSON."), ...changes);
+  }
+  async function compareVersions() {
+    const request = ++comparison;
+    previews.clear(); $("pair").replaceChildren(); $("deltas").replaceChildren();
+    $("compare-error").textContent = "Loading versions…";
+    try {
+      const pair = await Promise.all(["before", "after"].map(async key => {
+        const option = versions[$(key).selectedIndex];
+        if (option[1] == null) option[1] = (await ask("GET", "screens" + at(id) + "/versions/" + option[2])).text;
+        return option;
+      }));
+      if (comparison !== request) return;
+      $("compare-error").textContent = "";
+      if (!$("deltas").hidden) return showDelta(pair[0][1], pair[1][1]);
+      $("pair").replaceChildren(...pair.map(([title, text]) => {
+        const frame = make("iframe", { title, src: "builder/index.html?embed=1&compare=1" });
+        previews.set(frame, text);
+        return make("div", {}, make("h3", { textContent: title }), frame);
+      }));
+    } catch (e) { if (request === comparison) $("compare-error").textContent = e.message; }
+  }
+  function compareMode(diff) {
+    $("deltas").hidden = !diff; $("pair").hidden = diff;
+    $("diff").textContent = diff ? "Show phones" : "Show changes";
+    $("diff").setAttribute("aria-pressed", diff);
+    compareVersions();
+  }
+  $("diff").onclick = () => compareMode($("deltas").hidden);
+  $("before").onchange = $("after").onchange = compareVersions;
+  $("compare").onclick = () => {
+    versions = versionOptions();
+    for (const key of ["before", "after"]) $(key).replaceChildren(...versions.map(([label], i) => new Option(label, i)));
+    $("after").selectedIndex = Math.max(1, versions.findIndex(([label]) => label === "Draft"));
+    $("phones").showModal(); compareMode(false);
+  };
+  $("close-phones").onclick = () => $("phones").close();
+  $("phones").onclose = () => {
+    comparison++; versions = []; previews.clear(); $("pair").replaceChildren(); $("deltas").replaceChildren();
+  };
+  addEventListener("message", e => {
+    if (e.origin !== location.origin || e.data?.weft !== "ready") return;
+    for (const [frame, text] of previews) if (frame.contentWindow === e.source)
+      e.source.postMessage({ weft: "open", text, edit: false, components: data.components, pictures: data.pictures }, location.origin);
+  });
+  // ---- Designs from Figma ----
+  let design = null, fileRead = 0;
+  function openImport() {
+    fileRead++; design = null; $("import-text").value = ""; $("import-file").value = "";
+    $("import-done").replaceChildren(); $("import-selection").replaceChildren(); $("import-say").textContent = "";
+    $("import-go").disabled = true; $("import-go").hidden = false; $("import").showModal();
+  }
+  function readDesign(text) {
+    design = null; $("import-done").replaceChildren(); $("import-selection").replaceChildren();
+    $("import-go").hidden = false; $("import-go").disabled = true;
+    const status = $("import-say"); status.textContent = "";
+    if (!text.trim()) return;
+    try {
+      const d = JSON.parse(text);
+      if (!["figma", "screens"].includes(d.weft) || d.version !== 1 || !Array.isArray(d.screens) || !d.screens.length || d.screens.length > 200)
+        throw Error("Choose a file from the Weft plugin for Figma or from another dashboard, with 1 to 200 screens.");
+      const names = new Set();
+      const items = d.screens.map(frame => {
+        if (!frame?.id || typeof frame.id !== "string" || frame.document?.id !== frame.id || names.has(frame.id))
+          throw Error("Every screen needs a unique name matching its document.");
+        names.add(frame.id);
+        const existing = inventory.find(s => s.id === frame.id);
+        const input = make("input",{type:"checkbox",checked:!existing?.draft});
+        return { frame,input,element:make("label",{className:"frame-choice"},input,
+          make("b",{textContent:frame.id}),
+          make("small",{textContent:existing?.draft ? "Draft by " + existing.draft.by : existing ? "Published" : "New"}),
+          make("span",{className:"soft",textContent:(frame.notes?.length ?? 0) + (frame.notes?.length === 1 ? " note" : " notes")})) };
+      });
+      const images = Array.isArray(d.images) ? d.images : [];
+      function select() {
+        const screens = items.filter(i => i.input.checked).map(i => i.frame);
+        design = {weft:d.weft,version:1,screens,images};
+        status.textContent = screens.length + " of " + items.length + " screens selected" + (images.length ? " · " + images.length + " images" : "");
+        $("import-go").disabled = !screens.length;
+      }
+      for (const i of items) i.input.onchange = select;
+      const toggle = checked => { items.forEach(i => i.input.checked = checked); select(); };
+      $("import-selection").replaceChildren(make("div",{className:"row"},actionButton("Select all",()=>toggle(true)),actionButton("Clear",()=>toggle(false))),
+        ...items.map(i=>i.element));
+      select();
+    } catch (e) { status.textContent = e instanceof SyntaxError ? "This cannot be read. Paste everything the Weft plugin copied." : e.message; }
+  }
+  async function readExport(file) {
+    if (!file) return;
+    const request = ++fileRead;
+    readDesign(""); $("import-text").value = "";
+    try {
+      if (file.size > 50000000) throw Error("Choose a file smaller than 50 MB.");
+      const text = await file.text();
+      if (request === fileRead) readDesign(text);
+    } catch(e) { if (request === fileRead) $("import-say").textContent = e.message; }
+  }
+  $("import-text").oninput = () => { fileRead++; $("import-file").value = ""; readDesign($("import-text").value); };
+  $("import-file").onchange = () => readExport($("import-file").files[0]);
+  $("import").ondragover = e => e.preventDefault();
+  $("import").ondrop = e => { e.preventDefault(); readExport(e.dataTransfer.files[0]); };
   $("import-close").onclick = () => $("import").close();
   $("import-go").onclick = async () => {
     const say = $("import-say"), go = $("import-go"); go.disabled = true; say.textContent = "Importing…";
     try {
-      let answer = await ask("POST", "import", design);
+      const payload = { ...design };
+      const selectedText = JSON.stringify(payload.screens.map(s => s.document));
+      payload.images = payload.images.filter(image => typeof image?.key === "string" && selectedText.includes(JSON.stringify("figma:" + image.key)));
+      let answer = await ask("POST", "import", payload);
       if (answer.taken) {
         const list = answer.taken.map((t) => `${t.id} (by ${t.by})`).join(", ");
         if (!await confirm("Replace these drafts?", `They have changes that are not released: ${list}.`, "Replace", true)) { say.textContent = "Nothing was imported."; go.disabled = false; return; }
-        answer = await ask("POST", "import", { ...design, replace: true });
+        answer = await ask("POST", "import", { ...payload, replace: true });
       }
       const failed = answer.screens.filter((s) => !s.saved).map((s) => s.id);
       say.textContent = failed.length ? `Someone else was saving these just now, so they were not imported: ${failed.join(", ")}. Try again.` : "Imported as drafts. What is left to do:";
@@ -107,13 +677,15 @@
       go.hidden = !failed.length; go.disabled = false; showList().catch(() => {});
     } catch (e) { say.textContent = e.message; go.disabled = false; }
   };
-  function know(next) { user = next; $("person").textContent = user.name + (user.release ? "" : user.edit ? " (can edit)" : user.approve ? " (can approve)" : " (can look)"); }
+  function know(next) { user = next; preferences(); $("person").textContent = user.name + (user.release ? "" : user.edit ? " (can edit)" : user.approve ? " (can approve)" : " (can look)"); }
 
   // ---- One screen ----
   async function showScreen(name) {
     const mine = ++round; const [all, next] = await Promise.all([ask("GET", "screens"), ask("GET", "screens" + at(name))]); if (mine !== round) return;
-    know(all.user); routes = all.screens.map((s) => s.id); id = name; data = next; looked = null; checked = null; found = null; tongues = null; $("note").value = ""; $("changes").hidden = $("checks").hidden = $("connect").hidden = $("languages").hidden = true; draft = next.draft?.version ?? 0; unsaved = null;
-    $("saved").textContent = ""; side();
+    know(all.user); inventory = all.screens; routes = all.screens.map((s) => s.id); id = name; data = next; looked = null; checked = null; found = null; tongues = null; $("note").value = ""; $("changes").hidden = $("checks").hidden = $("connect").hidden = $("languages").hidden = true; draft = next.draft?.version ?? 0; unsaved = null;
+    prefs.recent = [name, ...prefs.recent.filter(v => v !== name)].slice(0, 20); remember();
+    $("screen").hidden = false; $("saved").textContent = ""; side();
+    loadWorkspace().catch(e => notice(e.message));
     // A new page each time, so no undo step can bring back another screen.
     $("builder").src = "builder/index.html?embed=" + mine;
   }
@@ -131,6 +703,7 @@
     while (saving) await saving.catch(() => {});
     if (unsaved === null) return;
     const text = unsaved, name = id; unsaved = null;
+    savingText = text;
     saving = ask("PUT", "screens" + at(name) + "/draft", { text, version: draft });
     try {
       const { version } = await saving; if (name !== id) return;
@@ -143,7 +716,7 @@
         if (e.status === 409) conflict(); else notice(e.message, ["Try again", () => { notice(); save().catch(() => {}); }]);
       }
       throw e;
-    } finally { saving = null; }
+    } finally { saving = null; savingText = null; }
   }
 
   /** Someone else saved first. Neither text is lost until this person picks one. */
@@ -439,6 +1012,8 @@
   function side() {
     lookAgain(); review();
     const r = data.rollout, test = r?.test, p = data.plan, changed = unsaved !== null || data.draft;
+    $("compare").disabled = versionOptions().length < 2;
+    $("copy-screen").hidden = !user.edit;
     const now = JSON.stringify([id, user, r, p, data.version, data.published, changed && (unsaved !== null || [data.draft.by, ago(data.draft.at), data.draft.review]), data.history]);
     if (now === drawn) return; drawn = now;
     const focus = document.activeElement?.closest?.("aside") ? document.activeElement : null, key = focus?.id || focus?.textContent;
@@ -484,13 +1059,22 @@
     $("draft").replaceChildren(...box);
     if (data.offline) $("draft").prepend(make("p", { className: "bad", textContent: "This screen is offline. Nobody gets it until you bring it back or release it to everyone." }));
 
-    const acts = [user.edit && make("button", { type: "button", className: "link", textContent: "Copy this screen", onclick: openCopy }),
-      user.release && data.published != null && (data.offline ? make("button", { type: "button", className: "link", textContent: "Bring it back", onclick: run(() => change("offline", { offline: false, version: data.version }, "Brought back")) })
+    const acts = [user.release && data.published != null && (data.offline ? make("button", { type: "button", className: "link", textContent: "Bring it back", onclick: run(() => change("offline", { offline: false, version: data.version }, "Brought back")) })
         : !r && !p && make("button", { type: "button", className: "link", textContent: "Take it offline", onclick: run(async () => { if (await confirm("Take this screen offline?", "Nobody can load it any more. Apps that have it open or saved keep it until then, and links to it stop working. Nothing is deleted, and you can bring it back.", "Take offline", true)) await change("offline", { offline: true, version: data.version }, "Taken offline"); }) }))].filter(Boolean);
     $("manage").replaceChildren(...acts); $("manage").hidden = !acts.length;
 
     $("history").replaceChildren(...(data.history.length ? data.history.map((h) => make("li", {}, make("div", { textContent: happened(h) }),
-      make("div", { className: "soft" }, `${h.by}, ${ago(h.at)}`), user.edit && h.revision != null ? make("button", { type: "button", className: "link", textContent: "Edit this version", onclick: run(async () => {
+      make("div", { className: "soft" }, `${h.by}, ${ago(h.at)}`),
+      user.release && !r && !p && !data.offline && h.revision != null && h.revision !== data.published && ["publish","finish","restore"].includes(h.action) ?
+        actionButton("Restore release", run(async () => {
+          const version = data.version, name = id;
+          if (!await confirm("Restore published version?", "Everyone will see the release from " + when(h.at) + ". The current draft stays available.", "Restore release",true)) return;
+          await save();
+          if (id !== name) return;
+          await change("restore",{revision:h.revision,version},"Release restored");
+          if (!data.draft && unsaved === null && !saving) hand(data.text);
+        }),"link") : null,
+      user.edit && h.revision != null ? make("button", { type: "button", className: "link", textContent: "Edit this version", onclick: run(async () => {
         if (changed && !await confirm("Replace the draft?", "The current draft is replaced by this older version. You can undo this in the builder.", "Replace")) return;
         toBuilder({ weft: "replace", text: (await ask("GET", `screens${at(id)}/versions/${h.revision}`)).text });
       }) }) : null)) : [make("li", { className: "soft", textContent: "Not released yet." })]));
@@ -503,9 +1087,18 @@
     if (!next || name !== id || !mine && (saving || draft !== before)) return; // an own save overtook this answer
     const theirs = next.draft?.version ?? 0;
     if (!mine && theirs !== draft && !saving && unsaved === null) notice(next.draft ? `${next.draft.by} saved a newer draft.` : "This draft was released or discarded.", reload);
-    data = next; side();
+    data = next; side(); loadWorkspace().catch(() => {});
   }
-  setInterval(() => { if (document.hidden) return; if (id) { if (!saving) refresh(false); } else showList().catch(() => {}); }, 4000);
+  let polling = false;
+  setInterval(async () => {
+    if (document.hidden || polling) return;
+    polling = true;
+    try {
+      if (id) { if (!saving) await refresh(false); }
+      else if (!$("list").hidden) await showList();
+    } catch (e) { notice(e.message); }
+    finally { polling = false; }
+  }, 4000);
 
   // ---- Which page ----
   let here = null;
@@ -513,13 +1106,18 @@
     if (here !== null && location.hash === here) return;
     // Leaving a screen saves it first, and stays if that fails.
     if (unsaved !== null || saving) { try { await save(); } catch { history.replaceState(null, "", here); return; } }
-    here = location.hash; wanted = null; $("import").close(); $("wire").close(); $("ask").close("no"); notice(); $("saved").textContent = ""; drawn = "";
+    menu.close(); releaseMode(false); window.scrollTo(0,0);
+    here = location.hash; $("palette").close(); $("phones").close(); wanted = null; $("import").close(); $("wire").close(); $("ask").close("no"); notice(); $("saved").textContent = ""; drawn = "";
     const name = decodeURIComponent(here.replace(/^#\/?/, ""));
-    id = null; $("list").hidden = !!name; $("screen").hidden = !name; $("title").textContent = name; document.title = name ? `${name} · Weft dashboard` : "Weft dashboard";
-    if (!name) $("builder").removeAttribute("src");
+    id = null; $("list").hidden = !!name; $("screen").hidden = true; $("title").textContent = name; document.title = name ? `${name} · Weft dashboard` : "Weft dashboard";
+    $("builder").removeAttribute("src");
+    if (!name) studio.navigate(); else studio.watchChanges();
     try { await (name ? showScreen(name) : showList()); } catch (e) { if (name) $("screen").hidden = true; notice(e.message, reload); }
   }
   addEventListener("hashchange", open);
   addEventListener("beforeunload", (e) => { if (unsaved !== null || saving) e.preventDefault(); });
+  const studio = appStudio({ $, make, ask, actionButton, card, hint, csv, when, percent, at, run, notice, confirm,
+    openDialog, line, words, choose, state: () => ({ user, workspace, view, prefs, inventory, id }), remember, eventRow, results });
+  preferences();
   open();
 })();

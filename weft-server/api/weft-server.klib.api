@@ -535,6 +535,8 @@ final class dev.weft.server/SavedRollout { // dev.weft.server/SavedRollout|null[
 final class dev.weft.server/SavedRollouts { // dev.weft.server/SavedRollouts|null[0]
     constructor <init>(dev.weft.server/ScreenStore, dev.weft.server/RolloutGuard? = ..., kotlin/Function0<kotlin/Long> = ..., kotlin/Function2<kotlin/String, kotlin/String, kotlin/Unit> = ...) // dev.weft.server/SavedRollouts.<init>|<init>(dev.weft.server.ScreenStore;dev.weft.server.RolloutGuard?;kotlin.Function0<kotlin.Long>;kotlin.Function2<kotlin.String,kotlin.String,kotlin.Unit>){}[0]
 
+    final val guard // dev.weft.server/SavedRollouts.guard|{}guard[0]
+        final fun <get-guard>(): dev.weft.server/RolloutGuard? // dev.weft.server/SavedRollouts.guard.<get-guard>|<get-guard>(){}[0]
     final val screens // dev.weft.server/SavedRollouts.screens|{}screens[0]
         final fun <get-screens>(): kotlin.collections/List<dev.weft.server/SavedScreen> // dev.weft.server/SavedRollouts.screens.<get-screens>|<get-screens>(){}[0]
 

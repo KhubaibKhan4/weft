@@ -8,7 +8,7 @@ import java.security.MessageDigest
 import java.util.Base64
 
 /** What the page can ask for. Every change names the version the person was looking at, so nobody acts on something they have not seen. */
-internal class DashboardApi(private val rollouts: SavedRollouts, private val store: ScreenStore, private val linter: Linter, private val limits: Limits, private val saveImage: (suspend (String, ByteArray) -> String)?, private val loadsImages: Boolean = false, private val goals: List<String> = emptyList(), private val facts: Map<String, List<String>> = emptyMap(), private val needsApproval: Boolean = false, private val translate: Translate? = null) {
+internal class DashboardApi(private val rollouts: SavedRollouts, private val store: ScreenStore, private val linter: Linter, private val limits: Limits, private val saveImage: (suspend (String, ByteArray) -> String)?, private val loadsImages: Boolean = false, private val goals: List<String> = emptyList(), private val facts: Map<String, List<String>> = emptyMap(), private val needsApproval: Boolean = false, private val translate: Translate? = null, internal val workspace: DashboardWorkspace = DashboardWorkspace("Workspace")) {
     /** The team's own components, or its own idea of a built-in one, for the builder. */
     private val components = buildJsonArray {
         linter.catalog.components.values.filter { it != Catalog.Default.components[it.name] }.forEach { c ->
@@ -49,6 +49,7 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
             putJsonArray("facts") { facts.forEach { (name, values) -> addJsonObject { put("name", name); putJsonArray("values") { values.forEach { add(it) } } } } }; put("needsApproval", needsApproval)
             // What someone would change next: the newest version that is out.
             (saved?.next?.document ?: saved?.plan?.takeIf { it.back == null }?.document ?: saved?.published)?.let { put("text", text(it)) }
+            saved?.published?.let { put("liveText", text(it)) }
             put("published", saved?.published?.revision); put("offline", saved?.offline == true); put("suggests", translate != null)
             rollouts.status(id)?.let { put("rollout", rollout(it)) }
             saved?.plan?.let { put("plan", plan(it)) }
@@ -64,6 +65,16 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
     /** Everything that happened to any screen, the newest first. */
     suspend fun activity(): JsonObject = buildJsonObject {
         putJsonArray("events") { rollouts.recent(100).forEach { addJsonObject { put("screen", it.screen); put("action", it.action); put("by", it.by); put("at", it.at); put("detail", it.detail) } } }
+    }
+
+    /** The workspace, with what the store and the team's other work have to tell, the newest first. */
+    suspend fun overview(): JsonObject {
+        val released = rollouts.recent(200).map { buildJsonObject { put("id", it.screen); put("kind", it.action); put("by", it.by); put("at", it.at); put("detail", it.detail); put("note", "") } }
+        val details = workspace.details(); val events = (released + details.getValue("events").jsonArray.map { it.jsonObject }).sortedByDescending { it.long("at") }.take(200)
+        return buildJsonObject {
+            put("workspace", JsonObject(details + ("events" to JsonArray(events))))
+            rollouts.guard?.let { putJsonObject("guard") { put("rate", it.maxFailing); put("minimum", it.minFailing) } }
+        }
     }
 
     /** All screens as someone would edit them next, drafts included. [import] reads it again, here or in another dashboard. */
@@ -109,7 +120,26 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
         val old = store.draft(id)
         val draft = ScreenDraft(id, text, user.name, System.currentTimeMillis(), body.number("version") + 1, old?.let { it.authors + it.by }.orEmpty() + user.name)
         if (!store.saveDraft(draft)) refuse(409, conflict(id))
+        workspace.record(id, user.name, SAVED)
         return buildJsonObject { put("version", draft.version) }
+    }
+
+    fun generated(raw: String): JsonObject {
+        if (raw.length > limits.maxPayloadChars) refuse(413, "Generated screen is too large.")
+        val generated = decoded(raw.trim().removePrefix("```json").removeSuffix("```").trim())
+        // Treat model output as an untrusted layout. Do not carry actions, timers, or data sources into the builder.
+        fun layout(node: Node): Node {
+            if (node.type !in setOf("column", "row", "text", "button")) refuse(422, "The generator returned an unsupported component.")
+            fun fields(values: JsonObject, keys: Set<String>) = JsonObject(values.filter { (key, value) ->
+                key in keys && value is JsonPrimitive
+            })
+            return Node(node.type, props = fields(node.props, setOf("text", "style", "spacing", "scroll")),
+                modifier = fields(node.modifier, setOf("padding", "fillWidth")), children = node.children.map(::layout))
+        }
+        val document = Document("generated", layout(generated.root))
+        val errors = linter.lint(document).filter { it.severity == Severity.Error }
+        if (errors.isNotEmpty()) refuse(422, "Generated screen needs changes. Try a simpler prompt.", errors)
+        return buildJsonObject { put("text", text(document)) }
     }
 
     private fun decoded(text: String) = try { Document.decode(text, limits) } catch (e: WeftException) { refuse(422, "Fix the JSON first: ${e.message}") }
@@ -167,6 +197,7 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
         if (approves && draft.version != body.number("draft")) refuse(409, conflict(id))
         if (approves && user.name in draft.authors + draft.by) refuse(409, "You worked on this draft, so someone else has to approve it.")
         if (!store.addNote(DraftNote(id, user.name, System.currentTimeMillis(), kind, text, if (approves) fingerprint(draft.text) else null))) refuse(409, conflict(id))
+        workspace.record(id, user.name, when (kind) { DraftNote.Kind.Comment -> "Commented on"; DraftNote.Kind.AskForReview -> "Asked for a review of"; DraftNote.Kind.AskForChanges -> "Asked for changes to"; DraftNote.Kind.Approve -> "Approved" }, text)
         return DONE
     }
 
@@ -195,6 +226,26 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
             if (known.isNotEmpty() && (rule.compare == Compare.Is || rule.compare == Compare.IsNot)) return@map rule.copy(values = rule.values.map { v -> known.firstOrNull { it.equals(v.trim(), ignoreCase = true) } ?: refuse(422, "\"$v\" is not a ${rule.fact.replace('_', ' ')} this server knows. It knows ${known.joinToString()}.") })
             rule
         })
+    }
+
+    /** Restore only a revision that was actually published. Keep the current draft and push policy. */
+    suspend fun restore(id: String, body: JsonObject, user: DashboardUser): JsonObject {
+        val saved = current(id, body) ?: refuse(404, "Screen not found.")
+        if (saved.offline) refuse(409, "Bring the screen back first.")
+        if (saved.next != null || saved.plan != null) refuse(409, "Finish the rollout or scheduled release first.")
+        val revision = body.number("revision")
+        val old = rollouts.history(id, 1000).firstOrNull {
+            it.action in setOf("publish", "finish", "restore") && it.document?.revision == revision
+        }?.document ?: refuse(404, "This published revision is no longer available.")
+        val now = System.currentTimeMillis()
+        if (old.expiresAt?.let { it <= now } == true) refuse(422, "This document has expired.")
+        val restored = old.copy(revision = maxOf(now, saved.published.revision + 1))
+        val errors = linter.lint(restored).filter { it.severity == Severity.Error }
+        if (errors.isNotEmpty()) refuse(422, "This revision is no longer compatible.", errors)
+        if (!store.save(saved.copy(published = restored, version = saved.version + 1),
+                ScreenEvent(id, "restore", user.name, now, revision.toString(), restored))) refuse(409, "Screen changed. Refresh before restoring.")
+        rollouts.sync()
+        return DONE
     }
 
     suspend fun release(id: String, body: JsonObject, user: DashboardUser): JsonObject {
