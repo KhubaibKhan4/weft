@@ -3,8 +3,8 @@
 ## 0.2.0
 
 The first version on Maven Central. Built with Kotlin 2.5.0, Compose Multiplatform 1.13.0, Material 3 1.13.0, Ktor 3.6.3 and Coil 3.7.0.
-Android apps need `compileSdk` 37.1, because of Compose 1.13. The libraries work with Java 11 and later, `weft-postgres` and
-`weft-dashboard` with 17 and later.
+Android apps need `compileSdk` 37.1, because of Compose 1.13. The libraries work with Java 11 and later, `weft-postgres`,
+`weft-dashboard` and `weft-portal` with 17 and later.
 
 **New**
 
@@ -22,12 +22,32 @@ Android apps need `compileSdk` 37.1, because of Compose 1.13. The libraries work
 - **Dashboard:** `weft-dashboard` adds a page to your Ktor server for editing screens in the builder, saving drafts, releasing them to some
   users or everyone, and taking them back. Your own login decides who may do what. See
   [Edit and release in the browser](docs/guide.md#edit-and-release-in-the-browser).
+- **Analytics and crash reports:** the dashboard shows live sessions, funnels, builds side by side, and problems your team can assign and
+  resolve. Apps send events with `WeftAppClient`. See [App services](docs/app-services.md).
+- **App settings:** change values, announcements and required updates without an app release. `WeftAppGate` shows the update screen. See
+  [App services](docs/app-services.md).
+- **Compare and restore:** see two versions of a screen side by side, and release an earlier one again. See
+  [Dashboard workspaces](docs/dashboard.md).
+- **New components:** `feedbackScale`, `checklist`, `releaseNotes`, `updateCard`, `comparisonBars` and `messageList`. A `dropdown` can be searched.
 - **Planned releases:** a screen goes live at a set time, and the version from before returns at another. In code or in the dashboard. See
   [Release at a set time](docs/guide.md#release-at-a-set-time).
 - **A/B tests:** show two versions, count who reaches a goal, and see whether the difference is more than luck. See
   [Compare two versions](docs/guide.md#compare-two-versions).
 - **Translations:** the dashboard collects a screen's texts, and you translate them side by side. See
   [Translate a screen](docs/guide.md#translate-a-screen).
+- **Portal:** the new `weft-portal` is a website with accounts and several apps, each with its screens, team, flows between screens, A/B tests
+  and events. `portal-server` runs it as a program of its own, and `PortalClient` in `weft-ktor` connects an app. See
+  [Run a portal for several apps](docs/guide.md#run-a-portal-for-several-apps).
+- **Audiences:** give a rollout, a test or a planned release only to some people, by country, app version or anything else your server knows.
+  See [Choose who gets a version](docs/guide.md#choose-who-gets-a-version).
+- **Reviews and checks:** the dashboard lists what a draft changes, checks contrast, labels and long translations, and takes comments and
+  approvals. See [Review a draft](docs/guide.md#review-a-draft).
+- **Manage your screens:** copy a screen, take it offline, see everything that happened, and move all screens to another dashboard. See
+  [Manage your screens](docs/guide.md#manage-your-screens).
+- **Suggested translations:** connect a translation service, and the dashboard fills in missing texts for someone to check. See
+  [Translate a screen](docs/guide.md#translate-a-screen).
+- **Testers:** the portal shows drafts on the phones you choose, before anyone else sees them. See
+  [Run a portal for several apps](docs/guide.md#run-a-portal-for-several-apps).
 - **Import from Figma:** a plugin turns frames into screens with real fields, buttons, theme colors and links between them, and the
   dashboard saves them as drafts. See [Start from a Figma design](docs/guide.md#start-from-a-figma-design).
 - **Connect:** the dashboard connects buttons, lists, details screens and fields to your server without writing JSON. See

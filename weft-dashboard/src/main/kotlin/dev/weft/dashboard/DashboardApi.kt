@@ -1,5 +1,6 @@
 package dev.weft.dashboard
 
+import kotlinx.coroutines.CancellationException
 import dev.weft.core.*
 import dev.weft.server.*
 import kotlinx.serialization.json.*
@@ -7,7 +8,7 @@ import java.security.MessageDigest
 import java.util.Base64
 
 /** What the page can ask for. Every change names the version the person was looking at, so nobody acts on something they have not seen. */
-internal class DashboardApi(private val rollouts: SavedRollouts, private val store: ScreenStore, private val linter: Linter, private val limits: Limits, private val saveImage: (suspend (String, ByteArray) -> String)?, private val loadsImages: Boolean = false, private val goals: List<String> = emptyList()) {
+internal class DashboardApi(private val rollouts: SavedRollouts, private val store: ScreenStore, private val linter: Linter, private val limits: Limits, private val saveImage: (suspend (String, ByteArray) -> String)?, private val loadsImages: Boolean = false, private val goals: List<String> = emptyList(), private val facts: Map<String, List<String>> = emptyMap(), private val needsApproval: Boolean = false, private val translate: Translate? = null, internal val workspace: DashboardWorkspace = DashboardWorkspace("Workspace")) {
     /** The team's own components, or its own idea of a built-in one, for the builder. */
     private val components = buildJsonArray {
         linter.catalog.components.values.filter { it != Catalog.Default.components[it.name] }.forEach { c ->
@@ -23,16 +24,16 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
 
     suspend fun list(user: DashboardUser): JsonObject {
         rollouts.sync()
-        val screens = rollouts.screens.associateBy { it.id }; val drafts = store.drafts().associateBy { it.screen }
+        val screens = rollouts.screens.associateBy { it.id }; val drafts = store.drafts().associateBy { it.screen }; val notes = store.notes().groupBy { it.screen }
         return buildJsonObject {
-            putJsonObject("user") { put("name", user.name); put("edit", user.canEdit); put("release", user.canRelease) }
+            putJsonObject("user") { put("name", user.name); put("edit", user.canEdit); put("release", user.canRelease); put("approve", user.canApprove) }
             putJsonArray("screens") {
                 (screens.keys + drafts.keys).sorted().forEach { id ->
                     addJsonObject {
-                        put("id", id); put("published", screens[id]?.published?.revision)
+                        put("id", id); put("published", screens[id]?.published?.revision); put("offline", screens[id]?.offline == true)
                         rollouts.status(id)?.let { put("rollout", rollout(it)) }
                         screens[id]?.plan?.let { put("plan", plan(it)) }
-                        drafts[id]?.let { putJsonObject("draft") { put("by", it.by); put("at", it.at) } }
+                        drafts[id]?.let { putJsonObject("draft") { put("by", it.by); put("at", it.at); put("review", review(it, notes[id].orEmpty()).state) } }
                     }
                 }
             }
@@ -41,21 +42,71 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
 
     suspend fun screen(id: String): JsonObject {
         rollouts.sync()
-        val saved = store.load(id); val draft = store.draft(id)
+        val saved = store.load(id); val draft = store.draft(id); val notes = if (draft == null) emptyList() else store.notes(id)
         if (saved == null && draft == null) refuse(404, "There is no screen named '$id'.")
         return buildJsonObject {
             put("id", id); put("version", saved?.version ?: 0); put("components", components); put("pictures", loadsImages); put("uploads", saveImage != null); putJsonArray("goals") { goals.forEach { add(it) } }
+            putJsonArray("facts") { facts.forEach { (name, values) -> addJsonObject { put("name", name); putJsonArray("values") { values.forEach { add(it) } } } } }; put("needsApproval", needsApproval)
             // What someone would change next: the newest version that is out.
             (saved?.next?.document ?: saved?.plan?.takeIf { it.back == null }?.document ?: saved?.published)?.let { put("text", text(it)) }
             saved?.published?.let { put("liveText", text(it)) }
-            put("published", saved?.published?.revision)
+            put("published", saved?.published?.revision); put("offline", saved?.offline == true); put("suggests", translate != null)
             rollouts.status(id)?.let { put("rollout", rollout(it)) }
             saved?.plan?.let { put("plan", plan(it)) }
-            draft?.let { putJsonObject("draft") { put("text", it.text); put("by", it.by); put("at", it.at); put("version", it.version) } }
+            draft?.let { putJsonObject("draft") { put("text", it.text); put("by", it.by); put("at", it.at); put("version", it.version)
+                putJsonArray("authors") { (it.authors + it.by).forEach { a -> add(a) } }; review(it, notes).let { r -> put("review", r.state); put("reviewer", r.by) } } }
+            putJsonArray("notes") { notes.forEach { n -> addJsonObject { put("by", n.by); put("at", n.at); put("text", n.text); put("kind", WeftJson.encodeToJsonElement(DraftNote.Kind.serializer(), n.kind)) } } }
             putJsonArray("history") {
                 rollouts.history(id).forEach { addJsonObject { put("action", it.action); put("by", it.by); put("at", it.at); put("detail", it.detail); put("revision", it.document?.revision) } }
             }
         }
+    }
+
+    /** Everything that happened to any screen, the newest first. */
+    suspend fun activity(): JsonObject = buildJsonObject {
+        putJsonArray("events") { rollouts.recent(100).forEach { addJsonObject { put("screen", it.screen); put("action", it.action); put("by", it.by); put("at", it.at); put("detail", it.detail) } } }
+    }
+
+    /** The workspace, with what the store and the team's other work have to tell, the newest first. */
+    suspend fun overview(): JsonObject {
+        val released = rollouts.recent(200).map { buildJsonObject { put("id", it.screen); put("kind", it.action); put("by", it.by); put("at", it.at); put("detail", it.detail); put("note", "") } }
+        val details = workspace.details(); val events = (released + details.getValue("events").jsonArray.map { it.jsonObject }).sortedByDescending { it.long("at") }.take(200)
+        return buildJsonObject {
+            put("workspace", JsonObject(details + ("events" to JsonArray(events))))
+            rollouts.guard?.let { putJsonObject("guard") { put("rate", it.maxFailing); put("minimum", it.minFailing) } }
+        }
+    }
+
+    /** All screens as someone would edit them next, drafts included. [import] reads it again, here or in another dashboard. */
+    suspend fun export(): JsonObject {
+        val drafts = store.drafts().associateBy { it.screen }
+        val screens = (store.versions().keys + drafts.keys).sorted().mapNotNull { id ->
+            // A draft that is broken right now would make the whole file unreadable.
+            val draft = drafts[id]?.let { try { Document.decode(it.text, limits) } catch (_: WeftException) { null } }?.takeIf { it.id == id }
+            (draft ?: store.load(id)?.let { it.next?.document ?: it.published })?.let { id to it }
+        }
+        return buildJsonObject { put("weft", "screens"); put("version", 1); putJsonArray("screens") { screens.forEach { (id, d) -> addJsonObject { put("id", id); put("document", JsonObject(Json.parseToJsonElement(d.encode()).jsonObject - "revision")) } } } }
+    }
+
+    suspend fun offline(id: String, body: JsonObject, user: DashboardUser): JsonObject {
+        val off = body["offline"] == JsonPrimitive(true); val saved = current(id, body) ?: refuse(409, "This screen was never released.")
+        if (off && (saved.next != null || saved.plan != null)) refuse(409, "End the rollout or the plan first.")
+        if (!(if (off) rollouts.takeOffline(id, user.name) else rollouts.bringBack(id, user.name))) refuse(409, if (off) "This screen is offline already." else "This screen is not offline.")
+        return DONE
+    }
+
+    /** Suggestions for the texts that [language] does not have yet. Nothing is saved: a person looks at them first. */
+    suspend fun suggest(body: JsonObject): JsonObject {
+        val ask = translate ?: refuse(404, "This server cannot translate.")
+        val parts = Languages.parts(screen(body)); val base = parts["base"]?.jsonPrimitive?.contentOrNull ?: refuse(409, "Prepare the screen's own texts first."); val code = (body["language"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+        if (parts["languages"]!!.jsonArray.none { it.jsonObject["code"] == JsonPrimitive(code) } || code == base) refuse(409, "This screen no longer has that language.")
+        val open = parts["texts"]!!.jsonArray.map { it.jsonObject }.mapNotNull { t -> val own = t["in"]!!.jsonObject; own[base]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() && own[code]?.jsonPrimitive?.content.isNullOrBlank() }?.let { t["key"]!!.jsonPrimitive.content to it } }
+        if (open.isEmpty()) refuse(409, "Every text is translated already.")
+        val said = try { ask(open.map { it.second }, base, code) } catch (e: CancellationException) { throw e } catch (e: Exception) { System.err.println("Weft dashboard, translating: $e"); refuse(502, "The translation service did not answer. Try again, or type the texts.") }
+        if (said.size != open.size) refuse(502, "The translation service sent an answer that does not fit.")
+        // The app puts values where the names in braces are, so a text that lost one would show wrong.
+        val good = open.zip(said).filter { (o, s) -> s.isNotBlank() && BRACES.findAll(o.second).map { it.value }.sorted().toList() == BRACES.findAll(s).map { it.value }.sorted().toList() }
+        return buildJsonObject { putJsonObject("texts") { good.forEach { (o, s) -> put(o.first, s) } }; put("left", open.size - good.size) }
     }
 
     suspend fun version(id: String, revision: Long?): JsonObject {
@@ -66,8 +117,10 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
     suspend fun save(id: String, body: JsonObject, user: DashboardUser): JsonObject {
         val text = body["text"]?.jsonPrimitive?.contentOrNull ?: refuse(400, "There is no text to save.")
         if (text.length > limits.maxPayloadChars) refuse(413, "This screen is too large.")
-        val draft = ScreenDraft(id, text, user.name, System.currentTimeMillis(), body.number("version") + 1)
+        val old = store.draft(id)
+        val draft = ScreenDraft(id, text, user.name, System.currentTimeMillis(), body.number("version") + 1, old?.let { it.authors + it.by }.orEmpty() + user.name)
         if (!store.saveDraft(draft)) refuse(409, conflict(id))
+        workspace.record(id, user.name, SAVED)
         return buildJsonObject { put("version", draft.version) }
     }
 
@@ -111,8 +164,46 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
         return DONE
     }
 
+    /** What is worth a look before a release, and what it changes. */
+    suspend fun check(id: String, body: JsonObject): JsonObject {
+        val document = decoded((body["text"] as? JsonPrimitive)?.contentOrNull ?: refuse(400, "There is no screen to check.")); val saved = store.load(id)
+        return buildJsonObject {
+            putJsonArray("findings") { linter.lint(document).forEach { f -> addJsonObject { put("error", f.severity == Severity.Error); put("message", f.message); put("rule", f.rule); if (f.at.startsWith("root")) put("at", f.at.substringBefore('#')) } } }
+            (saved?.next?.document ?: saved?.published)?.let { out -> putJsonArray("changes") { Changes.between(json(out), json(document)).forEach { c -> addJsonObject { put("text", c.text); put("at", c.at) } } } }
+        }
+    }
+    private fun json(document: Document) = Json.parseToJsonElement(document.encode()).jsonObject
+
+    private class Review(val state: String?, val by: String?)
+    /** Where the draft stands. An approval is for one text: it is void after a change, and holds again if the change is undone. */
+    private fun review(draft: ScreenDraft, notes: List<DraftNote>): Review {
+        val last = notes.lastOrNull { it.kind != DraftNote.Kind.Comment } ?: return Review(null, null)
+        // Asking again does not undo an approval of the same text.
+        val decision = notes.lastOrNull { it.kind == DraftNote.Kind.AskForChanges || it.kind == DraftNote.Kind.Approve }
+        if (decision?.kind == DraftNote.Kind.Approve && decision.approves == fingerprint(draft.text) && decision.by !in draft.authors + draft.by) return Review("approved", decision.by)
+        return when (last.kind) { DraftNote.Kind.AskForReview -> Review("asked", last.by); DraftNote.Kind.AskForChanges -> Review("changes", last.by); else -> Review("changed", last.by) }
+    }
+    private fun fingerprint(text: String) = MessageDigest.getInstance("SHA-256").digest(text.encodeToByteArray()).joinToString("") { "%02x".format(it) }
+
+    suspend fun note(id: String, body: JsonObject, user: DashboardUser): JsonObject {
+        val kind = try { WeftJson.decodeFromJsonElement(DraftNote.Kind.serializer(), body["kind"] ?: JsonNull) } catch (_: IllegalArgumentException) { refuse(400, "This kind of note is not known.") }
+        val text = (body["text"] as? JsonPrimitive)?.contentOrNull.orEmpty().trim(); if (text.length > 2_000) refuse(413, "This is too long. The most is 2,000 characters.")
+        val draft = store.draft(id) ?: refuse(409, conflict(id)); val approves = kind == DraftNote.Kind.Approve
+        when (kind) {
+            DraftNote.Kind.Comment -> if (text.isEmpty()) refuse(422, "Write something first.")
+            DraftNote.Kind.AskForReview -> if (!user.canEdit) refuse(403, "You do not have permission to do this.")
+            DraftNote.Kind.AskForChanges, DraftNote.Kind.Approve -> if (!user.canApprove) refuse(403, "You do not have permission to do this.")
+        }
+        if (approves && draft.version != body.number("draft")) refuse(409, conflict(id))
+        if (approves && user.name in draft.authors + draft.by) refuse(409, "You worked on this draft, so someone else has to approve it.")
+        if (!store.addNote(DraftNote(id, user.name, System.currentTimeMillis(), kind, text, if (approves) fingerprint(draft.text) else null))) refuse(409, conflict(id))
+        workspace.record(id, user.name, when (kind) { DraftNote.Kind.Comment -> "Commented on"; DraftNote.Kind.AskForReview -> "Asked for a review of"; DraftNote.Kind.AskForChanges -> "Asked for changes to"; DraftNote.Kind.Approve -> "Approved" }, text)
+        return DONE
+    }
+
+    private class Ready(val draft: ScreenDraft, val document: Document, val note: String)
     /** The draft this person looked at, if it may go out. */
-    private suspend fun ready(id: String, body: JsonObject): Pair<ScreenDraft, Document> {
+    private suspend fun ready(id: String, body: JsonObject): Ready {
         val draft = store.draft(id)?.takeIf { it.version == body.number("draft") } ?: refuse(409, conflict(id))
         val written = try { Document.decode(draft.text, limits) } catch (e: WeftException) { refuse(422, "The draft cannot be read: ${e.message}") }
         // Someone may have pasted real data as an example answer. It is for the preview only.
@@ -120,12 +211,27 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
         if (document.id != id) refuse(422, "The draft's \"id\" is \"${document.id}\", but this screen is named \"$id\".")
         val errors = linter.lint(document).filter { it.severity == Severity.Error }
         if (errors.isNotEmpty()) refuse(422, "Fix the errors in the draft first.", errors)
-        return draft to document
+        val approved = review(draft, store.notes(id)).takeIf { it.state == "approved" }?.by
+        if (needsApproval && approved == null) refuse(409, "Someone who did not work on this draft has to approve it first.")
+        return Ready(draft, document, approved?.let { "approved by $it" }.orEmpty())
+    }
+
+    /** Null is everyone. */
+    private fun audience(body: JsonObject): Audience? {
+        val given = body["audience"]?.takeIf { it != JsonNull } ?: return null
+        val audience = try { WeftJson.decodeFromJsonElement(Audience.serializer(), given) } catch (e: IllegalArgumentException) { refuse(422, if (e is kotlinx.serialization.SerializationException) "This audience cannot be read." else e.message.orEmpty()) }
+        // Spelled as the server knows it, so the history reads well.
+        return Audience(audience.rules.map { rule ->
+            val known = facts[rule.fact] ?: refuse(422, "This server does not know \"${rule.fact}\".")
+            if (known.isNotEmpty() && (rule.compare == Compare.Is || rule.compare == Compare.IsNot)) return@map rule.copy(values = rule.values.map { v -> known.firstOrNull { it.equals(v.trim(), ignoreCase = true) } ?: refuse(422, "\"$v\" is not a ${rule.fact.replace('_', ' ')} this server knows. It knows ${known.joinToString()}.") })
+            rule
+        })
     }
 
     /** Restore only a revision that was actually published. Keep the current draft and push policy. */
     suspend fun restore(id: String, body: JsonObject, user: DashboardUser): JsonObject {
         val saved = current(id, body) ?: refuse(404, "Screen not found.")
+        if (saved.offline) refuse(409, "Bring the screen back first.")
         if (saved.next != null || saved.plan != null) refuse(409, "Finish the rollout or scheduled release first.")
         val revision = body.number("revision")
         val old = rollouts.history(id, 1000).firstOrNull {
@@ -146,19 +252,20 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
         val percent = body.share(); val goal = (body["goal"] as? JsonPrimitive)?.contentOrNull
         if (goal != null && goal !in goals) refuse(400, "This server does not count \"$goal\".")
         if (goal != null && percent !in 1.0..99.0) refuse(400, "In a test, some people have to see the version from before.")
-        val (draft, document) = ready(id, body); val saved = current(id, body)
+        val aim = audience(body); val ready = ready(id, body); val document = ready.document; val saved = current(id, body)
         // The server's own values stay the server's.
-        if (percent == 100.0) {
+        if (percent == 100.0 && aim == null) {
             if (saved?.next != null) refuse(409, "Some users already see another new version. Give it to everyone or take it back first.")
-            rollouts.publish(document, saved?.push.orEmpty(), user.name)
+            rollouts.publish(document, saved?.push.orEmpty(), user.name, ready.note)
         } else {
-            if (saved == null) refuse(409, "This screen is new, so there is no older version for the other users. Release it to everyone.")
+            if (saved == null) refuse(409, "This screen is new, so there is no older version for the other users. Release it to everyone first.")
+            if (saved.offline) refuse(409, "This screen is offline. Bring it back first, or release it to everyone.")
             if (saved.plan != null) refuse(409, "A planned version is waiting or showing. End or cancel it first.")
             if (saved.next?.goal != null) refuse(409, "An A/B test is running. End it first.")
-            rollouts.start(document, percent, push = saved.push, by = user.name, goal = goal)
+            rollouts.start(document, percent, push = saved.push, by = user.name, goal = goal, audience = aim, note = ready.note)
         }
         // If someone saved in the meantime, their draft stays.
-        store.deleteDraft(id, draft.version)
+        store.deleteDraft(id, ready.draft.version)
         return DONE
     }
 
@@ -167,12 +274,13 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
         val at = body.number("at"); val until = body["until"]?.takeIf { it != JsonNull }?.let { body.number("until") }; val now = System.currentTimeMillis()
         if (at < now - 60_000) refuse(422, "The start is in the past. To release now, use the buttons above.")
         if (until != null && until <= at) refuse(422, "The end has to be after the start.")
-        val (draft, document) = ready(id, body)
+        val aim = audience(body); val ready = ready(id, body)
         val saved = current(id, body) ?: refuse(409, "This screen is new, so there is nothing to show until then. Release it to everyone first.")
+        if (saved.offline) refuse(409, "This screen is offline. Bring it back first.")
         if (saved.next != null) refuse(409, "Some users already see a new version. Give it to everyone or take it back first.")
         if (saved.plan?.back != null) refuse(409, "Another planned version is showing now. End it first.")
-        rollouts.schedule(document, at, until, user.name)
-        store.deleteDraft(id, draft.version)
+        rollouts.schedule(ready.document, at, until, user.name, saved.push, aim, ready.note)
+        store.deleteDraft(id, ready.draft.version)
         return DONE
     }
 
@@ -182,9 +290,9 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
         return DONE
     }
 
-    /** Saves what the Figma plugin made as drafts: all of it, or nothing. Asks first if that would replace someone's draft. */
+    /** Saves what the Figma plugin or [export] made as drafts: all of it, or nothing. Asks first if that would replace someone's draft. */
     suspend fun import(body: JsonObject, user: DashboardUser): JsonObject {
-        if (body["weft"] != JsonPrimitive("figma") || body["version"] != JsonPrimitive(1)) refuse(400, "This did not come from the Weft plugin for Figma, or from a newer version of it.")
+        if (body["weft"] !in setOf(JsonPrimitive("figma"), JsonPrimitive("screens")) || body["version"] != JsonPrimitive(1)) refuse(400, "This did not come from Weft's plugin for Figma or another dashboard, or from a newer version of them.")
         val replace = (body["replace"] as? JsonPrimitive)?.booleanOrNull == true
         val screens = (body["screens"] as? JsonArray).orEmpty().map { s ->
             val screen = s as? JsonObject; val id = (screen?.get("id") as? JsonPrimitive)?.contentOrNull; val document = screen?.get("document") as? JsonObject
@@ -208,7 +316,7 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
             putJsonArray("screens") {
                 screens.forEach { s ->
                     val document = Document.decode(addressed(Json.parseToJsonElement(s.document.encode()), addresses).toString(), limits)
-                    val saved = store.saveDraft(ScreenDraft(s.id, text(document), user.name, System.currentTimeMillis(), (old[s.id]?.version ?: 0) + 1))
+                    val saved = store.saveDraft(ScreenDraft(s.id, text(document), user.name, System.currentTimeMillis(), (old[s.id]?.version ?: 0) + 1, setOf(user.name)))
                     addJsonObject {
                         put("id", s.id); put("saved", saved)
                         putJsonArray("notes") {
@@ -264,10 +372,11 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
 
     private suspend fun conflict(id: String) = store.draft(id)?.let { "${it.by} saved a newer draft. Reload to see it." } ?: "This draft was released or discarded. Reload to continue."
 
-    private fun rollout(status: RolloutStatus) = buildJsonObject { put("percent", status.percent); put("served", status.served); put("failing", status.failing); put("revision", status.candidate.revision)
+    private fun rollout(status: RolloutStatus) = buildJsonObject { put("percent", status.percent); put("served", status.served); put("failing", status.failing); put("revision", status.candidate.revision); status.audience?.let { put("audience", audience(it)) }
         status.test?.let { t -> putJsonObject("test") { put("goal", t.goal); put("people", t.people); put("reached", t.reached); put("oldPeople", t.oldPeople); put("oldReached", t.oldReached); put("verdict", t.verdict.name) } }
     }
-    private fun plan(plan: SavedPlan) = buildJsonObject { put("at", plan.at); put("until", plan.until); put("by", plan.by); put("running", plan.back != null) }
+    private fun plan(plan: SavedPlan) = buildJsonObject { put("at", plan.at); put("until", plan.until); put("by", plan.by); put("running", plan.back != null); plan.audience?.let { put("audience", audience(it)) } }
+    private fun audience(audience: Audience) = WeftJson.encodeToJsonElement(Audience.serializer(), audience)
 
     // The revision is set on release, and would only confuse in the editor.
     private fun text(document: Document) = pretty.encodeToString(JsonElement.serializer(), JsonObject(Json.parseToJsonElement(document.encode()).jsonObject - "revision"))
@@ -275,5 +384,5 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
     private fun JsonObject.number(name: String) = (this[name] as? JsonPrimitive)?.longOrNull ?: refuse(400, "\"$name\" is missing.")
     private fun JsonObject.share() = (this["percent"] as? JsonPrimitive)?.doubleOrNull?.takeIf { it in 0.0..100.0 } ?: refuse(400, "A percentage is between 0 and 100.")
 
-    private companion object { val DONE = JsonObject(emptyMap()); const val ENDED = "This rollout has already ended." }
+    private companion object { val DONE = JsonObject(emptyMap()); val BRACES = Regex("\\{\\w+}"); const val ENDED = "This rollout has already ended." }
 }

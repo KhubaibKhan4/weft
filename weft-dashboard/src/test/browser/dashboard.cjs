@@ -27,12 +27,18 @@ try {
   for (const draft of await p.locator('#results .soft').allTextContents()) assert.match(draft, /Draft by you/);
   await p.click('[data-view=agenda]');
   await p.waitForSelector('#agenda .release');
-  // Use the in-memory demo only. Add a note so this works with a fresh store.
+  // Use the in-memory demo only. A comment belongs to a draft, so start one.
   await p.click('#agenda a[href="#/home"]');
-  await p.click('#add-note');
-  await p.fill('#wire textarea','Check headline');
-  await p.click('#wire-go');
-  await p.waitForSelector('#wire:not([open])', {state:'attached'});
+  await p.waitForSelector('#compare');
+  await p.evaluate(async()=>{
+    const headers={'Weft-Dashboard':'1'}, at='api/screens/home';
+    const {text,draft}=await (await fetch(at,{headers})).json();
+    if(!draft) await fetch(at+'/draft',{method:'PUT',headers,body:JSON.stringify({text,version:0})});
+  });
+  await p.reload();
+  await p.fill('#note','Check headline');
+  await p.click('#review-acts button:has-text("Comment")');
+  await p.waitForSelector('#notes:has-text("Check headline")');
   await p.click('.home');
   await p.click('[data-view=activity]');
   await p.selectOption('#event-kind','notes');
@@ -51,9 +57,9 @@ try {
     .locator('#preview canvas').first().waitFor({timeout: 35000})));
   await p.click('#diff');
   await p.waitForSelector('.delta');
-  assert.ok((await p.innerText('#changes')).includes('skip the line'));
+  assert.ok((await p.innerText('#deltas')).includes('skip the line'));
   await p.selectOption('#after','0');
-  await p.waitForSelector('#changes:has-text("No differences")');
+  await p.waitForSelector('#deltas:has-text("No differences")');
   await p.click('#close-phones');
   await p.click('.home');
   await p.click('[data-collection=recent]');

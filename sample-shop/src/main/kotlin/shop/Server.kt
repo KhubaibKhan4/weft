@@ -75,6 +75,7 @@ fun Application.shop(home: String = HOME) {
             weftDashboard(
                 rollouts, store,
                 saveImage = { name, bytes -> pictures[name] = bytes; "$home/pictures/$name" },
+                loadImage = { url -> if (url == "$home/tea.png") tea else pictures[url.removePrefix("$home/pictures/")] },
             ) { DashboardUser("you", canEdit = true, canRelease = true) } // Your own login goes here
         }
     }

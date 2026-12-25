@@ -52,7 +52,7 @@ const port = Number(process.env.WEFT_DEMO_PORT || 8790);
       }
     }
     await page.setViewportSize({width:375,height:812});
-    for (const name of ["Import from Figma","+ New screen"]) {
+    for (const name of ["Import","+ New screen"]) {
       await page.getByRole("button",{name,exact:true}).tap();
       await check(name);
       await page.keyboard.press("Escape");

@@ -9,7 +9,7 @@ Try [view-only access](http://127.0.0.1:8790/look/) to the development screens.
 
 1. Select **New screen** and choose a starting layout or a screen to copy. **Duplicate** inside the editor also starts a copy. Weft prefers the latest saved draft, removes preview replies, and assigns a new ID. Check copied actions, links, and data sources before publishing.
 2. Open a published screen with a draft or an active rollout. **Compare versions** renders the live version alongside the draft, or the candidate when there is no draft. Phones stack on narrow displays.
-3. **Team notes** lets editors and release managers discuss a screen. All workspace viewers can read notes. **Activity** retains the last 200 dashboard edits, release operations and notes in memory per workspace instance. By default a restart clears them. Enable [operations storage](app-services.md) to restore activity and issue decisions. Separate server processes have separate feeds. Use the screen's store-backed History for release records.
+3. **Review** holds the comments and approvals of a draft. Your screen store keeps them. **Activity** shows the last 200 events: releases come from the store, while drafts, comments and settings changes start over with the server unless you turn on [operations storage](app-services.md). Each screen also has its own History.
 4. **Analytics** shows sampled candidate reach, reported problems, and A/B goal completion for active rollouts. Your app must report problems and your server must call `reached` for conversion data. These are current counts, without a historical time series.
 5. **Settings** shows your effective permissions, notification configuration, generation availability and rollback thresholds. Configure them on the server.
 
@@ -96,6 +96,6 @@ For build comparisons, assignment and priority changes, run `WEFT_DEMO_PORT=8793
 
 Use the bottom bar for Screens, Analytics and Releases. **More** opens the full menu, account details and theme. Tap **Filters** to narrow telemetry by device, network, OS, build, screen revision or acquisition information. The count on the button includes active filters even when the panel is collapsed.
 
-Open a screen and use **Builder** to jump between the preview, parts, properties and JSON. Tap **Release** for comparisons, publication, team notes and history. Switching panels keeps the loaded draft in place.
+Open a screen and use **Builder** to jump between the preview, parts, properties and JSON. Tap **Release** for comparisons, publication, review and history. Switching panels keeps the loaded draft in place.
 
 Run `WEFT_DEMO_PORT=8790 node weft-dashboard/src/test/browser/mobile.cjs` against a fresh demo with Chrome and playwright-core installed. The smoke test checks phone and tablet sizes, landscape layout, dialogs, component search and release navigation.

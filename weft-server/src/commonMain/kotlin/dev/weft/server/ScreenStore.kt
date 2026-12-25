@@ -2,6 +2,7 @@ package dev.weft.server
 
 import dev.weft.core.*
 import kotlinx.coroutines.sync.*
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /** What everyone sees of a screen, and the version some users see first. [version] rises by one with every save. */
@@ -12,20 +13,22 @@ public data class SavedScreen(
     val next: SavedRollout? = null,
     val version: Long = 1,
     val plan: SavedPlan? = null,
+    /** Nobody gets it. See [SavedRollouts.takeOffline]. */
+    val offline: Boolean = false,
 ) {
     val id: String get() = published.id
 }
 
 /**
- * A version that everyone gets at the time [at], in epoch milliseconds. If there is an [until], the version from before returns then.
- * [back] is that version, once the plan has begun.
+ * A version that everyone, or an [audience], gets at the time [at], in epoch milliseconds. If there is an [until], the version from before
+ * returns then. [back] is that version, once the plan has begun.
  */
 @Serializable
-public data class SavedPlan(val document: Document, val at: Long, val until: Long? = null, val by: String = "server", val back: Document? = null)
+public data class SavedPlan(val document: Document, val at: Long, val until: Long? = null, val by: String = "server", val back: Document? = null, val push: Set<String> = emptySet(), val audience: Audience? = null)
 
 /** A rollout in progress. [token] tells it apart from earlier ones for the same screen. */
 @Serializable
-public data class SavedRollout(val document: Document, val percent: Double, val name: String, val push: Set<String> = emptySet(), val token: String, /** What a test is about. See [Rollouts.start]. */ val goal: String? = null)
+public data class SavedRollout(val document: Document, val percent: Double, val name: String, val push: Set<String> = emptySet(), val token: String, /** What a test is about. See [Rollouts.start]. */ val goal: String? = null, val audience: Audience? = null)
 
 /** Who did what to a screen. [document] is the version the change was about, when there is one. */
 @Serializable
@@ -33,7 +36,14 @@ public data class ScreenEvent(val screen: String, val action: String, val by: St
 
 /** A change that nobody sees yet. [text] is the screen as JSON, and may be broken while someone works on it. */
 @Serializable
-public data class ScreenDraft(val screen: String, val text: String, val by: String, val at: Long, /** Rises by one with every save. */ val version: Long = 1)
+public data class ScreenDraft(val screen: String, val text: String, val by: String, val at: Long, /** Rises by one with every save. */ val version: Long = 1, /** Everyone who changed it. */ val authors: Set<String> = emptySet())
+
+/** What someone said about a draft. It is deleted together with the draft. */
+@Serializable
+public data class DraftNote(val screen: String, val by: String, val at: Long, val kind: Kind, val text: String = "", /** A fingerprint of the draft that was approved. */ val approves: String? = null) {
+    @Serializable
+    public enum class Kind { @SerialName("comment") Comment, @SerialName("ask") AskForReview, @SerialName("approve") Approve, @SerialName("changes") AskForChanges }
+}
 
 /** How many people have the new version, reported a problem with it, or [reached] the goal of a test. In a test, [old] people have the old version. */
 public data class RolloutCount(val served: Int, val failing: Int, val reached: Int = 0, val old: Int = 0, val oldReached: Int = 0)
@@ -63,6 +73,9 @@ public interface ScreenStore {
     /** The newest changes first. */
     public suspend fun history(id: String, limit: Int = 50): List<ScreenEvent>
 
+    /** The newest changes of all screens whose name begins with [prefix], the newest first. */
+    public suspend fun recent(limit: Int = 100, prefix: String = ""): List<ScreenEvent>
+
     /** Adds [people], by their user id, to the count of the rollout [token], each once, and returns the totals over all servers. */
     public suspend fun count(id: String, token: String, people: Map<String, Participant>): RolloutCount
 
@@ -73,8 +86,14 @@ public interface ScreenStore {
     /** Saves [draft] if the stored version is still the one before [ScreenDraft.version]. Returns false if someone else saved in between. */
     public suspend fun saveDraft(draft: ScreenDraft): Boolean
 
-    /** Deletes the draft if it still has this [version]. */
+    /** Deletes the draft, and the notes about it, if it still has this [version]. */
     public suspend fun deleteDraft(id: String, version: Long): Boolean
+
+    /** What was said about the draft of [screen], or about all drafts, the oldest first. */
+    public suspend fun notes(screen: String? = null): List<DraftNote>
+
+    /** Returns false if the screen has no draft. */
+    public suspend fun addNote(note: DraftNote): Boolean
 }
 
 /** A store for tests, and for trying things out. It forgets everything when the process ends. */
@@ -83,6 +102,7 @@ public class MemoryScreenStore : ScreenStore {
     private val screens = mutableMapOf<String, SavedScreen>()
     private val events = mutableListOf<ScreenEvent>()
     private val drafts = mutableMapOf<String, ScreenDraft>()
+    private val notes = mutableListOf<DraftNote>()
     private val people = mutableMapOf<String, MutableMap<String, Participant>>()
 
     override suspend fun versions(): Map<String, Long> = lock.withLock { screens.mapValues { it.value.version } }
@@ -94,6 +114,7 @@ public class MemoryScreenStore : ScreenStore {
         screens[screen.id] = screen; events += event; true
     }
     override suspend fun history(id: String, limit: Int): List<ScreenEvent> = lock.withLock { events.filter { it.screen == id }.takeLast(limit).reversed() }
+    override suspend fun recent(limit: Int, prefix: String): List<ScreenEvent> = lock.withLock { events.filter { it.screen.startsWith(prefix) }.takeLast(limit).reversed() }
     override suspend fun count(id: String, token: String, people: Map<String, Participant>): RolloutCount = lock.withLock {
         if (screens[id]?.next?.token != token) return@withLock RolloutCount(0, 0)
         val all = this.people.getOrPut(token) { mutableMapOf() }
@@ -103,5 +124,7 @@ public class MemoryScreenStore : ScreenStore {
     override suspend fun drafts(): List<ScreenDraft> = lock.withLock { drafts.values.sortedBy { it.screen } }
     override suspend fun draft(id: String): ScreenDraft? = lock.withLock { drafts[id] }
     override suspend fun saveDraft(draft: ScreenDraft): Boolean = lock.withLock { ((drafts[draft.screen]?.version ?: 0) == draft.version - 1).also { if (it) drafts[draft.screen] = draft } }
-    override suspend fun deleteDraft(id: String, version: Long): Boolean = lock.withLock { (drafts[id]?.version == version).also { if (it) drafts -= id } }
+    override suspend fun deleteDraft(id: String, version: Long): Boolean = lock.withLock { (drafts[id]?.version == version).also { if (it) { drafts -= id; notes.removeAll { n -> n.screen == id } } } }
+    override suspend fun notes(screen: String?): List<DraftNote> = lock.withLock { notes.filter { screen == null || it.screen == screen } }
+    override suspend fun addNote(note: DraftNote): Boolean = lock.withLock { (note.screen in drafts).also { if (it) notes += note } }
 }

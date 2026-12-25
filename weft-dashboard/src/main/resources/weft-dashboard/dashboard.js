@@ -1,9 +1,11 @@
 "use strict";
 // Lists the screens, saves drafts and releases them. The editor is the playground's page in a frame; the server checks every permission again.
 (() => {
+  // In the portal, the page around this one already says where and who you are.
+  document.documentElement.classList.toggle("framed", window.parent !== window);
   const $ = (id) => document.getElementById(id);
   const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k) => k != null)); return e; };
-  let user = { name: "", edit: false, release: false };
+  let user = { name: "", edit: false, release: false, approve: false };
   let id = null, data = null, draft = 0, unsaved = null, timer = 0, saving = null, savingText = null, round = 0;
 
   async function ask(method, path, body) {
@@ -28,6 +30,18 @@
   const when = (time) => new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(time);
   const word = (goal) => goal.replaceAll("_", " ");
   const people = (n) => n === 1 ? "1 person" : `${n} people`;
+
+  // ---- Who a version is for ----
+  const COMPARE = { is: "is", isNot: "is not", atLeast: "is at least", below: "is below" };
+  const those = (a) => a ? `people whose ${a.rules.map((r) => `${word(r.fact)} ${COMPARE[r.compare]} ${r.values.join(" or ")}`).join(" and ")}` : "users";
+  const REVIEW = { approved: "approved", asked: "waiting for a review", changes: "changes asked for", changed: "changed since the approval" };
+
+  const WORDS = { restore: "Released again:", publish: "Released to everyone", start: "Released to", percent: "Changed to", finish: "Gave the new version to everyone", rollback: "Took the new version back", test: "Started an A/B test with", plan: "Planned", unplan: "Dropped the plan", begin: "The planned version began", end: "The planned version ended", miss: "No server was running at the planned time", offline: "Taken offline", online: "Brought back" };
+  /** One entry of a history, in words. */
+  function happened(h) {
+    const detail = (h.detail ?? "").replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, (t) => when(new Date(t)));
+    return `${WORDS[h.action] ?? h.action}${detail ? (["rollback", "finish", "begin"].includes(h.action) ? ": " : h.action === "publish" ? ", " : " ") + detail : ""}`;
+  }
 
   // ---- All screens ----
   let inventory = [], selected = "All screens";
@@ -109,10 +123,11 @@
       [s.id, s.draft?.by ?? ""].some(value => value.toLowerCase().includes(query))
     ).sort((a, b) => sort(a, b) || sorts.name(a, b));
     const rows = visible.map((s) => make("li", {}, favorite(s.id), make("a", { href: "#" + at(s.id) }, make("b", {}, icon("M7 2h10q2 0 2 2v16q0 2-2 2H7q-2 0-2-2V4q0-2 2-2 M11 18h2"), s.id),
-      s.plan ? make("span", { className: "tag plan", textContent: s.plan.running ? `A planned version shows until ${when(s.plan.until)}` : `A new version is planned for ${when(s.plan.at)}` })
-        : s.rollout ? make("span", { className: "tag rollout" }, s.rollout.test ? `A/B test: ${word(s.rollout.test.goal)}` : `Rollout · ${percent(s.rollout.percent)}`, s.rollout.failing ? make("span", { className: "bad", textContent: ` · ${s.rollout.failing} affected` }) : null)
+      s.plan ? make("span", { className: "tag plan", textContent: s.plan.running ? `A planned version shows until ${when(s.plan.until)}${s.plan.audience ? ` to ${those(s.plan.audience)}` : ""}` : `A new version is planned for ${when(s.plan.at)}` })
+        : s.rollout ? make("span", { className: "tag rollout" }, s.rollout.test ? `A/B test: ${word(s.rollout.test.goal)}` : `Rollout · ${percent(s.rollout.percent)}${s.rollout.audience ? ` of ${those(s.rollout.audience)}` : ""}`, s.rollout.failing ? make("span", { className: "bad", textContent: ` · ${s.rollout.failing} affected` }) : null)
+        : s.offline ? make("span", { className: "tag bad", textContent: "Offline: nobody gets it" })
         : make("span", { className: s.published != null ? "tag live" : "tag", title: s.published != null ? "Revision " + s.published : "", textContent: s.published != null ? "Live" : "Not released yet" }),
-      make("span", { className: "soft", textContent: s.draft ? `Draft by ${s.draft.by}, ${ago(s.draft.at)}` : "No draft" }))));
+      make("span", { className: "soft", textContent: s.draft ? `Draft by ${s.draft.by}, ${ago(s.draft.at)}${s.draft.review ? `, ${REVIEW[s.draft.review]}` : ""}` : "No draft" }))));
     const summary = !inventory.length ? "There are no screens yet." :
       !subset.length && collection === "favorites" ? "Star a screen in the library to save it here." :
       !subset.length && collection === "mine" ? "You have no drafts in this workspace." :
@@ -121,7 +136,7 @@
     if ($("matches").textContent !== summary) $("matches").textContent = summary;
     const list = $("results"), active = document.activeElement;
     const focused = list.contains(active) && active.closest("li")?.querySelector("a").href;
-    list.hidden = !rows.length;
+    list.hidden = !rows.length; $("export-all").hidden = !inventory.length;
     list.replaceChildren(...rows);
     if (focused) {
       const link = [...list.querySelectorAll("a")].find(a => a.href === focused);
@@ -240,7 +255,7 @@
       make("span",{className:"tag live",textContent:matches.length + " events"}),
       make("span",{className:"tag rollout",textContent:new Set(matches.map(e => e.by)).size + " contributors"}),
       make("span",{className:"tag",textContent:matches.filter(e => e.note).length + (matches.filter(e => e.note).length === 1 ? " note" : " notes")}));
-    $("feed").replaceChildren(card("Team activity",summary,hint(workspace.persistent ? "Latest 200 events saved across restarts." : "Last 200 dashboard events retained since startup."),
+    $("feed").replaceChildren(card("Team activity",summary,hint(workspace.persistent ? "The latest 200 events, saved across restarts." : "The latest 200 events. Releases are saved; drafts and settings changes since the server started."),
       ...(matches.length ? [...groups].flatMap(([date,events]) => [make("h4",{textContent:date}), ...events.map(eventRow)]) : [hint("No matching events.")])));
   }
   $("event-filter").oninput = $("event-kind").onchange = $("event-order").onchange = drawFeed;
@@ -365,7 +380,7 @@
   function eventRow(event) {
     return make("div", { className: "event" },
       make("b", { textContent: event.by }), " · ", event.action, " ",
-      make("a", { href: "#" + at(event.id), textContent: event.id }),
+      make("a", { href: "#" + at(event.id), textContent: event.id, hidden: !event.id }),
       make("small", { textContent: when(event.at) }), event.note ? make("p", { textContent: event.note }) : null);
   }
   let workspaceRequest = 0;
@@ -375,6 +390,8 @@
     if (request !== workspaceRequest) return;
     if (w.analyticsError && !workspace?.analyticsError) notice("Analytics storage unavailable. New reports may be rejected until the server can write again.");
     if (w.storageError && !workspace?.storageError) notice("Activity storage failed. Recent decisions may be lost on restart.");
+    // Releases come from the store, in its own words.
+    w.events = w.events.map(e => e.kind ? { ...e, action: happened({ action: e.kind, detail: e.detail }) + " ·" } : e);
     workspace = w;
     $("scope").textContent = w.name + (w.demo ? " · Demo" : "");
     studio.preferences();
@@ -396,22 +413,12 @@
       card("Your access", hint(user.name + " · " + access),
         hint("The server administrator manages access and integrations.")));
     drawFeed();
-    const notes = w.events.filter(e => e.id === id && e.note);
-    $("notes").replaceChildren(...(notes.length ? notes.map(eventRow) : [hint("No notes yet.")]));
   }
   $("environment").onchange = async e => {
     const path = e.target.value;
     e.target.value = workspace.environments[workspace.name];
     try { if (unsaved !== null || saving) await save(); location.assign(path); }
     catch (error) { if (!error.shown) notice(error.message); }
-  };
-  $("add-note").onclick = () => {
-    const note = make("textarea", { required: true, rows: 4, maxLength: 1000 });
-    const target = id;
-    openDialog("Add team note", "Post note", async () => {
-      await ask("POST", "screens" + at(target) + "/notes", { note: note.value });
-      loadWorkspace().catch(e => notice(e.message));
-    }, line("Message", note, "Visible to this workspace until restart or the activity limit."));
   };
   for (const button of document.querySelectorAll("[data-view]")) button.onclick = () => {
     view = button.dataset.view;
@@ -450,7 +457,7 @@
       if (workspace.ai) newScreen("",true);
       else openDialog("Connect an AI provider", "Done", async () => {}, hint("Configure DashboardWorkspace.generate on the server with a trusted provider. Only your prompt is shared. Drafts are validated before saving."),
         make("pre",{className:"json-view",textContent:"generate = screenGenerator(endpoint, model, key)"}));
-    }),actionButton("Import from Figma", openImport), actionButton("+ New screen", () => newScreen(), "primary"));
+    }),actionButton("Import", openImport), actionButton("+ New screen", () => newScreen(), "primary"));
   }
   const templates = {
     Blank: ["New screen"],
@@ -548,12 +555,12 @@
         make("pre", { textContent: value(a) }), make("pre", { textContent: value(b) })));
     }
     visit(JSON.parse(original), JSON.parse(updated), "");
-    $("changes").replaceChildren(hint(changes.length === 300 ? "Showing the first 300 changes." :
+    $("deltas").replaceChildren(hint(changes.length === 300 ? "Showing the first 300 changes." :
       changes.length ? (changes.length === 1 ? "1 changed field" : changes.length + " changed fields") + " · Original on the left, updated on the right" : "No differences in the JSON."), ...changes);
   }
   async function compareVersions() {
     const request = ++comparison;
-    previews.clear(); $("pair").replaceChildren(); $("changes").replaceChildren();
+    previews.clear(); $("pair").replaceChildren(); $("deltas").replaceChildren();
     $("compare-error").textContent = "Loading versions…";
     try {
       const pair = await Promise.all(["before", "after"].map(async key => {
@@ -563,7 +570,7 @@
       }));
       if (comparison !== request) return;
       $("compare-error").textContent = "";
-      if (!$("changes").hidden) return showDelta(pair[0][1], pair[1][1]);
+      if (!$("deltas").hidden) return showDelta(pair[0][1], pair[1][1]);
       $("pair").replaceChildren(...pair.map(([title, text]) => {
         const frame = make("iframe", { title, src: "builder/index.html?embed=1&compare=1" });
         previews.set(frame, text);
@@ -572,12 +579,12 @@
     } catch (e) { if (request === comparison) $("compare-error").textContent = e.message; }
   }
   function compareMode(diff) {
-    $("changes").hidden = !diff; $("pair").hidden = diff;
+    $("deltas").hidden = !diff; $("pair").hidden = diff;
     $("diff").textContent = diff ? "Show phones" : "Show changes";
     $("diff").setAttribute("aria-pressed", diff);
     compareVersions();
   }
-  $("diff").onclick = () => compareMode($("changes").hidden);
+  $("diff").onclick = () => compareMode($("deltas").hidden);
   $("before").onchange = $("after").onchange = compareVersions;
   $("compare").onclick = () => {
     versions = versionOptions();
@@ -587,7 +594,7 @@
   };
   $("close-phones").onclick = () => $("phones").close();
   $("phones").onclose = () => {
-    comparison++; versions = []; previews.clear(); $("pair").replaceChildren(); $("changes").replaceChildren();
+    comparison++; versions = []; previews.clear(); $("pair").replaceChildren(); $("deltas").replaceChildren();
   };
   addEventListener("message", e => {
     if (e.origin !== location.origin || e.data?.weft !== "ready") return;
@@ -608,12 +615,12 @@
     if (!text.trim()) return;
     try {
       const d = JSON.parse(text);
-      if (d.weft !== "figma" || d.version !== 1 || !Array.isArray(d.screens) || !d.screens.length || d.screens.length > 200)
-        throw Error("Choose a Weft Figma export with 1 to 200 frames.");
+      if (!["figma", "screens"].includes(d.weft) || d.version !== 1 || !Array.isArray(d.screens) || !d.screens.length || d.screens.length > 200)
+        throw Error("Choose a file from the Weft plugin for Figma or from another dashboard, with 1 to 200 screens.");
       const names = new Set();
       const items = d.screens.map(frame => {
         if (!frame?.id || typeof frame.id !== "string" || frame.document?.id !== frame.id || names.has(frame.id))
-          throw Error("Every frame needs a unique name matching its document.");
+          throw Error("Every screen needs a unique name matching its document.");
         names.add(frame.id);
         const existing = inventory.find(s => s.id === frame.id);
         const input = make("input",{type:"checkbox",checked:!existing?.draft});
@@ -625,8 +632,8 @@
       const images = Array.isArray(d.images) ? d.images : [];
       function select() {
         const screens = items.filter(i => i.input.checked).map(i => i.frame);
-        design = {weft:"figma",version:1,screens,images};
-        status.textContent = screens.length + " of " + items.length + " frames selected · " + images.length + " images in export";
+        design = {weft:d.weft,version:1,screens,images};
+        status.textContent = screens.length + " of " + items.length + " screens selected" + (images.length ? " · " + images.length + " images" : "");
         $("import-go").disabled = !screens.length;
       }
       for (const i of items) i.input.onchange = select;
@@ -634,7 +641,7 @@
       $("import-selection").replaceChildren(make("div",{className:"row"},actionButton("Select all",()=>toggle(true)),actionButton("Clear",()=>toggle(false))),
         ...items.map(i=>i.element));
       select();
-    } catch (e) { status.textContent = e instanceof SyntaxError ? "Invalid JSON. Paste the full export from the Weft plugin." : e.message; }
+    } catch (e) { status.textContent = e instanceof SyntaxError ? "This cannot be read. Paste everything the Weft plugin copied." : e.message; }
   }
   async function readExport(file) {
     if (!file) return;
@@ -670,14 +677,13 @@
       go.hidden = !failed.length; go.disabled = false; showList().catch(() => {});
     } catch (e) { say.textContent = e.message; go.disabled = false; }
   };
-  function know(next) { user = next; preferences(); $("person").textContent = user.name + (user.release ? "" : user.edit ? " (can edit)" : " (can look)"); }
+  function know(next) { user = next; preferences(); $("person").textContent = user.name + (user.release ? "" : user.edit ? " (can edit)" : user.approve ? " (can approve)" : " (can look)"); }
 
   // ---- One screen ----
   async function showScreen(name) {
     const mine = ++round; const [all, next] = await Promise.all([ask("GET", "screens"), ask("GET", "screens" + at(name))]); if (mine !== round) return;
-    know(all.user); inventory = all.screens; routes = all.screens.map((s) => s.id); id = name; data = next; looked = null; tongues = null; $("connect").hidden = $("languages").hidden = true; draft = next.draft?.version ?? 0; unsaved = null;
-    prefs.recent = [name, ...prefs.recent.filter(v => v !== name)].slice(0, 20);
-    remember();
+    know(all.user); inventory = all.screens; routes = all.screens.map((s) => s.id); id = name; data = next; looked = null; checked = null; found = null; tongues = null; $("note").value = ""; $("changes").hidden = $("checks").hidden = $("connect").hidden = $("languages").hidden = true; draft = next.draft?.version ?? 0; unsaved = null;
+    prefs.recent = [name, ...prefs.recent.filter(v => v !== name)].slice(0, 20); remember();
     $("screen").hidden = false; $("saved").textContent = ""; side();
     loadWorkspace().catch(e => notice(e.message));
     // A new page each time, so no undo step can bring back another screen.
@@ -701,7 +707,7 @@
     saving = ask("PUT", "screens" + at(name) + "/draft", { text, version: draft });
     try {
       const { version } = await saving; if (name !== id) return;
-      draft = version; data.draft = { text, by: user.name, at: Date.now(), version };
+      draft = version; const old = data.draft; data.draft = { text, by: user.name, at: Date.now(), version, authors: [...new Set([...(old?.authors ?? []), user.name])], review: old?.review === "approved" ? "changed" : old?.review, reviewer: old?.reviewer };
       if (unsaved === null) $("saved").textContent = "Draft saved";
       side();
     } catch (e) {
@@ -745,7 +751,7 @@
   let look = 0, looked = null, routes = [];
   const text = () => unsaved ?? data?.draft?.text ?? data?.text;
   const wire = (from, step) => ask("POST", "wiring", { text: from, step });
-  function lookAgain() { clearTimeout(look); look = setTimeout(connections, 400); }
+  function lookAgain() { clearTimeout(look); look = setTimeout(() => { connections(); check(); }, 400); }
   async function connections() {
     const now = text(), name = id; if (!name || !user.edit || !now) { $("connect").hidden = $("languages").hidden = true; looked = null; return; }
     if (now === looked) return;
@@ -785,9 +791,9 @@
     toBuilder({ weft: "replace", text: next });
   }, ...fields);
   function openDialog(title, yes, work, ...fields) {
-    $("wire-title").textContent = title; $("wire-go").textContent = yes; $("wire-fields").replaceChildren(...fields); $("wire-say").textContent = "";
+    $("wire-title").textContent = title; $("wire-go").textContent = yes; $("wire-go").hidden = !yes; $("wire-close").textContent = yes ? "Cancel" : "Close"; $("wire-fields").replaceChildren(...fields); $("wire-say").textContent = "";
     $("wire-form").onsubmit = async (e) => {
-      e.preventDefault(); const go = $("wire-form").querySelector(".primary"); go.disabled = true; $("wire-say").textContent = "";
+      e.preventDefault(); if (!yes) return; const go = $("wire-form").querySelector(".primary"); go.disabled = true; $("wire-say").textContent = "";
       try {
         await work(); $("wire").close();
       } catch (x) { $("wire-say").textContent = x.message; } finally { go.disabled = false; }
@@ -888,11 +894,57 @@
   }
   function openTexts(code, words, now) {
     const base = code === words.base, value = (t) => t.in[code] ?? "", rows = [...words.texts].sort((a, b) => !!value(a) - !!value(b));
+    const said = make("p", { className: "soft" }); said.setAttribute("role", "status");
+    const suggest = make("button", { type: "button", textContent: "Suggest translations", onclick: async () => {
+      suggest.disabled = true; said.textContent = "Translating…";
+      try {
+        const { texts: found, left } = await ask("POST", "translate", { text: now, language: code }); let n = 0;
+        for (const f of fields) if (found[f.t.key] && !f.box.value) { f.box.value = found[f.t.key]; f.box.classList.add("guess"); n++; }
+        said.textContent = `${texts(n)} filled in and marked. Read them before you save: a machine wrote them.${left ? ` ${texts(left)} could not be translated.` : ""}`;
+      } catch (e) { said.textContent = e.message; } finally { suggest.disabled = false; }
+    } });
     const fields = rows.map((t) => { const box = make("textarea", { rows: 1 + Math.floor((t.in[words.base] ?? "").length / 45), value: value(t), dir: "auto", lang: code, placeholder: base ? "" : "Not translated" }); return { t, box, row: make("label", { className: "words" }, make("span", { textContent: base ? t.key : t.in[words.base] ?? t.key, title: t.key }), box) }; });
     openForm(base ? `Texts in ${language(code)}` : `Translate into ${language(code)}`, "Save", now, async () => { const changed = fields.filter((f) => f.box.value !== value(f.t)).map((f) => [f.t.key, f.box.value]); const next = (await speak(now, { do: "write", language: code, texts: Object.fromEntries(changed) })).text; inPreview(code); return next; },
-      ...(words.texts.some((t) => /\{\w+\}/.test(t.in[words.base] ?? "")) ? [make("p", { className: "soft", textContent: "Keep names in {braces} as they are. The app puts a value there." })] : []), ...fields.map((f) => f.row),
+      ...(words.texts.some((t) => /\{\w+\}/.test(t.in[words.base] ?? "")) ? [make("p", { className: "soft", textContent: "Keep names in {braces} as they are. The app puts a value there." })] : []), ...(!base && data.suggests && rows.some((t) => !value(t)) ? [suggest, said] : []), ...fields.map((f) => f.row),
       ...(base ? [] : [make("p", {}, make("button", { type: "button", className: "link", textContent: `Remove ${language(code)}`, onclick: run(async () => { if (!await confirm(`Remove ${language(code)}?`, "Its texts are removed from this draft. You can undo this in the builder.", "Remove", true)) return; const next = (await speak(now, { do: "remove", language: code })).text; $("wire").close(); inPreview(words.base); toBuilder({ weft: "replace", text: next }); }) }))]));
   }
+  // ---- Checks, and what is different ----
+  let checked = null, found = null;
+  async function check() {
+    const now = text(), name = id, key = JSON.stringify([now, data?.version]); if (!name || !now || key === checked) return;
+    let next; try { next = await ask("POST", `screens${at(name)}/check`, { text: now }); } catch { return; } // half-typed JSON
+    if (name !== id || now !== text()) return;
+    checked = key; found = next;
+    // Languages already counts the texts that are missing.
+    const list = next.findings.filter((f) => f.rule !== "missing-translation"), spot = (label, place, n) => place ? button(label, () => toBuilder({ weft: "select", place }), `Show on the screen: ${label}`, `at ${n} ${place}`) : label;
+    found.count = list.length;
+    redraw($("checks"), make("h2", { textContent: "Checks" }), list.length ? make("ul", {}, ...list.map((f, n) => make("li", {}, make("span", { className: f.error ? "bad" : "" }, f.error ? "Has to be fixed: " : "", spot(f.message, f.at, n))))) : make("p", { className: "soft", textContent: "Nothing found. Contrast, labels, sizes and expressions were checked." }));
+    const open = $("changes").querySelector("details")?.open ?? true, changes = next.changes ?? [];
+    if (changes.length && (data.draft || unsaved !== null)) redraw($("changes"), make("details", { open }, make("summary", {}, make("h2", { textContent: `What changes (${changes.length})` })), make("ul", {}, ...changes.map((c, n) => make("li", {}, make("span", {}, spot(c.text, c.at, n))))))); else $("changes").hidden = true;
+  }
+  const warnings = () => found?.count && checked === JSON.stringify([text(), data.version]) ? ` ${found.count === 1 ? "1 check needs" : `${found.count} checks need`} a look.` : "";
+
+  // ---- Review ----
+  const KINDS = { comment: "", ask: "asked for a review", approve: "approved this", changes: "asked for changes" };
+  const worked = () => unsaved !== null || (data.draft?.authors ?? []).includes(user.name);
+  const approved = () => unsaved === null && data.draft?.review === "approved";
+  let reviewed = "";
+  function review() {
+    const d = data.draft; $("review").hidden = !d; if (!d) { reviewed = ""; return; }
+    const now = JSON.stringify([id, user, unsaved !== null, d.review, d.reviewer, d.authors, data.notes?.map((n) => [n, ago(n.at)])]); if (now === reviewed) return; reviewed = now;
+    const state = unsaved !== null && d.review === "approved" ? "changed" : d.review;
+    $("review-state").className = state === "approved" ? "good" : state === "changes" ? "bad" : "soft";
+    $("review-state").textContent = { approved: `Approved by ${d.reviewer}.`, asked: `${d.reviewer} asked for a review.`, changes: `${d.reviewer} asked for changes.`, changed: "It changed after it was approved, so it needs another look." }[state] ?? (data.needsApproval ? "Someone who did not work on this draft has to approve it before a release." : "Nobody has reviewed this draft yet.");
+    $("notes").replaceChildren(...(data.notes ?? []).map((n) => make("li", {}, make("div", { className: "soft", textContent: `${n.by} ${KINDS[n.kind]}${KINDS[n.kind] ? ", " : "· "}${ago(n.at)}` }), n.text)));
+    const act = (label, kind, message, className = "", off) => { const b = make("button", { type: "button", className, textContent: label, disabled: !!off, title: off || "", onclick: run(async () => {
+      const seen = draft; await save(); // what they looked at, plus their own changes
+      await ask("POST", `screens${at(id)}/notes`, { kind, text: $("note").value, draft: kind === "approve" ? seen : draft }); $("note").value = ""; await refresh(true); $("saved").textContent = message;
+    }) }); return b; };
+    $("note").hidden = !(user.edit || user.approve);
+    $("review-acts").replaceChildren(...[(user.edit || user.approve) && act("Comment", "comment", "Comment added"), user.edit && state !== "asked" && state !== "approved" && act("Ask for a review", "ask", "Asked for a review"),
+      user.approve && act("Ask for changes", "changes", "Asked for changes"), user.approve && state !== "approved" && act("Approve", "approve", "Approved", "primary", worked() && "You worked on this draft, so someone else has to approve it.")].filter(Boolean));
+  }
+
   /** For the question before a release. */
   function untranslated() {
     const gaps = looked === text() ? tongues?.languages.filter((l) => l.missing && l.code !== tongues.base) ?? [] : [];
@@ -900,18 +952,40 @@
   }
 
   // ---- Later, or as a test ----
+  /** Everyone, or people who fit every rule. [read] gives null for everyone. */
+  function audiencePicker(always) {
+    if (!data.facts.length) return { read: () => null, rows: [] };
+    const rules = make("div"), box = make("fieldset", {}, make("legend", { textContent: "Only people whose" }), rules, make("button", { type: "button", className: "link", textContent: "Add a rule", onclick: () => add() })), who = choose([["all", "Everyone"], ["some", "Only some people"]], always ? "some" : "all"), list = [];
+    function add() {
+      const fact = choose(data.facts.map((f) => [f.name, word(f.name)])), compare = choose(Object.entries(COMPARE)), value = words("", "", { required: true }), names = make("datalist", { id: `fact-${Math.random().toString(36).slice(2)}` }), rule = { fact, compare, value };
+      fact.setAttribute("aria-label", "What"); compare.setAttribute("aria-label", "Compare"); value.setAttribute("aria-label", "Value"); value.setAttribute("list", names.id);
+      const show = () => { const known = data.facts.find((f) => f.name === fact.value).values, number = compare.value === "atLeast" || compare.value === "below"; names.replaceChildren(...known.map((v) => new Option(v))); value.placeholder = number ? "Such as 2.4" : known.length ? known.slice(0, 2).join(", ") : "One or more, with commas"; };
+      const row = make("div", { className: "rule" }, fact, compare, value, button("Remove", () => { list.splice(list.indexOf(rule), 1); row.remove(); if (!list.length) add(); }, "Remove this rule", "remove"), names);
+      fact.onchange = compare.onchange = show; show(); list.push(rule); rules.append(row);
+    }
+    // Hidden fields that are required would keep the form from being sent.
+    const show = () => { box.hidden = who.value !== "some"; box.disabled = box.hidden; }; add(); who.onchange = show; show();
+    const read = () => who.value !== "some" ? null : { rules: list.map((r) => ({ fact: r.fact.value, compare: r.compare.value, values: r.value.value.split(",").map((v) => v.trim()).filter(Boolean) })) };
+    return { read, rows: [...(always ? [] : [line("Who gets it", who)]), box, make("p", { className: "soft", textContent: "All rules have to fit. Someone about whom the server does not know this keeps the version from before." })] };
+  }
+  function openSome() {
+    const share = make("input", { type: "number", min: 0.01, max: 100, step: "any", value: 100, required: true }), who = audiencePicker(true), version = data.version;
+    openDialog("Release to some people", "Release", async () => { await save(); await change("release", { percent: Number(share.value), audience: who.read(), draft, version }, "Released"); }, ...who.rows, line("Percentage of them", share, "You can change this later, and take the version back at any time."), ...before());
+  }
+  const before = () => { const say = (untranslated() + warnings()).trim(); return say ? [make("p", { className: "soft", textContent: say })] : []; };
   function openPlan() {
+    const who = audiencePicker();
     const local = (time) => { const d = new Date(time); return new Date(time - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
     const hour = Math.ceil(Date.now() / 3600000) * 3600000 + 3600000, from = make("input", { type: "datetime-local", value: local(hour), required: true }), to = make("input", { type: "datetime-local" }), version = data.version;
-    openDialog("Release at a set time", "Plan", async () => { await save(); await change("plan", { at: new Date(from.value).getTime(), until: to.value ? new Date(to.value).getTime() : null, draft, version }, "Planned"); },
-      make("p", { className: "soft", textContent: `Everyone gets the draft at that time, also in apps that are open. Times are yours: ${Intl.DateTimeFormat().resolvedOptions().timeZone}.${untranslated()}` }),
-      ...(data.plan ? [make("p", { className: "bad", textContent: `This replaces the version that is planned for ${when(data.plan.at)}.` })] : []), line("Start", from), line("End (optional)", to, "The version from before returns then."));
+    openDialog("Release at a set time", "Plan", async () => { await save(); await change("plan", { at: new Date(from.value).getTime(), until: to.value ? new Date(to.value).getTime() : null, audience: who.read(), draft, version }, "Planned"); },
+      make("p", { className: "soft", textContent: `People get the draft at that time, also in apps that are open. Times are yours: ${Intl.DateTimeFormat().resolvedOptions().timeZone}.${untranslated()}${warnings()}` }),
+      ...(data.plan ? [make("p", { className: "bad", textContent: `This replaces the version that is planned for ${when(data.plan.at)}.` })] : []), line("Start", from), line("End (optional)", to, "The version from before returns then."), ...who.rows);
   }
   function openTest() {
-    const goal = choose(data.goals.map((g) => [g, word(g)])), share = make("input", { type: "number", min: 1, max: 99, value: 50, required: true }), version = data.version;
-    openDialog("Compare the draft with the version from before", "Start the test", async () => { await save(); await change("release", { percent: Number(share.value), goal: goal.value, draft, version }, "The test has started"); },
+    const goal = choose(data.goals.map((g) => [g, word(g)])), share = make("input", { type: "number", min: 1, max: 99, value: 50, required: true }), version = data.version, who = audiencePicker();
+    openDialog("Compare the draft with the version from before", "Start the test", async () => { await save(); await change("release", { percent: Number(share.value), goal: goal.value, audience: who.read(), draft, version }, "The test has started"); },
       line("What should more people do?", goal, "Your server counts who does this."), line("Percentage of users with the draft", share, "It stays the same during the test. Half and half gives an answer soonest."),
-      ...(untranslated() ? [make("p", { className: "soft", textContent: untranslated().trim() })] : []));
+      ...who.rows, ...before());
   }
   const VERDICTS = { TooEarly: "Too early to say. It takes 100 people with each version, and 20 who did it.", NoClearDifference: "No clear difference so far.", Better: "The new version does better. This is unlikely to be luck.", Worse: "The new version does worse. This is unlikely to be luck." };
   function results(t) {
@@ -929,30 +1003,29 @@
 
   function planned(p) {
     const act = (label, path, title, body, danger) => make("button", { type: "button", className: danger ? "danger" : "", textContent: label, onclick: run(async () => { const version = data.version; if (await confirm(title, body, label, danger)) await change("plan/" + path, { version }, "Done"); }) });
-    return [make("h2", { textContent: p.running ? "A planned version is showing" : "A new version is planned" }), make("p", { textContent: p.running ? `Until ${when(p.until)}. Then the version from before returns.` : `From ${when(p.at)}${p.until ? `, until ${when(p.until)}. Then the version from before returns.` : "."}` }), make("p", { className: "soft", textContent: `Planned by ${p.by}.` }),
+    return [make("h2", { textContent: p.running ? "A planned version is showing" : "A new version is planned" }), make("p", { textContent: p.running ? `Until ${when(p.until)}. Then the version from before returns.` : `From ${when(p.at)}${p.until ? `, until ${when(p.until)}. Then the version from before returns.` : "."}` }), p.audience ? make("p", { textContent: `Only for ${those(p.audience)}.` }) : "", make("p", { className: "soft", textContent: `Planned by ${p.by}.` }),
       ...(user.release ? [make("div", { className: "row" }, ...(p.running ? [act("End now", "end", "End it now?", "Everyone gets the version from before again.", true), act("Keep it", "cancel", "Keep this version?", "It stays for everyone, and the version from before does not return.")] : [act("Cancel the plan", "cancel", "Cancel the plan?", "Nothing changes for users. The planned version stays in the history.", true)]))] : [])];
   }
 
   let drawn = "";
   /** Draws the column on the right, and leaves it alone while nothing in it changed, so a field keeps what someone types. */
   function side() {
-    lookAgain();
+    lookAgain(); review();
     const r = data.rollout, test = r?.test, p = data.plan, changed = unsaved !== null || data.draft;
     $("compare").disabled = versionOptions().length < 2;
     $("copy-screen").hidden = !user.edit;
-    $("add-note").hidden = !(user.edit || user.release);
-    const now = JSON.stringify([id, user, r, p, data.version, data.published, changed && (unsaved !== null || [data.draft.by, ago(data.draft.at)]), data.history]);
+    const now = JSON.stringify([id, user, r, p, data.version, data.published, changed && (unsaved !== null || [data.draft.by, ago(data.draft.at), data.draft.review]), data.history]);
     if (now === drawn) return; drawn = now;
     const focus = document.activeElement?.closest?.("aside") ? document.activeElement : null, key = focus?.id || focus?.textContent;
 
     $("running").hidden = !r && !p; if (!r) $("running").replaceChildren(...(p ? planned(p) : []));
     if (r) {
       const share = shareField(r.percent), bar = make("meter", { min: 0, max: 100, value: r.percent }); bar.setAttribute("aria-label", "Share of users with the new version");
-      $("running").replaceChildren(make("h2", { textContent: test ? `A/B test: ${percent(r.percent)} see the new version` : `${percent(r.percent)} of users see the new version` }), ...(test ? results(test) : [bar]),
+      $("running").replaceChildren(make("h2", { textContent: test ? `A/B test: ${percent(r.percent)} see the new version` : r.audience ? (r.percent === 100 ? "Some people see the new version" : `${percent(r.percent)} of some people see the new version`) : `${percent(r.percent)} of users see the new version` }), ...(r.audience ? [make("p", { textContent: `Only for ${those(r.audience)}.` })] : []), ...(p ? [make("p", { textContent: `Planned by ${p.by}. It ends on ${when(p.until)}. ` }, ...(user.release ? [make("button", { type: "button", className: "link", textContent: "Keep it after that", onclick: run(async () => { const version = data.version; if (await confirm("Keep this version?", "It no longer ends by itself.", "Keep it")) await change("plan/cancel", { version }, "Done"); }) })] : []))] : []), ...(test ? results(test) : [bar]),
         make("p", {}, test ? "" : `${people(r.served)} opened it. `, make("span", { className: r.failing ? "bad" : "soft", textContent: r.failing ? `${people(r.failing)} had a problem${test ? " with the new version" : ""}.` : "No problems reported." })),
         ...(user.release ? [test ? "" : make("div", { className: "row" }, share.row, make("button", { type: "button", textContent: "Change", onclick: run(async () => { const p = read(share.input), version = data.version; if (p !== null) await change("percent", { percent: p, version }, "Changed"); }) })),
           make("p"), make("div", { className: "row" },
-            make("button", { type: "button", className: "primary", textContent: "Give to everyone", onclick: run(async () => { const version = data.version; if (await confirm("Give the new version to everyone?", "It replaces the old version for all users, and the rollout ends.", "Give to everyone")) await change("finish", { version }, "Released to everyone"); }) }),
+            make("button", { type: "button", className: "primary", textContent: "Give to everyone", onclick: run(async () => { const version = data.version; if (await confirm("Give the new version to everyone?", `It replaces the old version for all users${r.audience ? `, not only for ${those(r.audience)}` : ""}, and the rollout ends.`, "Give to everyone")) await change("finish", { version }, "Released to everyone"); }) }),
             make("button", { type: "button", className: "danger", textContent: "Take back", onclick: run(async () => { if (await confirm("Take the new version back?", "Everyone gets the old version again, also in apps that are open now.", "Take back", true)) await change("rollback", { version: data.version }, "Taken back"); }) }))] : []));
     }
 
@@ -960,22 +1033,23 @@
     if (!changed) box.push(make("p", { className: "soft", textContent: user.edit ? "No changes. Edit the screen and they are saved here, where users do not see them." : "No changes." }));
     else {
       box.push(make("p", {}, unsaved !== null ? "You are changing this screen. " : `Saved by ${data.draft.by}, ${ago(data.draft.at)}. `, make("span", { className: "soft", textContent: "Users do not see it yet." })));
-      if (user.release) {
+      if (user.release && data.needsApproval && !approved()) box.push(make("p", { className: "soft", textContent: "It can be released once someone who did not work on it has approved it." }));
+      else if (user.release) {
         const share = shareField(5), some = data.published != null;
         const go = (p) => run(async () => {
           const n = p ?? read(share.input); if (n === null) return;
-          const all = n === 100, version = data.version;
-          if (await confirm(all ? "Release to everyone?" : `Release to ${percent(n)} of users?`, (all ? "All users get this version now, also in apps that are open." : r ? "It replaces the new version that is out now, and counting problems starts over." : "The others keep the version they have. You can take it back at any time.") + untranslated(), "Release")) { await save(); await change("release", { percent: n, draft, version }, "Released"); }
+          const all = n === 100 && !r?.audience, version = data.version;
+          if (await confirm(all ? "Release to everyone?" : `Release to ${percent(n)} of ${those(r?.audience)}?`, (all ? "All users get this version now, also in apps that are open." : r ? "It replaces the new version that is out now, and counting problems starts over." : "The others keep the version they have. You can take it back at any time.") + untranslated() + warnings(), "Release")) { await save(); await change("release", { percent: n, audience: r?.audience, draft, version }, "Released"); }
         });
-        if (some && !p && !test) box.push(make("div", { className: "row" }, r ? null : share.row, r ? make("button", { type: "button", className: "primary", textContent: `Release to the same ${percent(r.percent)}`, onclick: go(r.percent), disabled: r.percent === 100 }) : make("button", { type: "button", className: "primary", textContent: "Release", onclick: go() })), make("p"));
+        if (some && !p && !test) box.push(make("div", { className: "row" }, r ? null : share.row, r ? make("button", { type: "button", className: "primary", textContent: `Release to the same ${r.audience ? "people" : percent(r.percent)}`, onclick: go(r.percent), disabled: r.percent === 100 && !r.audience || r.percent === 0 }) : make("button", { type: "button", className: "primary", textContent: "Release", onclick: go() })), make("p"));
         if (r) box.push(make("p", { className: "soft", textContent: "To release this to everyone, first give the version above to everyone or take it back." }));
         else box.push(make("p", {}, make("button", { type: "button", className: some ? "" : "primary", textContent: "Release to everyone", onclick: go(100) })));
-        const later = [!p?.running && make("button", { type: "button", className: "link", textContent: "Release at a set time", onclick: openPlan }), !p && data.goals.length > 0 && make("button", { type: "button", className: "link", textContent: "Run an A/B test", onclick: openTest })].filter(Boolean);
+        const later = [!p && data.facts.length > 0 && make("button", { type: "button", className: "link", textContent: "Release to some people", onclick: openSome }), !p?.running && make("button", { type: "button", className: "link", textContent: "Release at a set time", onclick: openPlan }), !p && data.goals.length > 0 && make("button", { type: "button", className: "link", textContent: "Run an A/B test", onclick: openTest })].filter(Boolean);
         if (some && !r && later.length) box.push(make("p", { className: "row" }, ...later));
         if (p?.running) box.push(make("p", { className: "soft", textContent: `If you release this now, it still ends on ${when(p.until)}.` }));
       } else box.push(make("p", { className: "soft", textContent: "Someone who may release can show it to users." }));
       if (user.edit) box.push(make("button", { type: "button", className: "link", textContent: "Discard draft", onclick: run(async () => {
-        if (!await confirm("Discard this draft?", "The changes are gone for everyone. This cannot be undone.", "Discard", true)) return;
+        if (!await confirm("Discard this draft?", "The changes, and the comments about them, are gone for everyone. This cannot be undone.", "Discard", true)) return;
         clearTimeout(timer); while (saving) await saving.catch(() => {});
         unsaved = null; if (draft) await change("draft", { version: draft }, "Draft discarded"); else $("saved").textContent = "Draft discarded";
         side();
@@ -983,12 +1057,15 @@
       }) }));
     }
     $("draft").replaceChildren(...box);
+    if (data.offline) $("draft").prepend(make("p", { className: "bad", textContent: "This screen is offline. Nobody gets it until you bring it back or release it to everyone." }));
 
-    const WORDS = { restore:"Restored revision", publish: "Released to everyone", start: "Released to", percent: "Changed to", finish: "Gave the new version to everyone", rollback: "Took the new version back", test: "Started an A/B test with", plan: "Planned", unplan: "Dropped the plan", begin: "The planned version began", end: "The planned version ended", miss: "No server was running at the planned time" };
-    const told = (h) => h.detail.replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, (t) => when(new Date(t)));
-    $("history").replaceChildren(...(data.history.length ? data.history.map((h) => make("li", {}, make("div", { textContent: `${WORDS[h.action] ?? h.action}${h.detail ? (["rollback", "finish"].includes(h.action) ? ": " : " ") + told(h) : ""}` }),
+    const acts = [user.release && data.published != null && (data.offline ? make("button", { type: "button", className: "link", textContent: "Bring it back", onclick: run(() => change("offline", { offline: false, version: data.version }, "Brought back")) })
+        : !r && !p && make("button", { type: "button", className: "link", textContent: "Take it offline", onclick: run(async () => { if (await confirm("Take this screen offline?", "Nobody can load it any more. Apps that have it open or saved keep it until then, and links to it stop working. Nothing is deleted, and you can bring it back.", "Take offline", true)) await change("offline", { offline: true, version: data.version }, "Taken offline"); }) }))].filter(Boolean);
+    $("manage").replaceChildren(...acts); $("manage").hidden = !acts.length;
+
+    $("history").replaceChildren(...(data.history.length ? data.history.map((h) => make("li", {}, make("div", { textContent: happened(h) }),
       make("div", { className: "soft" }, `${h.by}, ${ago(h.at)}`),
-      user.release && !r && !p && h.revision != null && h.revision !== data.published && ["publish","finish","restore"].includes(h.action) ?
+      user.release && !r && !p && !data.offline && h.revision != null && h.revision !== data.published && ["publish","finish","restore"].includes(h.action) ?
         actionButton("Restore release", run(async () => {
           const version = data.version, name = id;
           if (!await confirm("Restore published version?", "Everyone will see the release from " + when(h.at) + ". The current draft stays available.", "Restore release",true)) return;

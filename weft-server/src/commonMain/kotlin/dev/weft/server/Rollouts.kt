@@ -16,7 +16,7 @@ public data class RolloutGuard(
  * How a rollout is doing. [served] and [failing] count people, not requests, and stop counting at [Rollouts.SAMPLE] people, or at
  * [Rollouts.TEST_SAMPLE] for each version in a test.
  */
-public data class RolloutStatus(val candidate: Document, val percent: Double, val served: Int, val failing: Int, /** Null unless the rollout has a goal. */ val test: TestResult? = null)
+public data class RolloutStatus(val candidate: Document, val percent: Double, val served: Int, val failing: Int, /** Null unless the rollout has a goal. */ val test: TestResult? = null, /** Null if it is for everyone. */ val audience: Audience? = null)
 
 /** How many people did what a test is about: [reached] of the [people] with the new version, and [oldReached] of the [oldPeople] with the old one. */
 public data class TestResult(val goal: String, val people: Int, val reached: Int, val oldPeople: Int, val oldReached: Int) {
@@ -56,7 +56,7 @@ public class Rollouts(
     /** Called with the screen and the reason after an automatic rollback. */
     private val onRollback: (String, String) -> Unit = { _, _ -> },
 ) {
-    private class Track(val name: String, val percent: Double, val push: Set<String>, val token: Any, val goal: String?)
+    private class Track(val name: String, val percent: Double, val push: Set<String>, val token: Any, val goal: String?, val audience: Audience?)
     /** [people] is split into parts, because adding someone copies the part they are in. [changed] is what the store does not know yet. */
     private class Count(val token: Any, val people: Map<Int, Map<String, Participant>> = emptyMap(), val total: RolloutCount = RolloutCount(0, 0), val changed: Map<String, Participant> = emptyMap()) {
         operator fun get(userId: String) = people[part(userId)]?.get(userId)
@@ -84,15 +84,17 @@ public class Rollouts(
      *
      * With a [goal] it is a test: [reached] counts who did what the test is about, for both versions, and [status] compares them. A test
      * keeps its percentage, because people who change versions would blur the result, and by default it picks its users anew.
+     *
+     * With an [audience], [percent] is a share of those people, and nobody else sees or counts for the new version.
      */
-    public fun start(document: Document, percent: Number, name: String? = null, push: Set<String> = emptySet(), goal: String? = null) {
+    public fun start(document: Document, percent: Number, name: String? = null, push: Set<String> = emptySet(), goal: String? = null, audience: Audience? = null) {
         val id = document.id
         checkGoal(goal, percent)
         checkNotNull(live.current(id)) { "Publish a version of '$id' before rolling out the next one" }
         live.publish(document, push, candidate(id), after = revision(id))
         val token = Any()
         counts.update { it + (id to Count(token)) }
-        tracks.update { it + (id to Track(name ?: startName(goal), checked(percent), push, token, goal)) }
+        tracks.update { it + (id to Track(name ?: startName(goal), checked(percent), push, token, goal, audience)) }
     }
 
     /** Changes how many users have the new version. Returns false if no rollout is running. A test does not allow it. */
@@ -102,7 +104,7 @@ public class Rollouts(
         // Clients refuse a revision that is not newer, so whichever version users move to has to be the newest first.
         if (percent.toDouble() > track.percent) lift(candidate(id), id) else lift(id, candidate(id))
         var done = false
-        tracks.update { all -> all[id]?.takeIf { it.token === track.token }.let { done = it != null; if (it == null) all else all + (id to Track(it.name, checked(percent), it.push, it.token, null)) } }
+        tracks.update { all -> all[id]?.takeIf { it.token === track.token }.let { done = it != null; if (it == null) all else all + (id to Track(it.name, checked(percent), it.push, it.token, null, it.audience)) } }
         return done
     }
 
@@ -138,7 +140,7 @@ public class Rollouts(
             live.restore(next.document, next.push, candidate(id))
             val token = old?.token?.takeIf { it == next.token } ?: next.token
             counts.update { all -> if (all[id]?.token === token) all else all + (id to Count(token)) }
-            tracks.update { it + (id to Track(next.name, next.percent, next.push, token, next.goal)) }
+            tracks.update { it + (id to Track(next.name, next.percent, next.push, token, next.goal, next.audience)) }
         } else {
             tracks.update { it - id }
             live.remove(candidate(id))
@@ -154,28 +156,31 @@ public class Rollouts(
     /** The rollout for a screen, or null if none is running. */
     public fun status(id: String): RolloutStatus? {
         val track = tracks.value[id] ?: return null; val document = live.current(candidate(id)) ?: return null
-        return (counts.value[id]?.takeIf { it.token === track.token }?.total ?: RolloutCount(0, 0)).status(document, track.percent, track.goal)
+        return (counts.value[id]?.takeIf { it.token === track.token }?.total ?: RolloutCount(0, 0)).status(document, track.percent, track.goal, track.audience)
     }
 
     /** Whether [userId] has the new version. People without an id never do, since they would change versions on every visit. */
-    public fun included(id: String, userId: String?): Boolean = tracks.value[id]?.includes(id, userId) == true
+    public fun included(id: String, userId: String?, facts: Map<String, String> = emptyMap()): Boolean = tracks.value[id]?.includes(id, userId, facts) == true
 
-    /** The version for [userId]. */
-    public fun current(id: String, userId: String?): Document? {
+    /** The version for [userId]. [facts] are what you know about them, for rollouts with an [Audience], such as `country` to `PK`. */
+    public fun current(id: String, userId: String?, facts: Map<String, String> = emptyMap()): Document? {
         if (MARK in id) return null
         val track = tracks.value[id]
-        if (track != null && track.includes(id, userId)) live.current(candidate(id))?.let { served(id, track, userId!!); return it }
-        if (userId != null && track?.goal != null) servedOld(id, track, userId)
+        if (track != null && track.includes(id, userId, facts)) live.current(candidate(id))?.let { served(id, track, userId!!); return it }
+        if (userId != null && track?.goal != null && track.isFor(facts)) servedOld(id, track, userId)
         return live.current(id)
     }
 
-    /** What a client at [revision] has missed, then every later change, including a move between versions. */
-    public fun changes(id: String, userId: String?, revision: Long): Flow<Patch> = if (MARK in id) emptyFlow() else flow {
+    /**
+     * What a client at [revision] has missed, then every later change, including a move between versions. Give the same [facts] as to
+     * [current]. They hold until the client connects again.
+     */
+    public fun changes(id: String, userId: String?, revision: Long, facts: Map<String, String> = emptyMap()): Flow<Patch> = if (MARK in id) emptyFlow() else flow {
         var seen = revision
         combine(tracks.map { it[id] }.distinctUntilChanged(), live.updates) { track, _ -> track }.collect { track ->
-            val new = track != null && track.includes(id, userId)
+            val new = track != null && track.includes(id, userId, facts)
             // In a test, someone whose open screen stays the same counts as much as someone whose screen changes.
-            if (userId != null && track?.goal != null) { if (new) served(id, track, userId) else servedOld(id, track, userId) }
+            if (userId != null && track?.goal != null && track.isFor(facts)) { if (new) served(id, track, userId) else servedOld(id, track, userId) }
             val patch = (if (new) live.patch(candidate(id), seen) else null) ?: if (new && live.current(candidate(id)) != null) null else live.patch(id, seen)
             if (patch == null || patch.revision <= seen) return@collect
             if (new) served(id, track, userId!!)
@@ -191,7 +196,8 @@ public class Rollouts(
     public fun problem(report: ProblemReport, userId: String): Boolean {
         val id = report.screen; val track = tracks.value[id] ?: return false
         // Problems with the published version, or with a version that has been replaced, say nothing about this one.
-        if (!track.includes(id, userId) || !live.has(candidate(id), report.revision)) return false
+        // The revision also tells that they are in the audience, since nobody else gets it.
+        if (!track.picks(id, userId) || !live.has(candidate(id), report.revision)) return false
         served(id, track, userId)
         count(id, track) { all -> all[userId]?.takeIf { !it.failing }?.let { all.with(userId, it.copy(failing = true), tellsStore) } ?: all }
         val rule = guard ?: return false; val now = counts.value[id]?.takeIf { it.token === track.token }?.total ?: return false
@@ -217,7 +223,9 @@ public class Rollouts(
     private val Track.sample get() = if (goal == null) SAMPLE else TEST_SAMPLE
     private fun count(id: String, track: Track, change: (Count) -> Count) = counts.update { all -> all[id]?.takeIf { it.token === track.token }?.let { old -> change(old).let { if (it === old) all else all + (id to it) } } ?: all }
 
-    private fun Track.includes(id: String, userId: String?): Boolean {
+    private fun Track.isFor(facts: Map<String, String>) = audience?.matches(facts) != false
+    private fun Track.includes(id: String, userId: String?, facts: Map<String, String>) = isFor(facts) && picks(id, userId)
+    private fun Track.picks(id: String, userId: String?): Boolean {
         if (userId == null) return false
         val share = (percent * 100).toInt()
         return Experiment(mapOf("new" to share, "old" to 10_000 - share), salt = "rollout:$name").assign(id, userId) == "new"
@@ -245,4 +253,4 @@ internal fun checkGoal(goal: String?, percent: Number) { if (goal != null) { req
 private operator fun RolloutCount.minus(p: Participant?) = if (p == null) this else plus(p, -1)
 private operator fun RolloutCount.plus(p: Participant) = plus(p, 1)
 internal fun RolloutCount.plus(p: Participant, n: Int): RolloutCount = if (p.old) copy(old = old + n, oldReached = oldReached + if (p.reached) n else 0) else copy(served = served + n, failing = failing + if (p.failing) n else 0, reached = reached + if (p.reached) n else 0)
-internal fun RolloutCount.status(document: Document, percent: Double, goal: String?) = RolloutStatus(document, percent, served, failing, goal?.let { TestResult(it, served, reached, old, oldReached) })
+internal fun RolloutCount.status(document: Document, percent: Double, goal: String?, audience: Audience?) = RolloutStatus(document, percent, served, failing, goal?.let { TestResult(it, served, reached, old, oldReached) }, audience)

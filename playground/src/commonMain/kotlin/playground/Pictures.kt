@@ -23,13 +23,13 @@ val pictures: Map<String, DrawScope.() -> Unit> = mapOf(
     "mountain" to { mountain() },
 )
 
-/** Draws `picture:<name>`, and shows what [load] finds for an `https` address. Anything else gets a placeholder with the description. */
+/** Draws `picture:<name>`, and shows what [load] finds for a web address. Anything else gets a placeholder with the description. */
 internal fun pictureLoader(load: (suspend (url: String) -> ImageBitmap?)?): ImageLoader {
     val recent = LinkedHashMap<String, ImageBitmap>()
     return { url, description, scale, modifier ->
         val found by produceState(recent[url], url) {
             value = recent[url]
-            if (value == null && load != null && url.startsWith("https://", ignoreCase = true)) {
+            if (value == null && load != null && (url.startsWith("https://", ignoreCase = true) || url.startsWith("http://", ignoreCase = true))) {
                 delay(300) // someone may still be typing the address
                 value = load(url)?.also { recent[url] = it; if (recent.size > 30) recent.remove(recent.keys.first()) }
             }

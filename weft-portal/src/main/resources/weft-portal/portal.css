@@ -1,0 +1,39 @@
+:root { color-scheme: light dark; --bg: light-dark(#f3f6f4, #0b100e); --card: light-dark(#ffffff, #121916); --line: light-dark(#d5dfd9, #26322d); --text: light-dark(#17201c, #e4ece8); --soft: light-dark(#55635c, #9dada5); --brand: light-dark(#0b6e4f, #7fdbb6); --on-brand: light-dark(#ffffff, #06281c); --error: light-dark(#b3261e, #ffb4ab); }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, sans-serif; }
+[hidden] { display: none !important; }
+button, input, select, textarea { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 10px; min-height: 36px; padding: 5px 13px; }
+button { cursor: pointer; white-space: nowrap; } button:hover { border-color: var(--soft); } button:disabled { opacity: .55; cursor: default; }
+button.primary { background: var(--brand); border-color: var(--brand); color: var(--on-brand); font-weight: 600; }
+button.danger { color: var(--error); border-color: var(--error); }
+button.link { border: 0; background: none; min-height: 0; padding: 0; color: var(--brand); text-decoration: underline; white-space: normal; text-align: left; }
+input[type=checkbox] { min-height: 0; }
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+a { color: var(--brand); }
+h1 { font-size: 22px; margin: 0 0 6px; } h2 { font-size: 17px; margin: 0 0 8px; } p { margin: 0 0 12px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .soft { color: var(--soft); } .bad { color: var(--error); } .good { color: var(--brand); } .grow { flex: 1; min-width: 180px; }
+pre { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 12px; overflow-x: auto; font: 13px/1.5 ui-monospace, Menlo, Consolas, monospace; margin: 0 0 12px; }
+
+header { display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 8px 16px; background: var(--card); border-bottom: 1px solid var(--line); }
+.home { display: flex; align-items: center; gap: 10px; font-weight: 600; text-decoration: none; color: inherit; }
+nav { display: flex; gap: 4px; overflow-x: auto; } nav a { padding: 6px 12px; border-radius: 9px; color: var(--soft); text-decoration: none; white-space: nowrap; } nav a:hover { color: var(--text); } nav a[aria-current] { background: var(--bg); color: var(--text); font-weight: 600; }
+#who { margin-left: auto; display: flex; gap: 12px; align-items: center; white-space: nowrap; }
+#notice { margin: 0; padding: 10px 16px; background: light-dark(#fbdedb, #4d1f1b); } #notice button { margin-left: 12px; }
+main { flex: 1; min-height: 0; overflow: auto; padding: 24px 20px; } main > * { max-width: 1060px; margin-inline: auto; } main > .wide { max-width: none; }
+iframe { flex: 1; min-height: 0; width: 100%; border: 0; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-bottom: 16px; }
+.door { max-width: 400px; margin-top: 6vh; } .door form, .form { display: grid; gap: 12px; } label { display: grid; gap: 4px; } label.tick { display: flex; gap: 8px; align-items: center; } label .soft { font-size: 13px; }
+.apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; } .apps a { display: block; margin: 0; color: inherit; text-decoration: none; } .apps a:hover { border-color: var(--soft); } .apps b { display: block; font-size: 17px; overflow-wrap: anywhere; }
+table { width: 100%; border-collapse: collapse; } th, td { text-align: left; padding: 9px 8px; vertical-align: middle; } th { font-weight: 500; } thead th { color: var(--soft); font-size: 13px; } tbody tr { border-top: 1px solid var(--line); } td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; } tr[aria-selected=true] { background: var(--bg); } td { overflow-wrap: anywhere; }
+
+.flow { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; } #map { position: relative; overflow: auto; padding: 0; min-height: 320px; max-height: calc(100vh - 190px); } #map svg { position: absolute; left: 0; top: 0; pointer-events: none; }
+.node { position: absolute; width: 180px; height: 66px; text-align: left; border-radius: 12px; padding: 8px 12px; display: block; overflow: hidden; background: var(--card); } .node b { display: block; overflow: hidden; text-overflow: ellipsis; } .node span { font-size: 13px; color: var(--soft); } .node[aria-pressed=true] { border-color: var(--brand); box-shadow: 0 0 0 1px var(--brand); } .node.gone { border-style: dashed; border-color: var(--error); cursor: default; }
+#map path { fill: none; stroke: var(--soft); stroke-width: 1.5; opacity: .6; } #map path.on { stroke: var(--brand); stroke-width: 2; opacity: 1; } #map marker path { fill: var(--soft); stroke: none; opacity: 1; } #map marker.on path { fill: var(--brand); } .lane { position: absolute; white-space: nowrap; font-size: 13px; color: var(--soft); }
+.plain { list-style: none; margin: 0 0 12px; padding: 0; } .plain li { padding: 6px 0; } .plain li + li { border-top: 1px solid var(--line); }
+
+.chart { position: relative; } .chart svg { display: block; width: 100%; height: 220px; } .chart .bar { fill: var(--brand); } .chart .hit { fill: transparent; } .chart .hit:hover + .bar, .chart .hit:focus + .bar { opacity: .7; } .chart line { stroke: var(--line); } .chart text { fill: var(--soft); font-size: 12px; }
+#tip { position: absolute; pointer-events: none; background: var(--text); color: var(--card); border-radius: 8px; padding: 4px 9px; font-size: 13px; transform: translate(-50%, -100%); white-space: nowrap; }
+.track { height: 10px; border-radius: 4px; background: var(--bg); overflow: hidden; min-width: 90px; } .track i { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--brand); } .track.old i { background: var(--soft); }
+dialog { width: 480px; max-width: calc(100vw - 32px); padding: 22px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); color: var(--text); } dialog::backdrop { background: #0007; } #dialog-body { display: grid; gap: 12px; margin-bottom: 14px; } #dialog-body > * { margin: 0; } #dialog-say { color: var(--error); } #dialog-say:empty { display: none; }
+@media (max-width: 800px) { header { flex-wrap: wrap; } nav { order: 3; width: 100%; } .flow { grid-template-columns: 1fr; } }

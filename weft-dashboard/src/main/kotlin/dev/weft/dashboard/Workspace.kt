@@ -117,6 +117,8 @@ public class DashboardWorkspace(
 
     @Synchronized
     internal fun record(id: String, by: String, action: String, note: String = "") {
+        // The page saves while someone types. One entry for that is enough.
+        events.firstOrNull()?.let { if (action == SAVED && it.str("action") == SAVED && it.str("id") == id && it.str("by") == by) events.removeFirst() }
         events.addFirst(buildJsonObject {
             put("id", id); put("by", by); put("action", action); put("note", note); put("at", System.currentTimeMillis())
         })
@@ -141,6 +143,8 @@ public class DashboardWorkspace(
         }, resendKey)
     }
 }
+
+internal const val SAVED = "Saved a draft of"
 
 private val client by lazy { HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build() }
 private fun request(url: String, body: JsonObject, token: String?) =

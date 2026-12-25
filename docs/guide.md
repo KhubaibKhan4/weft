@@ -243,13 +243,25 @@ would show such a difference in fewer than 1 of 100 tests. That holds for lookin
 is wrong more often, so decide beforehand how long the test runs. `finish` gives the new version to everyone, `rollback` takes it back, and
 the history keeps the numbers.
 
+### Choose who gets a version
+
+A rollout, a test and a planned release can each be for an `Audience` only, such as people in one country or with a new enough app:
+```kotlin
+val lahore = Audience(Rule("country", Compare.Is, listOf("PK")), Rule("app_version", Compare.AtLeast, listOf("2.4")))
+rollouts.start(newShop(), 20, audience = lahore)   // 20% of the people who match every rule
+
+rollouts.current(id, userId, facts = mapOf("country" to country, "app_version" to version))
+```
+Your server says what it knows about a person with `facts`. Pass the same ones to `current`, `changes` and `included`. Someone whose fact is
+missing never matches, so they keep the version from before. After `finish`, everyone gets the new version.
+
 ## Edit and release in the browser
 
 `weft-dashboard` adds a page to your Ktor server. People change a screen in the builder, which saves a draft that users do not see. Then
 they release it to some users or to everyone, watch how many have a problem, and take it back if needed. Try it with
 `./gradlew :weft-dashboard:demo`.
 
-See [Dashboard workspaces](dashboard.md) for environment setup, team notes, analytics, notifications and AI generation.
+See [Dashboard workspaces](dashboard.md) for environment setup, analytics, notifications and AI generation.
 
 In **Screen library**, select a count to filter the list, then search by screen name or draft author.
 Counts cover all screens and can overlap. For example, an A/B test also counts as a rollout.
@@ -296,6 +308,27 @@ becomes the description, so check that it says what the picture shows.
 To release a draft later, press **Release at a set time**. For [A/B tests](#compare-two-versions), list what your server counts:
 `weftDashboard(rollouts, store, goals = listOf("ordered", "signed_up"))`. The page then has **Run an A/B test**, and shows the result so far.
 
+To let people [choose who gets a version](#choose-who-gets-a-version), list the facts your server passes to `current`, with their values if
+there are only a few: `weftDashboard(rollouts, store, facts = mapOf("country" to listOf("PK", "IN"), "app_version" to emptyList()))`.
+
+### Manage your screens
+
+- **Copy** a screen to start a new one from it.
+- **Take it offline** if nobody should get it any more. Your server then answers that there is no such screen; apps that have it open or saved
+  keep it until they load it again. Nothing is deleted, and you can bring it back. In code: `rollouts.takeOffline("offer")`.
+- **Activity** lists who changed what on every screen.
+- **Export all screens** saves them, drafts included, in one file. **Import** reads it in another dashboard, as drafts. That moves screens from a
+  test server to the real one, and is a backup of the screens. It has no history, and pictures stay where they are.
+
+### Review a draft
+
+- **What changes:** the page lists, in words, how a draft differs from what is released.
+- **Checks:** it looks for text that is hard to read in light or dark mode, pictures and buttons without a description, and translations
+  that are likely to be cut off. Errors have to be fixed before a release; the rest is advice.
+- **Comments:** people ask for a review, comment, approve, or ask for changes. This stays with the draft until it is released or discarded.
+- **Two pairs of eyes:** with `weftDashboard(..., needsApproval = true)`, someone who did not work on the draft has to approve it first. Any
+  later change needs a new approval. `DashboardUser(canApprove = ...)` says who may; without it, everyone who can release.
+
 - **Screens from code:** use `rollouts.publishFirst(shop())` at startup. It publishes a screen only if the store does not have it yet.
   `publish` would replace what people released here.
 - **Errors:** a draft that the linter finds errors in is saved, but cannot be released.
@@ -318,6 +351,13 @@ where that is how it is read.
 - **Letters in the preview:** the browser gets those that the built-in font lacks, such as Arabic or Japanese, from Google Fonts. Apps use the
   device's own.
 
+To get suggestions, connect a translation service. The dashboard fills in the texts that are missing and marks them, and someone reads them
+before they are saved. The texts go to that service, so choose one you may send them to:
+```kotlin
+weftDashboard(rollouts, store, translate = { texts, from, to -> service.translate(texts, from, to) }) { call -> /* ... */ }
+```
+A `Portal` takes the same `translate`. The `portal-server` program has none yet.
+
 ### Connect a screen to your server
 
 **Connect**, on the right, lists what a screen still needs. Click a name to see the part. Each step changes the screen's JSON, so you can
@@ -339,6 +379,50 @@ press **Example** next to it.
 To mark fields from the server, answer with status 422 and the names you send: `{ "errors": { "email": "Already in use" } }`. Addresses on
 another server have to be in the app's `allowedHosts`.
 
+## Run a portal for several apps
+
+`weft-portal` is a website around the dashboard, with accounts and as many apps as you like. Each app has its own screens, team and numbers.
+Try it with `./gradlew :weft-portal:demo`. For your own server, run the `portal-server` program in this repository:
+```bash
+./gradlew :portal-server:installDist
+DATABASE_URL=jdbc:postgresql://localhost/weft DATABASE_USER=weft DATABASE_PASSWORD=... \
+  PORTAL_URL=https://weft.example.com PORT=8080 portal-server/build/install/portal-server/bin/portal-server
+```
+It prints a code for the first account. Put a server with https in front of it, such as Caddy or nginx, that passes `PORTAL_URL` on to this
+port. Without `DATABASE_URL` everything is forgotten when it stops. Or add the portal to a Ktor server you have:
+```kotlin
+val portal = Portal(PostgresPortalStore(dataSource).also { it.createTables() }, "https://weft.example.com", scope)
+routing { weftPortal(portal) }
+```
+
+- **Screens:** the [dashboard](#edit-and-release-in-the-browser) of that app, with everything it can do.
+- **Flows:** a map of which screen leads where, and how often each was opened. It marks links to screens that do not exist and screens that
+  nothing leads to, and **Connect a button** makes a button open another screen.
+- **A/B tests:** all running tests with their result so far, the finished ones, and the goals.
+- **Events:** how often something happened per day. Opened screens and problems count by themselves, and so does everything that a screen
+  sends with `track`. Any event can be the goal of a test.
+- **Team:** invite people with a link that works once. They can look, review, edit, release, or own the app.
+- **Testers:** phones that show drafts before anyone else sees them, also while someone is editing. Add the id that your app gives as `user`.
+  Someone who has the key and knows that id can see the drafts too, so use ids that nobody can guess.
+- **Settings:** the code to connect your app, what releases can be aimed at, and whether drafts need an approval.
+
+Connect an app with the code from its Settings page:
+```kotlin
+val portal = PortalClient(client, "https://weft.example.com", app = "tea-shop", key = "...", scope,
+    facts = { mapOf("country" to country, "app_version" to version) }, user = { installId })
+val config = WeftConfig(KtorTransport(client), analytics = portal::track, onProblem = portal::report)
+val router = Router(DocumentRepository(portal.screens, storage), "home", scope, config, live = portal.live)
+```
+
+- **The key is no secret.** It is in every copy of your app. Someone who takes it out can load the released screens and send wrong events,
+  problems or facts. So do not put private data into a screen, and treat the numbers as a guide. If you turn on rollouts, keep in mind that made-up
+  problems could take a version back. To check who asks, serve screens from [your own server](#save-screens-and-rollouts) instead.
+- **Tell your users:** the portal gets the `user` id, the `facts` and the events. It keeps counts per day, and hashes of the ids while a
+  rollout runs. Use an id that says nothing about the person.
+- **Leaving:** people can delete their account themselves. What they did stays in the history, under their address.
+- **Forgotten passwords:** the portal sends no email. The person with the first account can make a link for a new password, under their name.
+- **Several servers:** they can share a database. Limits on sign-in attempts count per server.
+
 ## Start from a Figma design
 
 The [tutorial](tutorial.md) goes from a design to a running app in about 20 minutes, with files you can use.
@@ -347,7 +431,7 @@ The plugin in `figma-plugin` turns selected frames into screens, and the dashboa
 
 1. In the Figma desktop app, choose **Plugins > Development > Import plugin from manifest** and open `figma-plugin/manifest.json`.
 2. Select one or more frames and run **Weft**. Press **Copy for Weft**, or save a file.
-3. In the dashboard, press **Import from Figma** and paste, or choose the file. It lists what is left to connect.
+3. In the dashboard, press **Import** and paste, or choose the file. It lists what is left to connect.
 
 | In Figma | In Weft |
 |---|---|

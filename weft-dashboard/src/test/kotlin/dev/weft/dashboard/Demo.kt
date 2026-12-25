@@ -29,7 +29,7 @@ fun main(): Unit = runBlocking {
         generate = integrations["WEFT_AI_KEY"]?.let {
             screenGenerator(integrations.getValue("WEFT_AI_ENDPOINT"), integrations.getValue("WEFT_AI_MODEL"), it)
         }).apply { demo = true; simulated = simulateTraffic }
-    val port = System.getenv("WEFT_DEMO_PORT")?.toIntOrNull() ?: 8790
+    val port = (System.getenv("WEFT_DEMO_PORT") ?: System.getenv("PORT"))?.toIntOrNull() ?: 8790
     val store = MemoryScreenStore(); val rollouts = SavedRollouts(store)
     val others = environments.filterKeys { it != "Development" }.map { (name, path) ->
         val isolated = MemoryScreenStore()
@@ -47,9 +47,7 @@ fun main(): Unit = runBlocking {
     rollouts.publish(document("rewards") { content { text("Your rewards") } }, by = "ann")
     rollouts.schedule(document("rewards") { content { text("Double points today") } },
         System.currentTimeMillis() + 86400000, System.currentTimeMillis() + 172800000, "ben")
-    development.record("account", "ben", "Released version")
-    development.record("rewards", "ben", "Scheduled release")
-    development.record("offer", "ann", "Left a note", "Review checkout conversion before expanding this test.")
+    development.record("offer", "ann", "Commented on", "Review checkout conversion before expanding this test.")
     development.delivery.publish(Json.parseToJsonElement("""{"version":0,"entries":[
         {"key":"rewards.enabled","kind":"flag","value":"true","platform":"All","percent":80},
         {"key":"welcome","kind":"message","value":"Double points start tomorrow.","platform":"All","percent":100},
@@ -98,7 +96,7 @@ fun main(): Unit = runBlocking {
     if (simulateTraffic) launch(Dispatchers.Default) {
         // People open the app, and now and then something goes wrong for one of them.
         var n = 0
-        while (true) { val who = "user${n++}"; val seen = rollouts.current("home", who)!!; rollouts.current("offer", who); if (n % 100 < if (rollouts.included("offer", who)) 24 else 11) rollouts.reached("ordered", who); if (n % 400 == 0) rollouts.problem(ProblemReport("home", seen.revision, "Unknown icon"), who); delay(150) }
+        while (true) { val who = "user${n++}"; val seen = rollouts.current("home", who, facts(n))!!; rollouts.current("offer", who, facts(n)); if (n % 100 < if (rollouts.included("offer", who, facts(n))) 24 else 11) rollouts.reached("ordered", who); if (n % 400 == 0) rollouts.problem(ProblemReport("home", seen.revision, "Unknown icon"), who); delay(150) }
     }
     val signer = Signer.demo()
     fun ApplicationCall.audience() = request.headers["Weft-Demo-Audience"]?.takeIf {
@@ -140,12 +138,19 @@ fun main(): Unit = runBlocking {
                     weftDashboard(workspace, services.second, services.first) { DashboardUser("you", true, true) }
                 }
             }
-            route("/weft") { weftDashboard(development, rollouts, store, goals = listOf("ordered", "signed_up"), saveImage = { name, bytes -> pictures[name] = bytes; "https://example.com/$name" }, loadImage = { pictures[it.removePrefix("https://example.com/")] }, linter = Linter(Catalog.Default + StoreMap + Panel)) { DashboardUser(it.request.queryParameters["as"] ?: "you", canEdit = true, canRelease = true) } }
+            // Not a real translation service. It only shows how suggestions look.
+            route("/weft") { weftDashboard(development, rollouts, store, translate = { texts, _, to -> texts.map { "[$to] $it" } }, facts = FACTS, goals = listOf("ordered", "signed_up"), saveImage = { name, bytes -> pictures[name] = bytes; "https://example.com/$name" }, loadImage = { pictures[it.removePrefix("https://example.com/")] }, linter = Linter(Catalog.Default + StoreMap + Panel)) { DashboardUser(it.request.queryParameters["as"] ?: "you", canEdit = true, canRelease = true) } }
             route("/look") { weftDashboard(development, rollouts, store) { DashboardUser("guest") } }
+            // The same screens with stricter rules: nothing goes out before a second person has approved it.
+            for (person in listOf(DashboardUser("ann", canEdit = true, canRelease = true), DashboardUser("rita", canEdit = true, canRelease = true)))
+                route("/strict/${person.name}") { weftDashboard(rollouts, store, facts = FACTS, needsApproval = true) { person } }
         }
     }.start()
-    println("Open http://localhost:$port/weft/ to try everything, or http://localhost:$port/look/ as someone who may only look.")
+    println("Open http://localhost:$port/weft/ to try everything, or http://localhost:$port/look/ as someone who may only look. /strict/ann/ and /strict/rita/ need each other's approval.")
 }
+
+private fun facts(n: Int) = mapOf("country" to listOf("PK", "IN", "DE", "US")[n % 4], "platform" to listOf("android", "ios", "web")[n % 3], "app_version" to "2.${n % 12}", "plan" to if (n % 5 == 0) "plus" else "free")
+private val FACTS = mapOf("country" to listOf("PK", "IN", "DE", "US"), "platform" to listOf("android", "ios", "web"), "app_version" to emptyList(), "plan" to listOf("free", "plus"))
 
 private fun welcome(title: String, line: String) = document("home") {
     theme = ThemeSpec(light = mapOf("primary" to "#7A3FA0"))

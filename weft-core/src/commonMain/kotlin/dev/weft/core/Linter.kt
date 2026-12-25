@@ -63,14 +63,25 @@ public class Linter(
                 ?.let { if ("click" in node.on && it < 44) warn("touch-target", "Touch target is ${it.toInt()}dp; use at least 44", here) }
 
             val ground = (node.modifier["background"] as? JsonPrimitive)?.contentOrNull ?: (node.props["color"] as? JsonPrimitive)?.contentOrNull?.takeIf { node.type == "card" } ?: background
-            if (node.type == "text") {
-                val color = (node.props["color"] as? JsonPrimitive)?.contentOrNull
-                fun hex(c: String?) = c?.let { document.theme?.light?.get(it) ?: it }?.takeIf { it.startsWith("#") }?.let(::parseColor)
-                val f = hex(color); val b = hex(ground)
-                if (f != null && b != null && f ushr 24 == 0xffL && b ushr 24 == 0xffL) {
-                    val ratio = contrast(f, b)
-                    if (ratio < 4.5) warn("a11y-contrast", "Contrast is ${formatNumber(ratio, 1, ',')}:1; aim for 4.5:1", here)
-                }
+            fun prop(name: String) = (node.props[name] as? JsonPrimitive)?.contentOrNull
+            val (front, back) = when (node.type) { "text" -> prop("color") to ground; "button", "badge" -> prop("contentColor") to prop("color"); else -> null to null }
+            fun ratio(colors: Map<String, String>): Double? {
+                fun hex(c: String?) = c?.let { colors[it] ?: it }?.takeIf { it.startsWith("#") }?.let(::parseColor)?.takeIf { it ushr 24 == 0xffL }
+                return contrast(hex(front) ?: return null, hex(back) ?: return null)
+            }
+            document.theme.let { theme ->
+                val light = ratio(theme?.light.orEmpty()); val dark = ratio(theme?.dark.orEmpty())
+                fun low(ratio: Double?) = ratio != null && ratio < 4.5
+                if (low(light)) warn("a11y-contrast", "Contrast is ${formatNumber(light!!, 1, ',')}:1; aim for 4.5:1", here)
+                if (low(dark) && dark != light) warn("a11y-contrast", "Contrast in dark mode is ${formatNumber(dark!!, 1, ',')}:1; aim for 4.5:1", here)
+            }
+            if (node.type == "button" && prop("text")?.isBlank() == true) warn("a11y-label", "Button has no text", here)
+            // Text that has room to grow wraps. These parts do not grow, so a longer language is cut off.
+            if (prop("maxLines") == "1" || node.type in ONE_LINE || (node.modifier["width"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull() != null) {
+                val key = prop("text")?.let { CALL.find(it)?.groupValues?.get(1) }
+                val texts = document.strings.mapNotNull { (language, table) -> key?.let { table[it] }?.let { language to it.length } }
+                val first = document.strings["en"]?.get(key) ?: texts.firstOrNull()?.let { document.strings.getValue(it.first)[key] }
+                if (first != null) texts.filter { (_, length) -> length > first.length * 1.5 && length > first.length + 8 }.forEach { (language, _) -> warn("long-translation", "'$key' is much longer in '$language' and may be cut off", here) }
             }
             if (node.type == "use") {
                 val name = (node.props["template"] as? JsonPrimitive)?.contentOrNull
@@ -124,6 +135,9 @@ public class Linter(
     private companion object {
         val GESTURES = setOf("click", "longPress", "doubleClick", "appear", "disappear", "hoverStart", "hoverEnd")
         val RESERVED = setOf("state", "env", "machine", "errors", "source", "uploads", "exp", "now", "canUndo", "canRedo")
+        /** Parts that keep their text on one line. */
+        val ONE_LINE = setOf("button", "badge", "chip", "tab")
+        val CALL = Regex("\\bt\\('([^']+)'")
         val PLURALS = setOf("zero", "one", "two", "few", "many", "other")
     }
 }

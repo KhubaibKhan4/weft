@@ -65,6 +65,7 @@
     </div>
     <div class="listbar row">
       <span id="matches" role="status" class="soft"></span>
+      <a id="export-all" href="api/export" download="screens.weft.json" title="For a backup, or to import in another dashboard">Export all screens</a>
       <button id="export-list">Export CSV</button>
       <button id="layout" aria-pressed="false">Grid view</button>
     </div>
@@ -156,9 +157,15 @@
       <section class="row"><button id="download">Save JSON</button><button id="share-link">Copy link</button></section>
       <section id="running" hidden></section>
       <section id="draft"></section>
+      <section id="review" hidden>
+        <h2>Review</h2><p id="review-state"></p><ol id="notes"></ol>
+        <textarea id="note" rows="2" maxlength="2000" aria-label="Comment" placeholder="Write a comment"></textarea><div id="review-acts" class="row"></div>
+      </section>
+      <section id="changes" hidden></section>
+      <section id="checks" hidden></section>
       <section id="connect" hidden></section>
       <section id="languages" hidden></section>
-      <section><h2>Team notes</h2><div id="notes"></div><button id="add-note">Add note</button></section>
+      <section id="manage" class="row" hidden></section>
       <section><h2>History</h2><ol id="history"></ol></section>
     </aside>
   </main>
@@ -174,15 +181,17 @@
       <button id="diff" aria-pressed="false">Show changes</button>
     </div>
     <p id="compare-error" role="alert"></p>
-    <div id="changes" hidden></div>
+    <div id="deltas" hidden></div>
     <div id="pair"></div>
   </dialog>
   <dialog id="ask" aria-labelledby="ask-title">
     <form method="dialog"><h2 id="ask-title"></h2><p id="ask-text"></p><div class="row"><button id="ask-yes" value="yes" class="primary"></button><button value="no">Cancel</button></div></form>
   </dialog>
   <dialog id="import" aria-labelledby="import-title">
-    <h2 id="import-title">Import from Figma</h2>
-    <p>In Figma, select your screens and run the Weft plugin. Press <b>Copy for Weft</b> and paste here, or drop the exported JSON file here. Existing drafts start unchecked.</p>
+    <h2 id="import-title">Import screens</h2>
+    <p><b>From Figma:</b> select your screens and run the Weft plugin. Press <b>Copy for Weft</b> and paste here, or choose the file you saved.</p>
+    <p><b>From another dashboard:</b> press <b>Export all screens</b> there and choose the file here.</p>
+    <p class="soft">Screens that have a draft already start unchecked.</p>
     <textarea id="import-text" rows="3" aria-label="Paste here" placeholder="Paste here" spellcheck="false"></textarea>
     <input id="import-file" type="file" accept=".json,application/json" aria-label="Saved file">
     <div id="import-selection"></div>

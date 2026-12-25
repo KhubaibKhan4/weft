@@ -28,12 +28,14 @@ class WorkspaceTest {
             if (editor) header("Editor", "yes")
             setBody(body)
         }
-        val note = """{"note":"Check the headline"}"""
+        assertTrue(dev.saveDraft(ScreenDraft("home", "{}", "Ann", 1)))
+        val note = """{"kind":"comment","text":"Check the headline"}"""
         assertEquals(403, send("screens/home/notes", note, false).status.value)
-        assertEquals(404, send("screens/unknown/notes", note).status.value)
+        assertEquals(409, send("screens/unknown/notes", note).status.value) // comments belong to a draft
         assertEquals(200, send("screens/home/notes", note).status.value)
         val response = client.get("/dev/api/workspace").bodyAsText()
         assertContains(response, "Check the headline")
+        assertContains(response, "\"kind\":\"publish\"") // from the store, so a restart does not lose it
         assertEquals(7, Json.parseToJsonElement(response).jsonObject.getValue("guard").jsonObject.getValue("minimum").jsonPrimitive.int)
         assertFalse(client.get("/live/api/workspace").bodyAsText().contains("headline"))
         assertEquals(404, client.get("/live/api/screens/home").status.value)
@@ -56,6 +58,12 @@ class WorkspaceTest {
         assertContains(result, "Continue")
         assertFalse(result.contains("secret"))
         assertFalse(result.contains("unexpected"))
+    }
+
+    @Test fun savingWhileTypingIsOneEntry() {
+        val workspace = DashboardWorkspace("Dev"); fun count() = workspace.details().getValue("events").jsonArray.size
+        repeat(3) { workspace.record("home", "ann", SAVED) }; assertEquals(1, count())
+        workspace.record("home", "ben", SAVED); workspace.record("offer", "ben", SAVED); assertEquals(3, count())
     }
 
     @Test fun boundedActivityAndPrivateSettings() {

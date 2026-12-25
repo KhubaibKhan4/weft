@@ -39,6 +39,9 @@ public class PostgresScreenStore(private val source: DataSource, private val dis
     override suspend fun history(id: String, limit: Int): List<ScreenEvent> =
         query("SELECT data FROM weft_events WHERE screen = ? ORDER BY number DESC LIMIT ?", id, limit) { decode(ScreenEvent.serializer(), getString(1)) }
 
+    override suspend fun recent(limit: Int, prefix: String): List<ScreenEvent> =
+        query("SELECT data FROM weft_events WHERE starts_with(screen, ?) ORDER BY number DESC LIMIT ?", prefix, limit) { decode(ScreenEvent.serializer(), getString(1)) }
+
     override suspend fun count(id: String, token: String, people: Map<String, Participant>): RolloutCount = transaction {
         if (people.isNotEmpty()) {
             // Locks the row, so nobody is added to a rollout that ends at the same moment.
@@ -68,7 +71,19 @@ public class PostgresScreenStore(private val source: DataSource, private val dis
         else update("UPDATE weft_drafts SET version = ?, data = ? WHERE id = ? AND version = ?", draft.version, data, draft.screen, draft.version - 1)
     }
 
-    override suspend fun deleteDraft(id: String, version: Long): Boolean = transaction { update("DELETE FROM weft_drafts WHERE id = ? AND version = ?", id, version) == 1 }
+    override suspend fun deleteDraft(id: String, version: Long): Boolean = transaction {
+        (update("DELETE FROM weft_drafts WHERE id = ? AND version = ?", id, version) == 1).also { if (it) update("DELETE FROM weft_notes WHERE screen = ?", id) }
+    }
+
+    override suspend fun notes(screen: String?): List<DraftNote> =
+        if (screen == null) query("SELECT data FROM weft_notes ORDER BY number") { decode(DraftNote.serializer(), getString(1)) }
+        else query("SELECT data FROM weft_notes WHERE screen = ? ORDER BY number", screen) { decode(DraftNote.serializer(), getString(1)) }
+
+    override suspend fun addNote(note: DraftNote): Boolean = transaction {
+        // Locks the draft, so a note cannot outlive a draft that is deleted at the same moment.
+        if (select("SELECT 1 FROM weft_drafts WHERE id = ? FOR SHARE", note.screen) { true }.isEmpty()) return@transaction false
+        update("INSERT INTO weft_notes (screen, data) VALUES (?, ?)", note.screen, WeftJson.encodeToString(DraftNote.serializer(), note)) == 1
+    }
 
     private fun hash(token: String, person: String) = MessageDigest.getInstance("SHA-256").digest("$token\u0000$person".encodeToByteArray()).toHexString()
 
@@ -98,6 +113,8 @@ CREATE TABLE IF NOT EXISTS weft_screens (id text PRIMARY KEY, version bigint NOT
 CREATE TABLE IF NOT EXISTS weft_events (number bigserial PRIMARY KEY, screen text NOT NULL, at bigint NOT NULL, data text NOT NULL);
 CREATE INDEX IF NOT EXISTS weft_events_screen ON weft_events (screen, number DESC);
 CREATE TABLE IF NOT EXISTS weft_drafts (id text PRIMARY KEY, version bigint NOT NULL, data text NOT NULL);
+CREATE TABLE IF NOT EXISTS weft_notes (number bigserial PRIMARY KEY, screen text NOT NULL, data text NOT NULL);
+CREATE INDEX IF NOT EXISTS weft_notes_screen ON weft_notes (screen, number);
 CREATE TABLE IF NOT EXISTS weft_people (screen text, rollout text, person text, old boolean NOT NULL, failing boolean NOT NULL, reached boolean NOT NULL, PRIMARY KEY (screen, rollout, person));
 """
     }
