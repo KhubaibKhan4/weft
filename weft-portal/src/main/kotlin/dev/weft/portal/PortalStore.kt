@@ -1,5 +1,6 @@
 package dev.weft.portal
 
+import dev.weft.dashboard.WorkspaceStore
 import dev.weft.postgres.PostgresScreenStore
 import dev.weft.server.*
 import kotlinx.coroutines.*
@@ -28,6 +29,10 @@ public interface PortalStore {
     /** From the day [since] on. */
     public suspend fun counts(app: String, since: String): List<EventCount>
 
+    /** Adds [events] analytics events of [app], and deletes what is older than a day or more than [WorkspaceStore.KEEP] events back. */
+    public suspend fun addEntry(app: String, source: String, at: Long, events: Int, data: String)
+    public suspend fun entries(app: String, after: Long, since: Long): List<WorkspaceStore.Entry>
+
     public suspend fun savePicture(app: String, name: String, bytes: ByteArray)
     public suspend fun picture(app: String, name: String): ByteArray?
 }
@@ -48,6 +53,13 @@ public class MemoryPortalStore : PortalStore {
     override suspend fun delete(kind: String, id: String): Boolean = records.remove(kind to id) != null
     override suspend fun addCounts(app: String, counts: List<EventCount>): Unit = counts.forEach { c -> this.counts.merge(listOf(app, c.day, c.name, c.screen), c.count, Long::plus) }
     override suspend fun counts(app: String, since: String): List<EventCount> = counts.filterKeys { it[0] == app && it[1] >= since }.map { (k, n) -> EventCount(k[1], k[2], k[3], n) }
+    private class Added(val entry: WorkspaceStore.Entry, val at: Long, val events: Int)
+    private val added = HashMap<String, List<Added>>(); private var lastId = 0L
+    override suspend fun addEntry(app: String, source: String, at: Long, events: Int, data: String): Unit = synchronized(added) {
+        var total = 0
+        added[app] = (added[app].orEmpty() + Added(WorkspaceStore.Entry(++lastId, source, data), at, events)).filter { it.at >= at - DAY }.takeLastWhile { val fits = total < WorkspaceStore.KEEP; total += it.events; fits }
+    }
+    override suspend fun entries(app: String, after: Long, since: Long): List<WorkspaceStore.Entry> = synchronized(added) { added[app].orEmpty().filter { it.entry.id > after && it.at >= since }.map { it.entry } }
     override suspend fun savePicture(app: String, name: String, bytes: ByteArray) { pictures[app to name] = bytes }
     override suspend fun picture(app: String, name: String): ByteArray? = pictures[app to name]
 }
@@ -78,6 +90,14 @@ public class PostgresPortalStore(private val source: DataSource, private val dis
         }
     }
     override suspend fun counts(app: String, since: String): List<EventCount> = run { select("SELECT day, name, screen, count FROM weft_counts WHERE app = ? AND day >= ?", app, since) { EventCount(getString(1), getString(2), getString(3), getLong(4)) } }
+    override suspend fun addEntry(app: String, source: String, at: Long, events: Int, data: String): Unit = run {
+        // One at a time per app. Otherwise a lower id could appear after a higher one, and other servers would miss it.
+        prepareStatement("SELECT pg_advisory_xact_lock(hashtext(?))").use { it.fill("weft_entries/$app"); it.execute() }
+        update("INSERT INTO weft_entries (app, source, at, events, data) VALUES (?, ?, ?, ?, ?)", app, source, at, events, data)
+        update("DELETE FROM weft_entries WHERE app = ? AND (at < ? OR id IN (SELECT id FROM (SELECT id, sum(events) OVER (ORDER BY id DESC) - events AS newer FROM weft_entries WHERE app = ?) e WHERE newer >= ?))", app, at - DAY, app, WorkspaceStore.KEEP)
+    }
+    override suspend fun entries(app: String, after: Long, since: Long): List<WorkspaceStore.Entry> =
+        run { select("SELECT id, source, data FROM weft_entries WHERE app = ? AND id > ? AND at >= ? ORDER BY id", app, after, since) { WorkspaceStore.Entry(getLong(1), getString(2), getString(3)) } }
     override suspend fun savePicture(app: String, name: String, bytes: ByteArray) { run { update("INSERT INTO weft_pictures (app, name, bytes) VALUES (?, ?, ?) ON CONFLICT DO NOTHING", app, name, bytes) } }
     override suspend fun picture(app: String, name: String): ByteArray? = run { select("SELECT bytes FROM weft_pictures WHERE app = ? AND name = ?", app, name) { getBytes(1) }.singleOrNull() }
 
@@ -98,6 +118,8 @@ public class PostgresPortalStore(private val source: DataSource, private val dis
         public const val SCHEMA: String = """
 CREATE TABLE IF NOT EXISTS weft_portal (kind text, id text, version bigint NOT NULL, data text NOT NULL, PRIMARY KEY (kind, id));
 CREATE TABLE IF NOT EXISTS weft_counts (app text, day text, name text, screen text, count bigint NOT NULL, PRIMARY KEY (app, day, name, screen));
+CREATE TABLE IF NOT EXISTS weft_entries (id bigserial PRIMARY KEY, app text NOT NULL, source text NOT NULL, at bigint NOT NULL, events integer NOT NULL, data text NOT NULL);
+CREATE INDEX IF NOT EXISTS weft_entries_app ON weft_entries (app, id);
 CREATE TABLE IF NOT EXISTS weft_pictures (app text, name text, bytes bytea NOT NULL, PRIMARY KEY (app, name));
 """
     }
@@ -123,4 +145,14 @@ internal class AppScreens(private val all: ScreenStore, app: String) : ScreenSto
     override suspend fun deleteDraft(id: String, version: Long): Boolean = all.deleteDraft(out(id), version)
     override suspend fun notes(screen: String?): List<DraftNote> = if (screen != null) all.notes(out(screen)).map { it.copy(screen = screen) } else all.notes().filter { mine(it.screen) }.map { it.copy(screen = back(it.screen)) }
     override suspend fun addNote(note: DraftNote): Boolean = all.addNote(note.copy(screen = out(note.screen)))
+}
+
+private const val DAY = 86_400_000L
+
+/** What the dashboard of one app knows besides its screens: settings, activity and analytics. */
+internal class AppWorkspace(private val all: PortalStore, private val app: String) : WorkspaceStore {
+    override suspend fun load(part: String): WorkspaceStore.Saved? = all.get("workspace", "$app/$part")?.let { WorkspaceStore.Saved(it.version, it.data) }
+    override suspend fun save(part: String, before: Long, data: String): Boolean = all.put("workspace", "$app/$part", before, data)
+    override suspend fun append(source: String, at: Long, events: Int, data: String): Unit = all.addEntry(app, source, at, events, data)
+    override suspend fun entries(after: Long, since: Long): List<WorkspaceStore.Entry> = all.entries(app, after, since)
 }

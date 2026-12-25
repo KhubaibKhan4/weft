@@ -1,0 +1,35 @@
+# The portal with its database, and Caddy in front, which gets the https certificate by itself. See the guide, "Host the portal with Docker".
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: weft
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?Copy example.env to .env and choose a password}
+    volumes: ["db:/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U weft"], interval: 5s, retries: 20 }
+  portal:
+    build: ..
+    restart: unless-stopped
+    depends_on: { db: { condition: service_healthy } }
+    environment:
+      PORT: 8080
+      PORTAL_URL: https://${DOMAIN:-localhost}
+      DATABASE_URL: jdbc:postgresql://db/weft
+      DATABASE_USER: weft
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD}
+      PORTAL_SETUP_CODE: ${PORTAL_SETUP_CODE:-}
+      PORTAL_OPEN_SIGN_UP: ${PORTAL_OPEN_SIGN_UP:-}
+      TRANSLATE_URL: ${TRANSLATE_URL:-}
+      TRANSLATE_KEY: ${TRANSLATE_KEY:-}
+      AI_URL: ${AI_URL:-}
+      AI_MODEL: ${AI_MODEL:-}
+      AI_KEY: ${AI_KEY:-}
+  web:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [portal]
+    ports: ["80:80", "443:443"]
+    command: caddy reverse-proxy --from ${DOMAIN:-localhost} --to portal:8080
+    volumes: ["caddy:/data"]
+volumes: { db: {}, caddy: {} }

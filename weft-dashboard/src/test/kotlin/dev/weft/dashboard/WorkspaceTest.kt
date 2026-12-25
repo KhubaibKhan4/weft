@@ -7,6 +7,7 @@ import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.server.routing.*
 import io.ktor.server.testing.*
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
 import kotlin.test.*
 
@@ -58,6 +59,20 @@ class WorkspaceTest {
         assertContains(result, "Continue")
         assertFalse(result.contains("secret"))
         assertFalse(result.contains("unexpected"))
+    }
+
+    @Test fun libreTranslateAnswers() = runBlocking<Unit> {
+        var asked = ""; var answer = """{"translatedText":["Tee","Hallo {name}"]}"""
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/translate") { x -> asked = x.requestBody.readBytes().decodeToString(); x.sendResponseHeaders(200, 0); x.responseBody.use { it.write(answer.toByteArray()) } }; start()
+        }
+        try {
+            val translate = libreTranslate("http://127.0.0.1:${server.address.port}/", "k")
+            assertEquals(listOf("Tee", "Hallo {name}"), translate(listOf("Tea", "Hello {name}"), "en", "de-AT"))
+            val sent = Json.parseToJsonElement(asked).jsonObject; assertEquals("de", sent.str("target")); assertEquals("k", sent.str("api_key"))
+            answer = """{"translatedText":["only one"]}"""; assertFails { translate(listOf("Tea", "Hello"), "en", "de") }
+            answer = "not JSON"; assertFails { translate(listOf("Tea"), "en", "de") }
+        } finally { server.stop(0) }
     }
 
     @Test fun savingWhileTypingIsOneEntry() {

@@ -16,6 +16,38 @@ internal class Insights(private val clock: () -> Long = System::currentTimeMilli
     var log: AnalyticsLog? = null
         private set
 
+    /** Set when several servers share what they count. Then ids are hashed the same way on all of them. */
+    private var salt: String? = null
+    private val outbox = ArrayDeque<Hit>()
+    private fun hashed(value: String): String? = log?.fingerprint(value) ?: salt?.let { fingerprint(it, value) }
+
+    @Synchronized
+    fun share(salt: String) { check(log == null && rows.isEmpty()); this.salt = salt }
+    @Synchronized
+    fun waiting(): Boolean = outbox.isNotEmpty()
+    /** What the other servers do not have yet. [putBack] returns it if saving failed. */
+    @Synchronized
+    fun take(): List<Hit> = outbox.toList().also { outbox.clear() }
+    @Synchronized
+    fun putBack(hits: List<Hit>) { outbox.addAll(0, hits); while (outbox.size > 20000) outbox.removeFirst() }
+
+    /** Adds what other servers counted. */
+    @Synchronized
+    fun merge(hits: List<Hit>) {
+        val new = hits.filter { it.time >= clock() - 86400000 && (it.token.isEmpty() || tokens.add(it.token)) }; if (new.isEmpty()) return
+        val all = (rows + new).sortedBy { it.time }; rows.clear(); rows.addAll(all.takeLast(20000))
+        all.dropLast(rows.size).forEach { tokens.remove(it.token); dropped++ }
+        changes.value++
+    }
+    /** Takes over decisions from other servers. The one that was changed most often wins. */
+    @Synchronized
+    fun mergeTracked(entries: JsonArray) {
+        var changed = false
+        entries.map { it.jsonObject }.forEach { e -> val key = e.str("key"); if ((e.long("version") ?: 0) > (states[key]?.long("version") ?: 0)) { states.remove(key); states[key] = e; changed = true } }
+        while (states.size > 500) states.remove(states.keys.first())
+        if (changed) changes.value++
+    }
+
     @Synchronized
     fun attach(storage: AnalyticsLog) {
         check(log == null && rows.isEmpty())
@@ -57,14 +89,15 @@ internal class Insights(private val clock: () -> Long = System::currentTimeMilli
         val key = event.str("token")
         if (key.length > 100) refuse(400, "Invalid event token.")
         val raw = "${session.length}:$session:$key"
-        val token = if (key.isEmpty()) "" else log?.fingerprint("token:$raw") ?: raw
+        val token = if (key.isEmpty()) "" else hashed("token:$raw") ?: raw
         while (rows.isNotEmpty() && rows.first().time < now - 86400000) {
             tokens.remove(rows.removeFirst().token)
             dropped++
         }
         if (token in tokens) return false
-        val hit = Hit(now, log?.fingerprint("session:$session") ?: session, fields, latency, revenue, issue, token)
+        val hit = Hit(now, hashed("session:$session") ?: session, fields, latency, revenue, issue, token)
         log?.append(hit,rows)
+        if (salt != null) { outbox.addLast(hit); if (outbox.size > 20000) outbox.removeFirst() }
         if (token.isNotEmpty()) tokens.add(token)
         rows.addLast(hit)
         while (rows.size > 20000) {

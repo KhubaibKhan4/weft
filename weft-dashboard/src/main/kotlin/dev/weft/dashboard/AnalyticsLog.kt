@@ -9,6 +9,23 @@ import java.security.MessageDigest
 import java.util.Base64
 import java.util.UUID
 
+internal fun fingerprint(salt: String, value: String): String =
+    Base64.getUrlEncoder().withoutPadding().encodeToString(MessageDigest.getInstance("SHA-256").digest("$salt:$value".toByteArray()))
+
+internal fun encode(hit: Insights.Hit): String = buildJsonObject {
+    put("time",hit.time); put("session",hit.session); put("token",hit.token)
+    put("duration",hit.latency); put("revenue",hit.value); put("issue",hit.issue)
+    putJsonObject("dimensions") { hit.dimension.forEach { (key,value) -> put(key,value) } }
+}.toString()
+
+internal fun decode(line: String): Insights.Hit {
+    val item = Json.parseToJsonElement(line).jsonObject
+    val dimensions = item.getValue("dimensions").jsonObject.mapValues { it.value.jsonPrimitive.content }
+    require(dimensions.keys == Insights.dimensions.toSet())
+    return Insights.Hit(requireNotNull(item.long("time")),item.str("session"),dimensions,item.long("duration"),
+        item.long("revenue"),item.str("issue").ifBlank { null },item.str("token"))
+}
+
 /** Append one normalized event at a time. Owned by the synchronized Insights instance. */
 internal class AnalyticsLog(private val file: Path, workspace: String) {
     private val header = buildJsonObject {
@@ -20,10 +37,7 @@ internal class AnalyticsLog(private val file: Path, workspace: String) {
     var failed = false
         private set
 
-    fun fingerprint(value: String): String {
-        val hash = MessageDigest.getInstance("SHA-256").digest("$salt:$value".toByteArray())
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(hash)
-    }
+    fun fingerprint(value: String): String = fingerprint(salt, value)
 
     fun load(now: Long): List<Insights.Hit> {
         Files.createDirectories(file.parent)
@@ -34,25 +48,15 @@ internal class AnalyticsLog(private val file: Path, workspace: String) {
             salt = UUID.fromString(meta.str("salt")).toString()
             while (true) {
                 val line = reader.readLine() ?: break
-                val item = Json.parseToJsonElement(line).jsonObject
-                val time = requireNotNull(item.long("time"))
-                if (time < now - 86400000L) continue
-                val dimensions = item.getValue("dimensions").jsonObject.mapValues { it.value.jsonPrimitive.content }
-                require(dimensions.keys == Insights.dimensions.toSet())
-                retained.addLast(Insights.Hit(time,item.str("session"),dimensions,item.long("duration"),
-                    item.long("revenue"),item.str("issue").ifBlank { null },item.str("token")))
+                val hit = decode(line)
+                if (hit.time < now - 86400000L) continue
+                retained.addLast(hit)
                 if (retained.size > 20000) retained.removeFirst()
             }
         }
         rewrite(retained)
         return retained
     }
-
-    private fun encode(hit: Insights.Hit): String = buildJsonObject {
-        put("time",hit.time); put("session",hit.session); put("token",hit.token)
-        put("duration",hit.latency); put("revenue",hit.value); put("issue",hit.issue)
-        putJsonObject("dimensions") { hit.dimension.forEach { (key,value) -> put(key,value) } }
-    }.toString()
 
     private fun rewrite(rows: Collection<Insights.Hit>) {
         val tmp = Files.createTempFile(file.parent,"analytics",".tmp")

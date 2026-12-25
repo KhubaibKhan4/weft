@@ -36,15 +36,49 @@ public final class dev/weft/dashboard/DashboardWorkspace {
 	public synthetic fun <init> (Ljava/lang/String;Ljava/util/Map;Lkotlin/jvm/functions/Function2;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun capture (Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;)Z
 	public final fun configuration (Ljava/lang/String;Ljava/lang/String;J)Lkotlinx/serialization/json/JsonObject;
+	public final fun connect (Ldev/weft/dashboard/WorkspaceStore;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getEnvironments ()Ljava/util/Map;
 	public final fun getName ()Ljava/lang/String;
+	public final fun getPending ()Z
+	public final fun getSlackWebhook ()Ljava/lang/String;
 	public final fun notifyRelease (Ljava/lang/String;Ljava/lang/String;)V
 	public final fun persistAnalytics (Ljava/nio/file/Path;)V
 	public final fun persistConfiguration (Ljava/nio/file/Path;)V
 	public final fun persistOperations (Ljava/nio/file/Path;)V
+	public final fun refresh (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun setSlackWebhook (Ljava/lang/String;)V
+	public final fun sync (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class dev/weft/dashboard/WorkspaceKt {
+	public static final fun libreTranslate (Ljava/lang/String;Ljava/lang/String;)Lkotlin/jvm/functions/Function4;
+	public static synthetic fun libreTranslate$default (Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lkotlin/jvm/functions/Function4;
 	public static final fun screenGenerator (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lkotlin/jvm/functions/Function2;
+}
+
+public abstract interface class dev/weft/dashboard/WorkspaceStore {
+	public static final field Companion Ldev/weft/dashboard/WorkspaceStore$Companion;
+	public static final field KEEP I
+	public abstract fun append (Ljava/lang/String;JILjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun entries (JJLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun load (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun save (Ljava/lang/String;JLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class dev/weft/dashboard/WorkspaceStore$Companion {
+	public static final field KEEP I
+}
+
+public final class dev/weft/dashboard/WorkspaceStore$Entry {
+	public fun <init> (JLjava/lang/String;Ljava/lang/String;)V
+	public final fun getData ()Ljava/lang/String;
+	public final fun getId ()J
+	public final fun getSource ()Ljava/lang/String;
+}
+
+public final class dev/weft/dashboard/WorkspaceStore$Saved {
+	public fun <init> (JLjava/lang/String;)V
+	public final fun getData ()Ljava/lang/String;
+	public final fun getVersion ()J
 }
 

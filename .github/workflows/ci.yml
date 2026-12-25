@@ -33,6 +33,25 @@ jobs:
       - uses: actions/checkout@v7
       - run: node --test figma-plugin/test.js
 
+  portal-docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v6
+      - run: ./gradlew :portal-server:installDist
+      - name: Start it as the guide says
+        working-directory: portal-server/deploy
+        run: |
+          sed "s/^DATABASE_PASSWORD=.*/DATABASE_PASSWORD=$(openssl rand -hex 16)/" example.env > .env
+          docker compose up --build --detach --wait --wait-timeout 180
+          curl --insecure --fail --silent --retry 20 --retry-delay 2 --retry-all-errors https://localhost/api/me | tee /dev/stderr | grep -q '"setup":true'
+      - if: failure()
+        working-directory: portal-server/deploy
+        run: docker compose logs
+
   android-device:
     runs-on: ubuntu-latest
     timeout-minutes: 30

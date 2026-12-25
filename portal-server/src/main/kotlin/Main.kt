@@ -1,4 +1,5 @@
 import com.zaxxer.hikari.*
+import dev.weft.dashboard.*
 import dev.weft.portal.*
 import io.ktor.server.engine.*
 import io.ktor.server.netty.*
@@ -7,7 +8,8 @@ import kotlinx.coroutines.*
 
 /**
  * Settings come from the environment: `PORT`, `PORTAL_URL` (the address people use, with https), `PORTAL_SETUP_CODE`, `PORTAL_OPEN_SIGN_UP`,
- * and `DATABASE_URL` (`jdbc:postgresql://...`) with `DATABASE_USER` and `DATABASE_PASSWORD`.
+ * and `DATABASE_URL` (`jdbc:postgresql://...`) with `DATABASE_USER` and `DATABASE_PASSWORD`. Suggested translations need `TRANSLATE_URL`, the
+ * address of a LibreTranslate server, and perhaps `TRANSLATE_KEY`. Generated screens need `AI_URL`, `AI_MODEL` and `AI_KEY`.
  */
 fun main(): Unit = runBlocking {
     fun setting(name: String) = System.getenv(name)?.takeIf { it.isNotBlank() }
@@ -17,7 +19,9 @@ fun main(): Unit = runBlocking {
     else PostgresPortalStore(HikariDataSource(HikariConfig().apply { jdbcUrl = database; setting("DATABASE_USER")?.let { username = it }; setting("DATABASE_PASSWORD")?.let { password = it } })).also { it.createTables() }
 
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    val portal = Portal(store, url, scope, setupCode = setting("PORTAL_SETUP_CODE") ?: Portal.newCode(), openSignUp = setting("PORTAL_OPEN_SIGN_UP") == "true")
+    val portal = Portal(store, url, scope, setupCode = setting("PORTAL_SETUP_CODE") ?: Portal.newCode(), openSignUp = setting("PORTAL_OPEN_SIGN_UP") == "true",
+        translate = setting("TRANSLATE_URL")?.let { libreTranslate(it, setting("TRANSLATE_KEY")) },
+        generate = setting("AI_URL")?.let { screenGenerator(it, setting("AI_MODEL") ?: error("AI_MODEL is missing"), setting("AI_KEY") ?: error("AI_KEY is missing")) })
     // Without https, only this computer can reach it: passwords would be readable on the way.
     val server = embeddedServer(Netty, port = port, host = if (url.startsWith("https://")) "0.0.0.0" else "127.0.0.1") { routing { weftPortal(portal) } }
     Runtime.getRuntime().addShutdownHook(Thread { server.stop(500, 2_000); runBlocking { portal.flush() } })

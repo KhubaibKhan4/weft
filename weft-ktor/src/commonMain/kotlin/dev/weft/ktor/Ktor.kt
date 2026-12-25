@@ -210,6 +210,15 @@ public class PortalClient(
     public fun track(name: String): Unit = track(AnalyticsEvent(name, emptyMap(), "", 0))
     public fun report(problem: Problem): Unit = problems.report(problem)
 
+    /**
+     * Analytics, crash reports and the settings from the portal's **Remote config** and **In-app updates**. [platform] is `Android`, `iOS`,
+     * `Desktop` or `Web`. Make one each time the app starts, and only send events if the person agreed to it.
+     */
+    public fun services(
+        platform: String, build: Int, device: String = "Unknown", os: String = "Unknown",
+        source: String = "Unknown", campaign: String = "Unknown", country: String = "Unknown", network: String = "Unknown",
+    ): WeftAppClient = WeftAppClient(client, base, platform, build, device, os, source, campaign, country, network, ::headers)
+
     /** Sends what [track] collected now, for example when the app goes to the background. */
     public suspend fun send() {
         val events = waiting.getAndUpdate { emptyList() }; if (events.isEmpty()) return

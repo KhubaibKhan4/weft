@@ -20,6 +20,8 @@ internal data class App(
     val needsApproval: Boolean = false, val start: String? = null, val closed: Boolean = false, val at: Long = 0,
     /** User ids that get drafts, by the name someone gave them. */
     val testers: Map<String, String> = emptyMap(),
+    /** Hears about releases. Whoever has this address can write to the channel, so it never leaves the server. */
+    val slack: String? = null,
 )
 
 /**
@@ -42,10 +44,12 @@ public class Portal(
     /** Suggests translations. See [weftDashboard]. */
     private val translate: Translate? = null,
     /** How much work each guess at a password takes. Only tests should lower it. */
-    passwordRounds: Int = 600_000,
+    hashRounds: Int = 600_000,
+    /** Drafts a screen from a description, such as [screenGenerator]. */
+    private val generate: (suspend (String) -> String)? = null,
 ) {
     internal val url = url.trimEnd('/')
-    internal val accounts = Accounts(store, clock, passwordRounds)
+    internal val accounts = Accounts(store, clock, hashRounds)
 
     internal class Running(val rollouts: SavedRollouts, val screens: ScreenStore, val drafts: LiveDocuments, val workspace: DashboardWorkspace)
     private val running = ConcurrentHashMap<String, Running>(); private val starting = Mutex()
@@ -101,11 +105,16 @@ public class Portal(
     }
 
     internal suspend fun running(id: String): Running = running[id] ?: starting.withLock {
-        running[id] ?: Running(SavedRollouts(AppScreens(versions, id), clock = clock), AppScreens(store.screens, id), LiveDocuments(clock = clock), DashboardWorkspace(id)).also {
+        running[id] ?: DashboardWorkspace(id, generate = generate).let { w ->
+            Running(SavedRollouts(AppScreens(versions, id), clock = clock, onRollback = { screen, _ -> w.notifyRelease(screen, "Taken back, because too many people had a problem") }), AppScreens(store.screens, id), LiveDocuments(clock = clock), w)
+        }.also {
+            it.workspace.connect(AppWorkspace(store, id)); it.workspace.slackWebhook = app(id)?.slack
             it.rollouts.sync(); it.rollouts.follow(scope) { e -> System.err.println("Weft portal, $id: $e") }; running[id] = it
         }
     }
-    internal suspend fun dashboard(app: App): Dashboard = running(app.id).let { r ->
+    /** With what other servers saved until a few seconds ago. If the database does not answer, apps still get what this server knows. */
+    internal suspend fun workspace(app: App): Running = running(app.id).also { r -> r.workspace.slackWebhook = app.slack; quietly { r.workspace.refresh() } }
+    internal suspend fun dashboard(app: App): Dashboard = workspace(app).let { r ->
         val pictures = "$url/pictures/${app.id}/"
         Dashboard(r.rollouts, r.screens, linter, saveImage = { name, bytes -> store.savePicture(app.id, name, bytes); pictures + name },
             loadImage = { address -> if (address.startsWith(pictures)) store.picture(app.id, address.removePrefix(pictures)) else null }, goals = app.goals, facts = app.facts, needsApproval = app.needsApproval, translate = translate, workspace = r.workspace)
@@ -124,7 +133,8 @@ public class Portal(
         return true
     }
     /** Saves what was counted since the last time. Call it before the server stops. */
-    public suspend fun flush(): Unit = flushing.withLock {
+    public suspend fun flush() { running.values.forEach { r -> if (r.workspace.pending) quietly { r.workspace.sync() } }; saveCounts() }
+    private suspend fun saveCounts(): Unit = flushing.withLock {
         val now = waiting.keys.mapNotNull { k -> waiting.remove(k)?.let { k.first to k.second.copy(count = it) } }
         now.groupBy({ it.first }, { it.second }).forEach { (app, counts) ->
             try { store.addCounts(app, counts) } catch (e: Exception) { counts.forEach { waiting.merge(app to it.copy(count = 0), it.count, Long::plus) }; throw e }
@@ -132,7 +142,7 @@ public class Portal(
         val day = today().toString(); names.keys.removeIf { !it.endsWith(day) }
     }
     internal suspend fun events(app: String, days: Int): Pair<List<String>, List<EventCount>> {
-        flush(); val all = List(days) { today().minusDays((days - 1L) - it).toString() }
+        saveCounts(); val all = List(days) { today().minusDays((days - 1L) - it).toString() }
         return all to store.counts(app, all.first())
     }
 

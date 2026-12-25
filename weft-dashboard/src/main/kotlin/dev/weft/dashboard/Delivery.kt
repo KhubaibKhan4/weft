@@ -26,6 +26,16 @@ internal class Delivery {
     }
 
     @Synchronized
+    fun saved(): String = JsonArray(versions).toString()
+    /** Takes over what another server published. */
+    @Synchronized
+    fun replace(text: String) {
+        val restored = Json.parseToJsonElement(text).jsonArray.map { it.jsonObject }
+        require(restored.size in 1..20); restored.forEach { validate(it.getValue("entries").jsonArray); require(it.long("version") != null) }
+        versions = restored
+    }
+
+    @Synchronized
     fun history(): JsonObject = buildJsonObject { put("versions", JsonArray(versions)) }
 
     private fun validate(entries: JsonArray) {
@@ -78,11 +88,11 @@ internal class Delivery {
     }
 
     @Synchronized
-    fun resolve(subject: String, platform: String, build: Long): JsonObject {
+    fun resolve(subject: String?, platform: String, build: Long): JsonObject {
         val current = versions.first()
         val included = current.getValue("entries").jsonArray.map { it.jsonObject }.filter {
             (it.str("platform") == "All" || it.str("platform") == platform) &&
-                java.util.zip.CRC32().apply { update((it.str("key") + ":" + subject).encodeToByteArray()) }.value % 100 < it.long("percent")!!
+                (subject == null && it.long("percent") == 100L || subject != null && java.util.zip.CRC32().apply { update((it.str("key") + ":" + subject).encodeToByteArray()) }.value % 100 < it.long("percent")!!)
         }
         return buildJsonObject {
             put("version", current.long("version"))

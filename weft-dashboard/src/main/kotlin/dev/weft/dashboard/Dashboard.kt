@@ -174,7 +174,7 @@ public fun Route.weftDashboards(limits: Limits = Limits(), find: suspend (Applic
     }
     read("/api/delivery") { api, _ -> api.workspace.delivery.history() }
     write("/api/delivery", HttpMethod.Post, { it.canRelease }, 256000) { api, person, body ->
-        api.workspace.delivery.publish(body, person.name).also {
+        api.workspace.publish(body, person.name).also {
             api.workspace.record("", person.name, "Published app configuration v" + (body.long("version")!! + 1))
         }
     }
