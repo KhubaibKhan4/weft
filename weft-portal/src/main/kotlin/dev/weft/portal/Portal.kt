@@ -69,6 +69,21 @@ public class Portal(
 
     public suspend fun needsSetup(): Boolean = !accounts.any()
 
+    /**
+     * Fills a portal nobody uses yet, so an app in development works at once: the first account, one app called [app] whose copies use [key],
+     * and [screens], released to everyone. Returns false, and changes nothing, once there is an account.
+     *
+     * The password would be in your code, so only do this for a portal that other computers cannot reach.
+     */
+    public suspend fun prepare(email: String, password: String, app: String, key: String, screens: List<Document>): Boolean {
+        require(key.length in 8..200) { "The key needs 8 to 200 characters" }
+        if (!needsSetup()) return false
+        val owner = accounts.create(email, email.substringBefore('@'), password, first = true)
+        val made = edit(create(app, owner).id) { it.copy(key = key) }
+        running(made.id).let { r -> screens.forEach { r.rollouts.publish(it, by = owner.email) } }
+        return true
+    }
+
     // ---- Apps ----
     private class Kept(val app: App?, val at: Long); private val kept = ConcurrentHashMap<String, Kept>()
     internal suspend fun app(id: String): App? = store.get("app", id)?.let { Json.decodeFromString<App>(it.data) }

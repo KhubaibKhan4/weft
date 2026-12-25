@@ -1,0 +1,33 @@
+[versions]
+weft = "0.2.0"
+kotlin = "2.5.0"
+agp = "9.5.3"
+compose = "1.13.0"
+ktor = "3.6.3"
+
+[libraries]
+weft-server = { module = "io.github.khubaibkhan4:weft-server", version.ref = "weft" }
+weft-compose = { module = "io.github.khubaibkhan4:weft-compose", version.ref = "weft" }
+weft-ktor = { module = "io.github.khubaibkhan4:weft-ktor", version.ref = "weft" }
+weft-coil = { module = "io.github.khubaibkhan4:weft-coil", version.ref = "weft" }
+weft-portal = { module = "io.github.khubaibkhan4:weft-portal", version.ref = "weft" }
+weft-builder = { module = "io.github.khubaibkhan4:weft-builder", version.ref = "weft" }
+compose-material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "compose" }
+activity-compose = { module = "androidx.activity:activity-compose", version = "1.13.1" }
+ktor-client-okhttp = { module = "io.ktor:ktor-client-okhttp", version.ref = "ktor" }
+ktor-client-darwin = { module = "io.ktor:ktor-client-darwin", version.ref = "ktor" }
+ktor-server-netty = { module = "io.ktor:ktor-server-netty", version.ref = "ktor" }
+postgres-embedded = { module = "io.zonky.test:embedded-postgres", version = "2.2.3" }
+postgres-binaries = { module = "io.zonky.test.postgres:embedded-postgres-binaries-bom", version = "18.7.0" }
+postgres-mac = { module = "io.zonky.test.postgres:embedded-postgres-binaries-darwin-arm64v8", version = "18.7.0" }
+postgres-linux-arm = { module = "io.zonky.test.postgres:embedded-postgres-binaries-linux-arm64v8", version = "18.7.0" }
+hikari = { module = "com.zaxxer:HikariCP", version = "7.0.2" }
+slf4j-simple = { module = "org.slf4j:slf4j-simple", version = "2.0.20" }
+
+[plugins]
+kotlinMultiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
+kotlinJvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+composeCompiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+composeMultiplatform = { id = "org.jetbrains.compose", version.ref = "compose" }
+androidKmpLibrary = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }
+androidApplication = { id = "com.android.application", version.ref = "agp" }

@@ -87,6 +87,9 @@ from there to a running app in about 20 minutes.
 > 0.2.0 may not be on Maven Central yet. Until it is, clone this repository, run `./gradlew publishToMavenLocal`, and add
 > `mavenLocal()` to your repositories.
 
+The quickest way in is the [starter](starter/README.md): an app for Android and iOS, and a portal on your own computer to change its
+screens in. To add Weft to an app you have:
+
 ```kotlin
 // App, in commonMain
 implementation("io.github.khubaibkhan4:weft-compose:0.2.0")

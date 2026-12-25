@@ -230,6 +230,15 @@ class SessionTest {
         feed.emit(Patch(7, 8, listOf(PatchOp.Replace("", Node("hologram"))), "a")); runCurrent(); assertEquals(7, rev(), "unsupported parts are refused"); assertTrue("hologram" in problems.last())
         router.open("b"); runCurrent(); assertEquals(0, feed.subscriptionCount.value - (if (router.stack.value.last().route == "b") 1 else 0), "only the top screen listens"); router.back(); runCurrent(); assertEquals(7L, asked.last(), "catches up on return")
     }
+    @Test fun aLiveChangeIsStillThereWithoutANetwork() = runTest {
+        val storage = MemoryStorage(); var online = true
+        val loader = DocumentLoader { _, _ -> if (online) """{"id":"a","revision":1,"root":{"type":"text","props":{"text":"old"}}}""" else throw OfflineException() }
+        fun start(live: LiveSource?) = Router(DocumentRepository(loader, storage), "a", backgroundScope, WeftConfig(), live = live)
+        start { _, _, _ -> flowOf(Patch(1, 2, listOf(PatchOp.Replace("", Node("divider"))), "a")) }; runCurrent()
+        online = false; val again = start(null); runCurrent()
+        val shown = again.stack.value.last().status.value as ScreenStatus.Ready
+        assertEquals(Origin.Cache, shown.origin); assertEquals(2, shown.session.document.value.revision); assertEquals("divider", shown.session.document.value.root.type)
+    }
     @Test fun everyProblemOfAnOpenScreenNamesItsRevision() = runTest {
         val problems = mutableListOf<Problem>(); val sent = mutableListOf<ProblemReport>(); var reply: () -> String = { throw OfflineException() }; val feed = MutableSharedFlow<Patch>()
         val transport = object : Transport { override suspend fun send(request: HttpRequest) = HttpResponse(204, "").also { sent += ProblemReport.decode(request.body!!) } }

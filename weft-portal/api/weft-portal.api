@@ -37,6 +37,7 @@ public final class dev/weft/portal/Portal {
 	public final fun flush (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getSetupCode ()Ljava/lang/String;
 	public final fun needsSetup (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun prepare (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class dev/weft/portal/Portal$Companion {
