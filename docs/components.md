@@ -1,6 +1,6 @@
 # Components
 
-Generated from `Catalog.Default`: 109 components. `*` marks a required prop.
+Generated from `Catalog.Default`: 115 components. `*` marks a required prop.
 Every component also accepts the events `click`, `longPress`, `doubleClick`, `hoverStart`, `hoverEnd`, `appear` and `disappear`.
 
 | Component | What it does | Props | Events | Slots |
@@ -25,6 +25,7 @@ Every component also accepts the events `click`, `longPress`, `doubleClick`, `ho
 | `chart` | Line, area, bar, pie or donut chart. Series are {name, values, color}; pie uses `values` and `labels`. | `kind*` `series` `values` `labels` `height` `legend` `colors` |  |  |
 | `chatBubble` | Chat message. | `text` `mine` `name` `caption` |  |  |
 | `checkbox` | Checkbox. | `bind*` `label` `rules` `enabled` | `change` |  |
+| `checklist` | Tasks with a completion meter. Binds a list of checked values. | `bind*` `label` `rules` `enabled` `options*` | `change` `complete` |  |
 | `chips` | Selectable chips. Binds a value, or a list when `multiple`. | `bind*` `label` `rules` `enabled` `options*` `multiple` | `change` |  |
 | `choiceCards` | Large selectable options of {label, value, description, icon, trailing}. | `bind*` `label` `rules` `enabled` `options*` | `change` |  |
 | `choiceList` | Radio, checkbox or chip choices that always bind a list. Can filter long lists. | `bind*` `label` `rules` `enabled` `options*` `multiple` `style` `filterable` | `change` |  |
@@ -32,6 +33,7 @@ Every component also accepts the events `click`, `longPress`, `doubleClick`, `ho
 | `collapsingHeader` | Large title that shrinks as the content scrolls. | `title*` |  | `leading` `actions` |
 | `colorPicker` | Color swatches, plus a hue slider when `custom`. Binds a hex string. | `bind*` `label` `rules` `enabled` `colors` `custom` | `change` |  |
 | `column` | Vertical layout. | `spacing` `align` `arrange` `scroll` |  |  |
+| `comparisonBars` | Horizontal bars relative to the largest value. | `items*` `suffix` |  |  |
 | `confetti` | Burst of confetti when `trigger` changes to a truthy value. | `trigger*` `count` `height` `colors` | `finish` |  |
 | `countdown` | Live countdown to an epoch-millisecond time. | `until*` `format` `style` `color` | `finish` |  |
 | `datePicker` | Date input bound to a yyyy-MM-dd string. | `bind*` `label` `rules` `enabled` `placeholder` `min` `max` | `change` |  |
@@ -39,9 +41,10 @@ Every component also accepts the events `click`, `longPress`, `doubleClick`, `ho
 | `dateTimePicker` | Date and time bound to yyyy-MM-ddTHH:mm. | `bind*` `label` `rules` `enabled` `placeholder` `min` `max` | `change` |  |
 | `divider` | Separator line. | `color` `thickness` `vertical` |  |  |
 | `drawer` | Side menu over the content. `openBind` opens it; items are as in `bottomBar`. | `items*` `bind*` `openBind*` | `change` | `header` |
-| `dropdown` | Menu of options. | `bind*` `label` `rules` `enabled` `options*` `placeholder` | `change` |  |
+| `dropdown` | Menu of options. | `bind*` `label` `rules` `enabled` `options*` `placeholder` `searchable` `emptyText` | `change` |  |
 | `emptyState` | Placeholder for empty content. | `title*` `text` `icon` |  |  |
 | `fab` | Floating action button. | `icon*` `alt*` `text` | `click` |  |
+| `feedbackScale` | Numeric feedback from zero to a maximum of ten. | `bind*` `label` `rules` `enabled` `max` `low` `high` | `change` |  |
 | `filePicker` | Chooses a file or photo and uploads it as a form field. `bind` receives the server's answer. `accept` lists types such as image/png or image/*, separated by commas. `uploads` in expressions has the progress per path. | `url*` `bind*` `label` `rules` `enabled` `text` `accept` `maxBytes` `field` `offline` | `change` `error` |  |
 | `flipCard` | Two-sided card that turns when tapped. | `bind` | `change` | `front` `back` |
 | `flowColumn` | Column that wraps. | `spacing` `runSpacing` |  |  |
@@ -67,6 +70,7 @@ Every component also accepts the events `click`, `longPress`, `doubleClick`, `ho
 | `masonry` | Grid whose cells keep their own height. | `columns` `minCell` `spacing` `padding` |  |  |
 | `matrix` | Survey grid. Binds a map from row to the chosen option. | `bind*` `label` `rules` `enabled` `rows*` `options*` | `change` |  |
 | `menu` | Button with a popup menu: items of {label, value, icon, danger, enabled} or {divider: true}. | `items*` `text` `icon` `alt` | `select` |  |
+| `messageList` | Inbox that binds the IDs of read messages. | `bind*` `items*` `unreadOnly` `emptyText` `badge` | `change` `open` |  |
 | `navigationRail` | Side navigation for wide screens: items of {label, icon, value, badge}. | `items*` `bind*` | `change` | `header` |
 | `otp` | One-time code input. | `bind*` `label` `rules` `enabled` `length` | `complete` |  |
 | `pager` | Swipeable pages with dots. | `bind` `indicator` `autoMs` `spacing` `peek` | `change` |  |
@@ -81,6 +85,7 @@ Every component also accepts the events `click`, `longPress`, `doubleClick`, `ho
 | `radioGroup` | One of several options: strings or {label, value, description}. | `bind*` `label` `rules` `enabled` `options*` | `change` |  |
 | `rangeSlider` | Slider bound to [low, high]. | `bind*` `label` `rules` `enabled` `min` `max` `steps` | `change` |  |
 | `rating` | Star rating. Interactive when bound. | `value` `bind` `max` `size` `color` | `change` |  |
+| `releaseNotes` | Expandable release highlights. | `title*` `version` `items*` `preview` `more` `less` |  |  |
 | `reorderable` | Long-press to drag rows into a new order. Bind the list the children repeat over. | `bind*` `spacing` | `change` |  |
 | `richText` | Styled spans of {text, bold, italic, color, size, underline, strike, code, event}. A span with an event is tappable. | `spans*` `style` `align` | `span` |  |
 | `row` | Horizontal layout. | `spacing` `align` `arrange` `scroll` |  |  |
@@ -112,5 +117,6 @@ Every component also accepts the events `click`, `longPress`, `doubleClick`, `ho
 | `topBar` | Screen title bar. | `title*` `subtitle` `color` `centered` |  | `leading` `actions` |
 | `tree` | Expandable tree of {label, value, icon, children}. | `items*` `bind` `expanded` | `select` |  |
 | `typewriter` | Text that types itself. Growing text continues where it was. | `text*` `charMs` `style` `color` | `finish` |  |
+| `updateCard` | An update callout with an optional later action. | `title*` `message*` `action` `dismiss` `required` | `update` `later` |  |
 | `video` | Video in the app's player, or a poster that opens the link. | `url*` `poster` `title` `ratio` |  |  |
 | `zoomable` | Pinch or double-tap to zoom. | `max` |  |  |

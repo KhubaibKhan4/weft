@@ -18,8 +18,16 @@ dependencies {
     testImplementation(kotlin("test"))
     testImplementation(libs.ktor.server.test)
     testImplementation(libs.ktor.server.netty)
+    testImplementation(libs.ktor.server.sse)
     testRuntimeOnly(libs.slf4j.simple)
 }
+
+// Share the sample signing fixture without pulling the JVM 21 sample application into the JVM 17 dashboard.
+val demoSigner by tasks.registering(Sync::class) {
+    from(rootProject.file("sample-server/src/main/kotlin/sample/server/Signer.kt"))
+    into(layout.buildDirectory.dir("generated/demoSigner"))
+}
+kotlin.sourceSets.named("test") { kotlin.srcDir(demoSigner) }
 
 // The demo needs the builder; the tests should not wait for it.
 val demo = configurations.create("demo") { isCanBeConsumed = false; isTransitive = false }
@@ -28,9 +36,16 @@ dependencies { demo(project(":weft-builder")) }
 
 tasks.test { useJUnitPlatform() }
 
+// Keep the running demo independent of jars rewritten by a test or incremental compile.
+val demoHome = layout.buildDirectory.dir("demo-runtime")
+val stageDemo = tasks.register<Sync>("stageDemo") {
+    from(sourceSets.test.get().runtimeClasspath, demo)
+    into(demoHome)
+}
 tasks.register<JavaExec>("demo") {
     group = "application"
     description = "Opens a dashboard with sample screens on http://localhost:8790/weft/"
     mainClass = "dev.weft.dashboard.DemoKt"
-    classpath(sourceSets.test.get().runtimeClasspath, demo)
+    dependsOn(stageDemo)
+    classpath(demoHome, fileTree(demoHome) { include("*.jar") })
 }

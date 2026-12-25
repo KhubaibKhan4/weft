@@ -9,6 +9,11 @@ import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import io.ktor.utils.io.*
 import kotlinx.io.readByteArray
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.drop
 import kotlinx.serialization.json.*
 
 /** Someone who may open the dashboard. Everyone can look. [name] goes into the history. */
@@ -50,6 +55,21 @@ public fun Route.weftDashboard(
     goals: List<String> = emptyList(),
     user: suspend (ApplicationCall) -> DashboardUser?,
 ) {
+    weftDashboard(DashboardWorkspace("Workspace"), rollouts, store, linter, limits, saveImage, loadImage, goals, user)
+}
+
+/** As above, with named environments, team activity and optional integrations. */
+public fun Route.weftDashboard(
+    workspace: DashboardWorkspace,
+    rollouts: SavedRollouts,
+    store: ScreenStore,
+    linter: Linter = Linter(),
+    limits: Limits = Limits(),
+    saveImage: (suspend (name: String, bytes: ByteArray) -> String)? = null,
+    loadImage: (suspend (url: String) -> ByteArray?)? = null,
+    goals: List<String> = emptyList(),
+    user: suspend (ApplicationCall) -> DashboardUser?,
+) {
     val api = DashboardApi(rollouts, store, linter, limits, saveImage, loadImage != null, goals)
 
     suspend fun RoutingContext.signedIn(): DashboardUser? {
@@ -71,15 +91,102 @@ public fun Route.weftDashboard(
                 val bytes = call.receiveChannel().readRemaining(maxBytes + 1).readByteArray()
                 if (bytes.size > maxBytes) refuse(413, "This is too large. The most is ${maxBytes / 1_000_000} MB.")
                 val body = try { if (bytes.isEmpty()) JsonObject(emptyMap()) else Json.parseToJsonElement(bytes.decodeToString()).jsonObject } catch (_: IllegalArgumentException) { refuse(400, "This request is not valid JSON.") }
-                work(person, body)
+                work(person, body).also {
+                    val screen = call.parameters["id"]
+                    val operation = path.substringAfter("{id}/", "")
+                    if (screen != null && operation != "notes") {
+                        val action = when (operation) {
+                            "draft" -> if (method == HttpMethod.Put) "Saved draft" else "Discarded draft"
+                            "release" -> "Released version"
+                            "percent" -> "Changed rollout share"
+                            "finish" -> "Completed rollout"
+                            "restore" -> "Restored revision " + body.long("revision")
+                            "rollback" -> "Rolled back"
+                            "plan" -> "Scheduled release"
+                            "plan/end" -> "Ended plan"
+                            "plan/cancel" -> "Cancelled plan"
+                            else -> operation
+                        }
+                        workspace.record(screen, person.name, action)
+                        if (operation != "draft") workspace.notifyRelease(screen, action)
+                    }
+                }
             }
         }
     }
 
+    // Send invalidation signals only. Data requests authenticate again and use the dashboard filters.
+    get("/api/insights/live") {
+        signedIn() ?: return@get
+        call.response.headers.append("X-Accel-Buffering", "no")
+        call.respondTextWriter(ContentType.Text.EventStream) {
+            write("retry: 1500\n: connected\n\n")
+            flush()
+            // Periodically end the response so EventSource reconnects and rechecks authentication.
+            withTimeoutOrNull(60000) {
+                workspace.insights.changes.drop(1).collect {
+                    write("data: refresh\n\n")
+                    flush()
+                    delay(850)
+                }
+            }
+        }
+    }
+    read("/api/insights") {
+        val query = call.request.queryParameters
+        val filters = listOf("build", "platform", "screen", "source", "device", "country", "campaign", "os", "network", "revision").associateWith { query[it].orEmpty() }
+        val steps = query.getAll("step") ?: listOf("screen_view", "tap", "purchase")
+        if (steps.size !in 2..5 || steps.any { it.length !in 1..64 || !SAFE.matches(it) }) refuse(400, "Invalid funnel.")
+        workspace.insights.snapshot(query["minutes"]?.toIntOrNull() ?: 60, filters, steps)
+    }
+    write("/api/issues", HttpMethod.Post, { it.canEdit || it.canRelease }, 2048) { person, body ->
+        val item = workspace.insights.triage(body.str("key"),body.str("status"),body.long("last"),
+            body.long("version") ?: 0,body.str("priority").ifBlank { null },body.str("assignment"),person.name)
+        workspace.record("", person.name, listOf(item.str("key"),item.str("status"),item.str("priority"),item.str("owner"))
+            .filter(String::isNotEmpty).joinToString(" · "))
+        buildJsonObject {}
+    }
+    read("/api/delivery") { workspace.delivery.history() }
+    write("/api/delivery", HttpMethod.Post, { it.canRelease }, 256000) { person, body ->
+        workspace.delivery.publish(body, person.name).also {
+            workspace.record("", person.name, "Published app configuration v" + (body.long("version")!! + 1))
+        }
+    }
+    write("/api/screens/{id}/restore", HttpMethod.Post, { it.canRelease }) { person, body ->
+        api.restore(id(), body, person)
+    }
+    read("/api/workspace") {
+        buildJsonObject {
+            put("workspace", workspace.details())
+            rollouts.guard?.let { rule ->
+                putJsonObject("guard") { put("rate", rule.maxFailing); put("minimum", rule.minFailing) }
+            }
+        }
+    }
+    write("/api/screens/{id}/notes", HttpMethod.Post, { it.canEdit || it.canRelease }, 8192L) { person, body ->
+        val note = (body["note"] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
+        if (note.length !in 1..1000) refuse(400, "Write a note of up to 1,000 characters.")
+        val screen = id()
+        if (store.load(screen) == null && store.draft(screen) == null) refuse(404, "Screen not found.")
+        workspace.record(screen, person.name, "Left a note", note)
+        buildJsonObject {}
+    }
+    write("/api/generate", HttpMethod.Post, { it.canEdit }, 16384L) { _, body ->
+        val generate = workspace.generate ?: refuse(503, "No generator configured.")
+        val prompt = (body["prompt"] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
+        if (prompt.length !in 1..2000) refuse(400, "Describe a screen in up to 2,000 characters.")
+        api.generated(generate(prompt))
+    }
     read("/api/screens") { api.list(it) }
     read("/api/screens/{id}") { api.screen(id()) }
     read("/api/screens/{id}/versions/{revision}") { api.version(id(), call.parameters["revision"]?.toLongOrNull()) }
-    write("/api/import", HttpMethod.Post, { it.canEdit }, MAX_IMPORT) { person, body -> api.import(body, person) }
+    write("/api/import", HttpMethod.Post, { it.canEdit }, MAX_IMPORT) { person, body ->
+        api.import(body, person).also { result ->
+            (result["screens"] as? JsonArray)?.forEach {
+                if (it.jsonObject.str("saved") == "true") workspace.record(it.jsonObject.str("id"), person.name, "Imported Figma draft")
+            }
+        }
+    }
     write("/api/picture", HttpMethod.Post, { it.canEdit }, MAX_PICTURE * 4L / 3 + 1_000) { _, body -> api.picture(body) }
     // Only changes the text it was given. The page puts the result into the builder, where it can be undone, and saves it like any other change.
     write("/api/wiring", HttpMethod.Post, { it.canEdit }) { _, body -> api.wire(body) }
@@ -153,4 +260,37 @@ private suspend fun RoutingContext.answer(work: suspend () -> JsonObject) {
         e.status to buildJsonObject { put("error", e.message); if (e.issues.isNotEmpty()) putJsonArray("issues") { e.issues.forEach { add(it.message) } } }
     }
     call.respondText(body.toString(), ContentType.Application.Json, HttpStatusCode.fromValue(status))
+}
+
+
+/** Mount on an app route separate from the staff dashboard. Authenticate with app credentials, never a dashboard cookie. */
+public fun Route.weftAppServices(
+    workspace: DashboardWorkspace,
+    identify: suspend (ApplicationCall) -> String?,
+) {
+    post("/events") {
+        call.response.headers.append(HttpHeaders.CacheControl, "no-store")
+        val subject = identify(call)?.takeIf { it.isNotBlank() && it.length <= 160 }
+            ?: return@post call.respond(HttpStatusCode.Unauthorized)
+        answer {
+            if (call.request.headers["Weft-App"] != "1") refuse(403, "Missing app header.")
+            val bytes = call.receiveChannel().readRemaining(8193).readByteArray()
+            if (bytes.size > 8192) refuse(413, "Event too large.")
+            val event = try { Json.parseToJsonElement(bytes.decodeToString()).jsonObject }
+                catch (_: IllegalArgumentException) { refuse(400, "Invalid event.") }
+            val session = event.str("session")
+            if (session.length !in 1..64 || !SAFE.matches(session)) refuse(400, "Invalid session token.")
+            val accepted = withContext(Dispatchers.IO) { workspace.ingest("${subject.length}:$subject:$session", event) }
+            buildJsonObject { put("accepted", accepted) }
+        }
+    }
+    get("/config") {
+        call.response.headers.append(HttpHeaders.CacheControl, "no-store")
+        val subject = identify(call)?.takeIf { it.isNotBlank() && it.length <= 160 }
+            ?: return@get call.respond(HttpStatusCode.Unauthorized)
+        answer {
+            val build = call.request.queryParameters["build"]?.toLongOrNull()?.takeIf { it >= 0 } ?: refuse(400, "Invalid build.")
+            workspace.configuration(subject, call.request.queryParameters["platform"].orEmpty(), build)
+        }
+    }
 }

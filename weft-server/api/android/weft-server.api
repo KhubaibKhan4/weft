@@ -405,6 +405,7 @@ public final class dev/weft/server/SavedRollouts {
 	public static synthetic fun finish$default (Ldev/weft/server/SavedRollouts;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun follow-8Mi8wO0 (Lkotlinx/coroutines/CoroutineScope;JLkotlin/jvm/functions/Function1;)Lkotlinx/coroutines/Job;
 	public static synthetic fun follow-8Mi8wO0$default (Ldev/weft/server/SavedRollouts;Lkotlinx/coroutines/CoroutineScope;JLkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lkotlinx/coroutines/Job;
+	public final fun getGuard ()Ldev/weft/server/RolloutGuard;
 	public final fun getScreens ()Ljava/util/List;
 	public final fun history (Ljava/lang/String;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun history$default (Ldev/weft/server/SavedRollouts;Ljava/lang/String;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;

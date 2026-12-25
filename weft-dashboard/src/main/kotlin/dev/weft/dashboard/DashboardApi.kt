@@ -47,6 +47,7 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
             put("id", id); put("version", saved?.version ?: 0); put("components", components); put("pictures", loadsImages); put("uploads", saveImage != null); putJsonArray("goals") { goals.forEach { add(it) } }
             // What someone would change next: the newest version that is out.
             (saved?.next?.document ?: saved?.plan?.takeIf { it.back == null }?.document ?: saved?.published)?.let { put("text", text(it)) }
+            saved?.published?.let { put("liveText", text(it)) }
             put("published", saved?.published?.revision)
             rollouts.status(id)?.let { put("rollout", rollout(it)) }
             saved?.plan?.let { put("plan", plan(it)) }
@@ -68,6 +69,24 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
         val draft = ScreenDraft(id, text, user.name, System.currentTimeMillis(), body.number("version") + 1)
         if (!store.saveDraft(draft)) refuse(409, conflict(id))
         return buildJsonObject { put("version", draft.version) }
+    }
+
+    fun generated(raw: String): JsonObject {
+        if (raw.length > limits.maxPayloadChars) refuse(413, "Generated screen is too large.")
+        val generated = decoded(raw.trim().removePrefix("```json").removeSuffix("```").trim())
+        // Treat model output as an untrusted layout. Do not carry actions, timers, or data sources into the builder.
+        fun layout(node: Node): Node {
+            if (node.type !in setOf("column", "row", "text", "button")) refuse(422, "The generator returned an unsupported component.")
+            fun fields(values: JsonObject, keys: Set<String>) = JsonObject(values.filter { (key, value) ->
+                key in keys && value is JsonPrimitive
+            })
+            return Node(node.type, props = fields(node.props, setOf("text", "style", "spacing", "scroll")),
+                modifier = fields(node.modifier, setOf("padding", "fillWidth")), children = node.children.map(::layout))
+        }
+        val document = Document("generated", layout(generated.root))
+        val errors = linter.lint(document).filter { it.severity == Severity.Error }
+        if (errors.isNotEmpty()) refuse(422, "Generated screen needs changes. Try a simpler prompt.", errors)
+        return buildJsonObject { put("text", text(document)) }
     }
 
     private fun decoded(text: String) = try { Document.decode(text, limits) } catch (e: WeftException) { refuse(422, "Fix the JSON first: ${e.message}") }
@@ -102,6 +121,25 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
         val errors = linter.lint(document).filter { it.severity == Severity.Error }
         if (errors.isNotEmpty()) refuse(422, "Fix the errors in the draft first.", errors)
         return draft to document
+    }
+
+    /** Restore only a revision that was actually published. Keep the current draft and push policy. */
+    suspend fun restore(id: String, body: JsonObject, user: DashboardUser): JsonObject {
+        val saved = current(id, body) ?: refuse(404, "Screen not found.")
+        if (saved.next != null || saved.plan != null) refuse(409, "Finish the rollout or scheduled release first.")
+        val revision = body.number("revision")
+        val old = rollouts.history(id, 1000).firstOrNull {
+            it.action in setOf("publish", "finish", "restore") && it.document?.revision == revision
+        }?.document ?: refuse(404, "This published revision is no longer available.")
+        val now = System.currentTimeMillis()
+        if (old.expiresAt?.let { it <= now } == true) refuse(422, "This document has expired.")
+        val restored = old.copy(revision = maxOf(now, saved.published.revision + 1))
+        val errors = linter.lint(restored).filter { it.severity == Severity.Error }
+        if (errors.isNotEmpty()) refuse(422, "This revision is no longer compatible.", errors)
+        if (!store.save(saved.copy(published = restored, version = saved.version + 1),
+                ScreenEvent(id, "restore", user.name, now, revision.toString(), restored))) refuse(409, "Screen changed. Refresh before restoring.")
+        rollouts.sync()
+        return DONE
     }
 
     suspend fun release(id: String, body: JsonObject, user: DashboardUser): JsonObject {

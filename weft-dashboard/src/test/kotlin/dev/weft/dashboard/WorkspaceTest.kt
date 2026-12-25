@@ -1,0 +1,71 @@
+package dev.weft.dashboard
+
+import dev.weft.core.*
+import dev.weft.server.*
+import io.ktor.client.request.*
+import io.ktor.client.statement.*
+import io.ktor.http.*
+import io.ktor.server.routing.*
+import io.ktor.server.testing.*
+import kotlinx.serialization.json.*
+import kotlin.test.*
+
+class WorkspaceTest {
+    @Test fun workspacePermissionsAndIsolation() = testApplication {
+        val dev = MemoryScreenStore()
+        val live = MemoryScreenStore()
+        val releases = SavedRollouts(dev, RolloutGuard(0.12, 7))
+        releases.publish(document("home") { content { text("Original") } })
+        val config = DashboardWorkspace("Dev", generate = { prompt ->
+            if (prompt == "invalid") "invalid" else """{"id":"sample","root":{"type":"text","props":{"text":"Hello"}}}"""
+        })
+        routing {
+            route("/dev") { weftDashboard(config, releases, dev) { DashboardUser("Ann", it.request.headers["Editor"] != null) } }
+            route("/live") { weftDashboard(SavedRollouts(live), live) { DashboardUser("Reader") } }
+        }
+        suspend fun send(path: String, body: String, editor: Boolean = true) = client.post("/dev/api/$path") {
+            header("Weft-Dashboard", "1")
+            if (editor) header("Editor", "yes")
+            setBody(body)
+        }
+        val note = """{"note":"Check the headline"}"""
+        assertEquals(403, send("screens/home/notes", note, false).status.value)
+        assertEquals(404, send("screens/unknown/notes", note).status.value)
+        assertEquals(200, send("screens/home/notes", note).status.value)
+        val response = client.get("/dev/api/workspace").bodyAsText()
+        assertContains(response, "Check the headline")
+        assertEquals(7, Json.parseToJsonElement(response).jsonObject.getValue("guard").jsonObject.getValue("minimum").jsonPrimitive.int)
+        assertFalse(client.get("/live/api/workspace").bodyAsText().contains("headline"))
+        assertEquals(404, client.get("/live/api/screens/home").status.value)
+        assertContains(client.get("/dev/api/screens/home").bodyAsText(), "liveText")
+        val prompt = """{"prompt":"welcome"}"""
+        assertEquals(403, send("generate", prompt, false).status.value)
+        assertEquals(422, send("generate", """{"prompt":"invalid"}""").status.value)
+        assertContains(send("generate", prompt).bodyAsText(), "Hello")
+        assertNull(dev.draft("sample"))
+    }
+
+    @Test fun generatedLayoutsDropBehavior() {
+        val store = MemoryScreenStore()
+        val api = DashboardApi(SavedRollouts(store), store, Linter(), Limits(), null)
+        val input = document("remote") {
+            state("secret", 123)
+            content { column { text("Title"); button("Continue") { onClick { toast("unexpected") } } } }
+        }
+        val result = api.generated(input.encode()).getValue("text").jsonPrimitive.content
+        assertContains(result, "Continue")
+        assertFalse(result.contains("secret"))
+        assertFalse(result.contains("unexpected"))
+    }
+
+    @Test fun boundedActivityAndPrivateSettings() {
+        val workspace = DashboardWorkspace("Dev", slackWebhook = "https://hooks.slack.com/services/private")
+        repeat(205) { workspace.record("screen", "name", "action", it.toString()) }
+        val response = workspace.details()
+        assertFalse(response.toString().contains("private"))
+        val events = response.getValue("events").jsonArray
+        assertEquals(200, events.size)
+        assertEquals("204", events.first().jsonObject.getValue("note").jsonPrimitive.content)
+        assertFailsWith<IllegalArgumentException> { DashboardWorkspace("Dev", mapOf("Dev" to "//external/")) }
+    }
+}

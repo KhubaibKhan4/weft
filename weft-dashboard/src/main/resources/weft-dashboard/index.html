@@ -6,34 +6,186 @@
   <title>Weft dashboard</title>
   <link rel="icon" href="logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="dashboard.css">
+  <link rel="stylesheet" href="studio.css">
 </head>
 <body>
   <header>
-    <a href="#/" class="home"><img src="logo.svg" alt="" width="28" height="28">Screens</a>
+    <a href="#/" class="home"><img src="logo.svg" alt="" width="28" height="28">Weft</a>
+    <select id="environment" aria-label="Environment" hidden></select>
     <h1 id="title"></h1>
     <span id="saved" role="status"></span>
+    <button id="commands" title="Quick open (⌘ K or Ctrl K)" aria-label="Quick open"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15L22 22"/></svg>Quick open <kbd>⌘ K</kbd></button>
+    <select id="theme" aria-label="Color theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
+    <button id="inbox" hidden>Inbox</button>
     <span id="person"></span>
   </header>
   <p id="notice" role="alert" hidden></p>
-  <main id="list" hidden></main>
+  <main id="list" hidden>
+    <div id="dock" role="group" aria-label="Quick navigation">
+      <button id="more" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>More</button>
+    </div>
+    <dialog id="mobile-menu" aria-label="Workspace menu">
+      <div class="row"><strong>Workspace</strong><button id="close-menu">Close</button></div>
+      <div id="mobile-account" class="row"></div>
+    </dialog>
+    <nav aria-label="Workspace">
+      <small>Workspace</small>
+      <button aria-pressed="true" data-view="library">Screens</button>
+      <button aria-pressed="false" data-view="agenda">Releases</button>
+      <button aria-pressed="false" data-view="analytics">Analytics</button>
+      <button aria-pressed="false" data-view="quality">Crash reports</button>
+      <button aria-pressed="false" data-view="experiments">A/B tests</button>
+      <small>App delivery</small>
+      <button aria-pressed="false" data-view="config">Remote config</button>
+      <button aria-pressed="false" data-view="updates">In-app updates</button>
+      <button aria-pressed="false" data-view="messages">Notifications</button>
+      <small>Team</small>
+      <button aria-pressed="false" data-view="activity">Activity</button>
+      <button aria-pressed="false" data-view="settings">Settings</button>
+      <small>Collections</small>
+      <button data-collection="favorites" aria-pressed="false">Favorites</button>
+      <button data-collection="mine" aria-pressed="false">My drafts</button>
+      <button data-collection="recent" aria-pressed="false">Recently opened</button>
+    </nav>
+    <div class="overview"><div><small id="scope">WORKSPACE</small><h2 id="heading">Screen library</h2></div>
+      <div id="creation" class="row"></div>
+    </div>
+    <div id="library">
+    <div id="metrics" role="group" aria-label="Filter screens"></div>
+
+    <div class="row tools">
+      <input id="query" type="search" placeholder="Search screens or draft authors" aria-label="Search screens or draft authors">
+      <select id="order" aria-label="Sort screens">
+        <option value="name">Name A–Z</option>
+        <option value="recent">Newest drafts first</option>
+        <option value="issues">Most affected users first</option>
+        <option value="next">Next scheduled change</option>
+      </select>
+      <button id="reset-list" type="button">Reset</button>
+    </div>
+    <div class="listbar row">
+      <span id="matches" role="status" class="soft"></span>
+      <button id="export-list">Export CSV</button>
+      <button id="layout" aria-pressed="false">Grid view</button>
+    </div>
+    <ul id="results" hidden></ul>
+    </div>
+    <div id="telemetry" hidden>
+      <div class="row tools" id="segments">
+        <select id="range" aria-label="Time range">
+          <option value="5">Last 5 minutes</option><option value="15">Last 15 minutes</option>
+          <option value="60" selected>Last hour</option><option value="360">Last 6 hours</option><option value="1440">Last day</option>
+        </select>
+        <button id="filter-toggle" aria-expanded="false" aria-controls="platform build screen-filter source country campaign device os network revision clear-segments">Filters</button>
+        <select id="platform" aria-label="Platform"></select><select id="build" aria-label="App build"></select>
+        <select id="screen-filter" aria-label="Screen"></select><select id="source" aria-label="Acquisition source"></select>
+        <select id="country" aria-label="Country"></select><select id="campaign" aria-label="Campaign"></select>
+        <select id="device" aria-label="Device model"></select>
+        <select id="os" aria-label="Operating system"></select><select id="network" aria-label="Network"></select>
+        <select id="revision" aria-label="Screen revision"></select>
+        <button id="clear-segments">Reset filters</button>
+      </div>
+      <div class="row tickline">
+        <span id="stream-state" class="soft"></span>
+        <button id="pause-stream">Pause</button><button id="report-export">Export CSV</button>
+      </div>
+      <div id="pulse"></div>
+    </div>
+    <div id="analytics" hidden>
+      <article id="funnel-card">
+        <h3>Conversion funnel</h3>
+        <p class="soft">Sessions completing these steps in order within the selected window.</p>
+        <div id="funnel-inputs" class="row tools">
+          <select id="step0" aria-label="First event"></select>
+          <select id="step1" aria-label="Second event"></select>
+          <select id="step2" aria-label="Final event"></select>
+        </div>
+        <div id="funnel-bars"></div>
+      </article>
+      <div id="audience"></div>
+      <h3>Rollout results across all audiences</h3>
+      <div id="rollout-charts"></div>
+    </div>
+    <div id="quality" hidden>
+      <section class="card">
+        <h3>Compare builds</h3>
+        <div class="row tools" id="compare-options">
+          <label>Baseline <select id="base-build"></select></label>
+          <label>Candidate <select id="next-build"></select></label>
+        </div>
+        <div id="build-delta"></div>
+      </section>
+      <div class="row tools">
+        <input type="search" id="issue-search" placeholder="Find an issue, device or screen" aria-label="Search issues">
+        <select id="issue-status" aria-label="Issue status"><option value="">All statuses</option><option>Open</option><option>Investigating</option><option>Resolved</option></select>
+      </div>
+      <div id="issue-list"></div><div id="backlog"></div>
+    </div>
+    <div id="experiments" hidden></div>
+    <div id="config" hidden></div>
+    <div id="updates" hidden></div>
+    <div id="messages" hidden></div>
+    <div id="agenda" hidden></div>
+    <div id="activity" hidden>
+      <div class="row tools"><input id="event-filter" type="search" placeholder="Search events, people or notes" aria-label="Search activity">
+        <select id="event-kind" aria-label="Event type"><option value="all">All events</option><option value="notes">Notes</option><option value="draft">Draft changes</option><option value="other">Other events</option></select>
+        <select id="event-order" aria-label="Activity order"><option value="desc">Newest first</option><option value="asc">Oldest first</option></select>
+        <button id="event-export">Export CSV</button>
+      </div>
+      <div id="feed"></div>
+    </div>
+    <div id="settings" hidden>
+      <article><h3>Preferences on this device</h3>
+        <label>Analytics refresh <select id="frequency"><option value="2">Live + 2s fallback</option><option value="5">5 seconds</option><option value="15">15 seconds</option><option value="60">1 minute</option></select></label>
+        <label><input type="checkbox" id="compact"> Compact library rows</label>
+        <label><input type="checkbox" id="alerts"> Show unread activity in the header</label>
+        <button id="clear-recent">Clear recently opened</button>
+      </article>
+      <div id="server-settings"></div>
+    </div>
+    <p class="soft" id="sync">Loading…</p>
+  </main>
   <main id="screen" hidden>
+    <div id="screen-switch"><a href="#/">‹ Screens</a>
+      <button aria-pressed="true" id="edit-mode">Builder</button>
+      <button aria-pressed="false" id="release-mode">Release</button>
+    </div>
     <iframe id="builder" title="Builder"></iframe>
     <aside aria-label="Release, connections and history">
+      <section class="row"><button id="compare">Compare versions</button><button id="copy-screen">Duplicate</button></section>
+      <section class="row"><button id="download">Save JSON</button><button id="share-link">Copy link</button></section>
       <section id="running" hidden></section>
       <section id="draft"></section>
       <section id="connect" hidden></section>
       <section id="languages" hidden></section>
+      <section><h2>Team notes</h2><div id="notes"></div><button id="add-note">Add note</button></section>
       <section><h2>History</h2><ol id="history"></ol></section>
     </aside>
   </main>
+  <dialog id="palette" aria-label="Quick open">
+    <input id="jump" type="search" placeholder="Find a screen or command…" aria-label="Find a screen or command" autofocus>
+    <div id="choices"></div>
+  </dialog>
+  <dialog id="phones" aria-labelledby="phone-title">
+    <div class="overview"><h2 id="phone-title">Compare versions</h2><button id="close-phones">Close</button></div>
+    <div class="row" id="versions">
+      <select id="before" aria-label="Original version"></select>
+      <select id="after" aria-label="Updated version"></select>
+      <button id="diff" aria-pressed="false">Show changes</button>
+    </div>
+    <p id="compare-error" role="alert"></p>
+    <div id="changes" hidden></div>
+    <div id="pair"></div>
+  </dialog>
   <dialog id="ask" aria-labelledby="ask-title">
     <form method="dialog"><h2 id="ask-title"></h2><p id="ask-text"></p><div class="row"><button id="ask-yes" value="yes" class="primary"></button><button value="no">Cancel</button></div></form>
   </dialog>
   <dialog id="import" aria-labelledby="import-title">
     <h2 id="import-title">Import from Figma</h2>
-    <p>In Figma, select your screens and run the Weft plugin. Press <b>Copy for Weft</b> and paste here, or choose the file you saved.</p>
+    <p>In Figma, select your screens and run the Weft plugin. Press <b>Copy for Weft</b> and paste here, or drop the exported JSON file here. Existing drafts start unchecked.</p>
     <textarea id="import-text" rows="3" aria-label="Paste here" placeholder="Paste here" spellcheck="false"></textarea>
     <input id="import-file" type="file" accept=".json,application/json" aria-label="Saved file">
+    <div id="import-selection"></div>
     <p id="import-say" role="status"></p>
     <ul id="import-done"></ul>
     <div class="row"><button id="import-go" type="button" class="primary" disabled>Import as drafts</button><button id="import-close" type="button">Close</button></div>
@@ -43,6 +195,7 @@
     <div class="row"><button class="primary" id="wire-go"></button><button type="button" id="wire-close">Cancel</button></div></form>
   </dialog>
   <noscript>The dashboard needs JavaScript.</noscript>
+  <script src="studio.js"></script>
   <script src="dashboard.js"></script>
 </body>
 </html>

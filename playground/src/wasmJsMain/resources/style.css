@@ -107,3 +107,26 @@ dialog h2 { margin: 0 0 6px; font-size: 20px; } dialog pre { margin: 10px 0; pad
   .right { order: 1; } .right .bar { flex-wrap: wrap; } #stage { height: min(700px, 82vh); flex: none; padding-inline: 12px; } .left { order: 2; border-right: 0; } #editor { flex: none; height: 60vh; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
+
+/* A pair of read-only phones in the dashboard comparison dialog. */
+[data-compare] :is(.left, .right .bar, #look, #parts, #form) { display: none !important; }
+[data-compare] main, [data-compare] .right { height: 100dvh; width: 100%; }
+[data-compare] #stage { height: 100%; padding: 10px; }
+#parts input[type=search] { width: 100%; min-width: 0; position: sticky; top: 0; background: var(--card); color: inherit; padding: 9px 7px; font: inherit; border: 1px solid var(--line); border-radius: 9px; z-index: 2; }
+#form select { padding: 7px 8px; border-radius: 8px; background-color: var(--card); color: inherit; max-width: 100%; }
+#form select:focus-visible { outline: 2px solid var(--tint); outline-offset: 2px; }
+
+#jump-tools { display:none; }
+@media(max-width:800px) {
+  [data-embed]:not([data-compare]) #jump-tools { display:flex; position:sticky; z-index:12; top:0; background:var(--card); gap:4px; padding:6px; border-bottom:1px solid var(--line); }
+  #jump-tools button { flex:1; padding:4px; font-size:13px; }
+  #jump-tools:has(+ main #build:disabled) [data-jump^="#"]:not([data-jump="#editor"]) { display:none; }
+  [data-embed] :is(#parts,.right,#form,#editor) { scroll-margin-top:60px; }
+  #parts { max-height:46dvh; }
+  #parts button, .bar button, #form button, #jump-tools button, .tabs button { min-height:44px; }
+  #parts input[type=search], #form :is(input,select,textarea) { font-size:16px; min-width:0; }
+  #form .tools, .left .bar, .tabs { flex-wrap:wrap; }
+  #form .tools, .bar, .tabs, .left, .right { min-width:0; max-width:100%; }
+  #source, #paint { font-size:16px; line-height:24px; }
+  #form { overflow-wrap:anywhere; }
+}

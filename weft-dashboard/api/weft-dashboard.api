@@ -1,5 +1,8 @@
 public final class dev/weft/dashboard/DashboardKt {
+	public static final fun weftAppServices (Lio/ktor/server/routing/Route;Ldev/weft/dashboard/DashboardWorkspace;Lkotlin/jvm/functions/Function2;)V
+	public static final fun weftDashboard (Lio/ktor/server/routing/Route;Ldev/weft/dashboard/DashboardWorkspace;Ldev/weft/server/SavedRollouts;Ldev/weft/server/ScreenStore;Ldev/weft/core/Linter;Ldev/weft/core/Limits;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Ljava/util/List;Lkotlin/jvm/functions/Function2;)V
 	public static final fun weftDashboard (Lio/ktor/server/routing/Route;Ldev/weft/server/SavedRollouts;Ldev/weft/server/ScreenStore;Ldev/weft/core/Linter;Ldev/weft/core/Limits;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Ljava/util/List;Lkotlin/jvm/functions/Function2;)V
+	public static synthetic fun weftDashboard$default (Lio/ktor/server/routing/Route;Ldev/weft/dashboard/DashboardWorkspace;Ldev/weft/server/SavedRollouts;Ldev/weft/server/ScreenStore;Ldev/weft/core/Linter;Ldev/weft/core/Limits;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Ljava/util/List;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
 	public static synthetic fun weftDashboard$default (Lio/ktor/server/routing/Route;Ldev/weft/server/SavedRollouts;Ldev/weft/server/ScreenStore;Ldev/weft/core/Linter;Ldev/weft/core/Limits;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Ljava/util/List;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
 }
 
@@ -17,5 +20,22 @@ public final class dev/weft/dashboard/DashboardUser {
 	public final fun getName ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/weft/dashboard/DashboardWorkspace {
+	public fun <init> (Ljava/lang/String;Ljava/util/Map;Lkotlin/jvm/functions/Function2;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/Map;Lkotlin/jvm/functions/Function2;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun capture (Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;)Z
+	public final fun configuration (Ljava/lang/String;Ljava/lang/String;J)Lkotlinx/serialization/json/JsonObject;
+	public final fun getEnvironments ()Ljava/util/Map;
+	public final fun getName ()Ljava/lang/String;
+	public final fun notifyRelease (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun persistAnalytics (Ljava/nio/file/Path;)V
+	public final fun persistConfiguration (Ljava/nio/file/Path;)V
+	public final fun persistOperations (Ljava/nio/file/Path;)V
+}
+
+public final class dev/weft/dashboard/WorkspaceKt {
+	public static final fun screenGenerator (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lkotlin/jvm/functions/Function2;
 }
 

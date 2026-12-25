@@ -1,3 +1,7 @@
+public final class dev/weft/compose/AppGateKt {
+	public static final fun WeftAppGate (Lkotlinx/serialization/json/JsonObject;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)V
+}
+
 public abstract interface class dev/weft/compose/FilePicker {
 	public abstract fun pick (Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }

@@ -10,6 +10,7 @@
   // Inside the dashboard, that page hands over the text and saves it.
   const embedded = parent !== window && new URLSearchParams(location.search).has("embed");
   document.documentElement.toggleAttribute("data-embed", embedded);
+  document.documentElement.toggleAttribute("data-compare", embedded && new URLSearchParams(location.search).has("compare"));
   let given = null;
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -198,12 +199,31 @@
     builder.build(on); if (on) drawForm(null);
   }
   $("build").onclick = () => setBuilding(!building);
+  for (const jump of document.querySelectorAll("[data-jump]")) jump.onclick = () => {
+    const target = document.querySelector(jump.dataset.jump);
+    if (target.hidden && builder) setBuilding(true);
+    target.scrollIntoView({block:"start"});
+    if (target.id === "parts") target.querySelector("input")?.focus({preventScroll:true});
+  };
 
   function setUpBuilder() {
     builder = globalThis.playgroundBuilder; $("build").disabled = false;
     $("icons").replaceChildren(...builder.icons.map((name) => new Option(name, name)));
     const hint = document.createElement("p"); hint.textContent = "Drag onto the screen, or press to add.";
-    $("parts").replaceChildren(hint, ...partButtons(builder.parts));
+    const filter = document.createElement("input");
+    filter.type = "search"; filter.placeholder = "Find a part"; filter.setAttribute("aria-label", "Find a component");
+    filter.oninput = () => {
+      const query = filter.value.trim().toLowerCase();
+      let title;
+      for (const child of $("parts").children) {
+        if (child.tagName === "H2") { title = child; title.hidden = true; }
+        if (child.dataset.part) {
+          child.hidden = ![child.dataset.part, child.textContent, title?.textContent].some(t => t?.toLowerCase().includes(query));
+          if (!child.hidden && title) title.hidden = false;
+        }
+      }
+    };
+    $("parts").replaceChildren(filter, hint, ...partButtons(builder.parts));
   }
   function partButtons(parts) {
     const all = [];

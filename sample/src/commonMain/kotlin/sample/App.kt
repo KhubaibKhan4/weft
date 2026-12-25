@@ -18,20 +18,36 @@ import kotlinx.serialization.json.jsonObject
 /** What this app can draw. */
 internal val COMPONENTS = RendererRegistry.Default.withLottie()
 
+class SampleHooks(
+    val remote: StateFlow<Map<String,Any?>> = MutableStateFlow(emptyMap()),
+    val shown: (ShownScreen?) -> Unit = {},
+    val event: (AnalyticsEvent) -> Unit = {},
+    val problem: (Problem) -> Unit = {},
+    val demoAudience: String? = null,
+    val goal: (String) -> Unit = {},
+)
+
 /** [serverUrl] is where `:sample-server` runs. The app starts on the pretend server, which needs nothing. */
 @Composable
-fun App(storage: Storage, connectivity: Connectivity, modifier: Modifier = Modifier, serverUrl: String = "http://localhost:$SAMPLE_PORT") {
+fun App(storage: Storage, connectivity: Connectivity, modifier: Modifier = Modifier, serverUrl: String = "http://localhost:$SAMPLE_PORT", hooks: SampleHooks = SampleHooks()) {
     var real by rememberSaveable { mutableStateOf(false) }
-    key(real) { Demo(remember { if (real) realBackend(serverUrl, storage) else fakeBackend(storage) }, connectivity, modifier, real) { real = it } }
+    key(real) { Demo(remember { if (real) realBackend(serverUrl, storage, hooks.demoAudience) else fakeBackend(storage) }, connectivity, modifier, real, hooks) { real = it } }
 }
 
 @Composable
-private fun Demo(server: Backend, connectivity: Connectivity, modifier: Modifier, real: Boolean, onReal: (Boolean) -> Unit) {
+private fun Demo(server: Backend, connectivity: Connectivity, modifier: Modifier, real: Boolean, hooks: SampleHooks, onReal: (Boolean) -> Unit) {
     DisposableEffect(server) { onDispose { server.close() } }
     val host = rememberPlatformHost { println("host: $it"); null }
-    val config = remember { WeftConfig(transport = server.transport, storage = server.storage, baseUrl = server.baseUrl, recorder = Recorder(), onProblem = { println("weft: ${it.screen}@${it.revision}: ${it.message}") }, onScreen = { println("screen: ${it?.id}@${it?.revision}") }, host = host) }
+    val config = remember { WeftConfig(env = mapOf("remote" to hooks.remote.value), transport = server.transport, storage = server.storage, baseUrl = server.baseUrl, recorder = Recorder(), analytics = { hooks.event(it); if (real) hooks.goal(it.name) }, onProblem = { hooks.problem(it); println("weft: ${it.screen}@${it.revision}: ${it.message}") }, onScreen = { hooks.shown(it); println("screen: ${it?.id}@${it?.revision}") }, host = host) }
     val native = remember { mutableStateOf<String?>(null) }
     val router = rememberRouter { routes, saved -> Router(DocumentRepository(server.loader, config.storage, server.verifier, capabilities = COMPONENTS.capabilities(config)), "home", routes, config, native = { (it.route == "stream" || it.route == "agent").also { ours -> if (ours) native.value = it.route } }, restored = saved, live = server.live) }
+    // Update the SDUI expression environment without replacing navigation or draft state.
+    val remote by hooks.remote.collectAsState()
+    val stack by router.stack.collectAsState()
+    stack.forEach { screen ->
+        val status by screen.status.collectAsState()
+        LaunchedEffect(status, remote) { (status as? ScreenStatus.Ready)?.session?.setEnv("remote", remote) }
+    }
     // The queue empties itself when both the real network and the pretend server are up.
     LaunchedEffect(Unit) { config.queue.autoFlush(this, object : Connectivity { override val online = combine(connectivity.online, server.up) { a, b -> a && b } }) }
     val dark = when (config.theme.collectAsState().value) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
@@ -42,11 +58,16 @@ private fun Demo(server: Backend, connectivity: Connectivity, modifier: Modifier
 
     MaterialTheme(if (dark) darkColorScheme() else lightColorScheme()) {
         Surface(modifier.fillMaxSize()) { Column(Modifier.safeDrawingPadding()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                Switch(online, { on -> server.up.value = on })
-                Text(if (online) "Online" else "Offline, $queued queued", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-                FilterChip(real, { onReal(!real) }, { Text("Local server") })
-                TextButton({ inspect = !inspect }) { Text(if (inspect) "Hide inspector" else "Inspector") }
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                val compact = maxWidth < 390.dp
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                    Switch(online, { on -> server.up.value = on })
+                    Text(if (online) "Online" else if (compact) "Offline" else "Offline, $queued queued", Modifier.weight(1f),
+                        maxLines = 1, style = MaterialTheme.typography.labelLarge)
+                    FilterChip(real, { onReal(!real) }, { Text(if (compact) "Server" else "Local server") })
+                    if (compact) TextButton({ inspect = !inspect }) { Text(if (inspect) "Hide" else "Inspect") }
+                    else TextButton({ inspect = !inspect }) { Text(if (inspect) "Hide inspector" else "Inspector") }
+                }
             }
             if (native.value != null) Column {
                 SystemBack { native.value = null }
