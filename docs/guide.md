@@ -382,6 +382,7 @@ another server have to be in the app's `allowedHosts`.
 ## Run a portal for several apps
 
 `weft-portal` is a website around the dashboard, with accounts and as many apps as you like. Each app has its own screens, team and numbers.
+The [starter](../starter/README.md) has an app and a portal for your own computer.
 Try it with `./gradlew :weft-portal:demo`. For your own server, run the `portal-server` program in this repository:
 ```bash
 ./gradlew :portal-server:installDist

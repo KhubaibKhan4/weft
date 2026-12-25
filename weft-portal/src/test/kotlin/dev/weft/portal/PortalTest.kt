@@ -48,6 +48,19 @@ class PortalTest {
     private fun screen(id: String, root: String) = """{"schema":1,"id":"$id","root":$root}"""
     private fun button(text: String, to: String) = """{"type":"button","props":{"text":"$text"},"on":{"click":[{"do":"navigate","args":{"route":"$to"}}]}}"""
 
+    @Test fun anEmptyPortalCanBePrepared() = with { portal, new ->
+        val home = Document.decode(screen("home", """{"type":"text","props":{"text":"Hello"}}"""))
+        assertTrue(portal.prepare("Ann@example.com", "a long password", "My app", "a-known-key", listOf(home)))
+        // Only the first time, so nothing that people changed is lost.
+        assertFalse(portal.prepare("eve@example.com", "a long password", "Other", "another-key", emptyList()))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default); val http = createClient { }
+        assertTrue("Hello" in PortalClient(http, "http://localhost", "my-app", "a-known-key", scope).screens.load("home", emptyMap()))
+        assertFails { PortalClient(http, "http://localhost", "my-app", "wrong-key", scope).screens.load("home", emptyMap()) }
+        new().apply { post("sign-in", """{"email":"ann@example.com","password":"a long password"}"""); assertEquals(1, get("apps")["apps"]!!.jsonArray.size) }
+        new().post("sign-in", """{"email":"eve@example.com","password":"a long password"}""", 401)
+        scope.cancel()
+    }
+
     @Test fun onlyTheCodeMakesTheFirstAccount() = with { _, new ->
         val ann = new(); assertTrue(ann.get("me")["setup"]!!.jsonPrimitive.boolean)
         ann.post("setup", """{"code":"nope","name":"Ann","email":"a@b.co","password":"a long password"}""", 403)

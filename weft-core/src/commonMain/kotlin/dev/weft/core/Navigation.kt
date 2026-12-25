@@ -63,6 +63,13 @@ public class DocumentRepository(
         if (fresh != null) emit(Loaded(fresh, Origin.Network))
     }
 
+    /** Keeps what a live change made of a screen, for the next start without a network. A signed screen cannot be kept: its signature is for the old one. */
+    internal suspend fun keep(route: String, params: Map<String, Any?>, document: Document) {
+        if (verifier != null) return
+        try { storage.write(key(route, params), WeftJson.encodeToString(Cached.serializer(), Cached(clock(), document.encode()))) }
+        catch (e: CancellationException) { throw e } catch (_: Exception) { /* The change shows, and the older copy still works. */ }
+    }
+
     /** What this app version cannot render in [document]. */
     internal fun missing(document: Document): List<String> = capabilities?.missing(document).orEmpty()
 
@@ -143,6 +150,7 @@ public class Router(
                     val missing = repository.missing(patch.applyTo(current))
                     if (missing.isNotEmpty()) throw WeftException("This app version does not support: ${missing.joinToString()}")
                     session.apply(patch)
+                    repository.keep(screen.route, screen.params, session.document.value)
                     wait = 1_000L
                 }
                 return

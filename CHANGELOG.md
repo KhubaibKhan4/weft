@@ -24,6 +24,8 @@ Android apps need `compileSdk` 37.1, because of Compose 1.13. The libraries work
   [Edit and release in the browser](docs/guide.md#edit-and-release-in-the-browser).
 - **Analytics and crash reports:** the dashboard shows live sessions, funnels, builds side by side, and problems your team can assign and
   resolve. Apps send events with `WeftAppClient`. See [App services](docs/app-services.md).
+- **Starter project:** a small Android and iOS app with a portal on your own computer. Copy the folder to begin. See
+  [the starter](starter/README.md). `Portal.prepare` fills an empty portal with an app and its first screens.
 - **App settings:** change values, announcements and required updates without an app release. `WeftAppGate` shows the update screen. See
   [App services](docs/app-services.md).
 - **Compare and restore:** see two versions of a screen side by side, and release an earlier one again. See
@@ -88,6 +90,8 @@ Android apps need `compileSdk` 37.1, because of Compose 1.13. The libraries work
 
 **Fixed**
 
+- A change that arrived while a screen was open was gone at the next start without a network, and the older version showed. Signed screens
+  still show the version that was last loaded.
 - A condition such as `it.id == {{x}}` always counted as true, so `remove` could empty a list. It is now an error, and the linter
   reports it.
 - An app with only the standard components did not name them in `Weft-Capabilities`, so a server on a newer Weft counted its own new
