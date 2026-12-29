@@ -33,3 +33,24 @@ Values in a document come from a server, so no value may crash or freeze the app
 `hostilePropsNeverCrash` tests automatically.
 
 Releases are described in [docs/releasing.md](docs/releasing.md).
+
+## Pictures on the portal's website
+
+Weft draws the pictures of the components itself. After adding or changing a component, add an example to
+`playground/src/jvmMain/kotlin/playground/ComponentPictures.kt` and draw it again. This needs `ffmpeg`:
+
+```bash
+./gradlew :playground:componentPictures -Ponly=chart,toggle
+```
+
+Without `-Ponly` it draws all of them. The pictures of the features page come from `weft-portal/src/test/browser/features.cjs`, which
+records running demos.
+
+The templates have pictures too. After changing one in `weft-portal/src/main/resources/weft-portal/templates.js`, draw it again:
+
+```bash
+./gradlew :playground:templatePictures -Ponly=plans,order
+```
+
+This needs `node` as well. The recordings on the platforms page show the sample on an Android emulator, an iPhone simulator, desktop and the web
+at the same time. `weft-portal/src/test/browser/platforms.cjs` makes them, and its first lines say how.

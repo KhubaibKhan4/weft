@@ -1,6 +1,7 @@
 package dev.weft.portal
 
 import dev.weft.core.Document
+import dev.weft.core.ProblemReport
 import dev.weft.ktor.PortalClient
 import io.ktor.client.*
 import io.ktor.client.request.*
@@ -34,8 +35,8 @@ class PortalTest {
         }
         suspend fun version(app: String, id: String) = dash(app, HttpMethod.Get, "screens/$id")["version"]
     }
-    private fun with(store: PortalStore = MemoryPortalStore(), open: Boolean = false, test: suspend ApplicationTestBuilder.(Portal, () -> Person) -> Unit) = testApplication {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default); val portal = Portal(store, "http://localhost", scope, "CODE", open, clock = { now }, hashRounds = 1_000)
+    private fun with(store: PortalStore = MemoryPortalStore(), open: Boolean = false, google: GoogleSignIn? = null, test: suspend ApplicationTestBuilder.(Portal, () -> Person) -> Unit) = testApplication {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default); val portal = Portal(store, "http://localhost", scope, "CODE", open, clock = { now }, hashRounds = 1_000, google = google)
         routing { weftPortal(portal) }
         try { test(portal) { Person(createClient { followRedirects = false }) } } finally { scope.cancel() }
     }
@@ -69,6 +70,157 @@ class PortalTest {
         new().post("setup", """{"code":"CODE","name":"Eve","email":"eve@b.co","password":"a long password"}""", 409)
         new().post("sign-up", """{"name":"Eve","email":"eve@b.co","password":"a long password"}""", 403)
         new().get("apps", 401)
+    }
+
+    @Test fun anyoneCanSignUpWhenThePortalIsOpen() = with(open = true) { _, new ->
+        new().post("sign-up", """{"name":"Eve","email":"eve@b.co","password":"a long password"}""", 409) // not before it is set up
+        val ann = new().first(); val app = ann.app(); val eve = new(); assertTrue(eve.get("me")["signUp"]!!.jsonPrimitive.boolean)
+        eve.post("sign-up", """{"name":"Eve","email":"eve@b.co","password":"a long password"}""")
+        // An account of their own, and nothing of anyone else's.
+        assertEquals(0, eve.get("apps")["apps"]!!.jsonArray.size); eve.get("apps/$app", 404); eve.get("accounts", 403)
+        assertEquals("book-club", eve.app("Book club")); ann.get("apps/book-club", 404)
+        repeat(49) { new().post("sign-up", """{"name":"Bot","email":"bot$it@b.co","password":"a long password"}""") }
+        new().post("sign-up", """{"name":"Bot","email":"more@b.co","password":"a long password"}""", 429)
+        new().join(ann, app, "Viewer", "vic").get("apps/$app") // invitations still work
+        now += 16 * 60_000; new().post("sign-up", """{"name":"Bot","email":"more@b.co","password":"a long password"}""")
+    }
+
+    /** What Google says about someone. */
+    private class Said(var sub: String = "g1", var email: String = "gul@example.com", var verified: Boolean = true, var aud: String = "id", var iss: String = "https://accounts.google.com", var nonce: String? = null, var exp: Long = 1_800_000_600)
+    private fun google(said: Said) = GoogleSignIn("id", "secret", "https://google.test/auth") { fields ->
+        assertEquals("secret", fields["client_secret"]); assertEquals("http://localhost/auth/google/callback", fields["redirect_uri"]); assertTrue(fields.getValue("code_verifier").length >= 43)
+        val claims = buildJsonObject { put("iss", said.iss); put("aud", said.aud); put("sub", said.sub); put("email", said.email); put("email_verified", said.verified); put("name", "Gul"); put("nonce", said.nonce ?: fields.getValue("code")); put("exp", said.exp) }
+        """{"id_token":"x.${java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(claims.toString().toByteArray())}.x"}"""
+    }
+    /** Goes to Google and back, and returns where the portal sends the browser. */
+    private suspend fun Person.google(query: String = "", state: String? = null): String {
+        val first = http.get("/auth/google$query") { cookie?.let { header(HttpHeaders.Cookie, "weft_portal=$it") } }; val to = Url(first.headers["Location"]!!)
+        assertEquals("google.test", to.host); assertEquals("S256", to.parameters["code_challenge_method"])
+        val attempt = first.headers["Set-Cookie"]!!; assertTrue("HttpOnly" in attempt && "SameSite=Lax" in attempt)
+        // The stand-in gives the nonce back as the code.
+        val r = http.get("/auth/google/callback?code=${to.parameters["nonce"]}&state=${state ?: to.parameters["state"]}") { header(HttpHeaders.Cookie, attempt.substringBefore(';') + (cookie?.let { "; weft_portal=$it" } ?: "")) }
+        r.headers.getAll(HttpHeaders.SetCookie)?.find { it.startsWith("weft_portal=") }?.let { cookie = it.substringAfter('=').substringBefore(';') }
+        return r.headers["Location"]!!.substringAfter("#/")
+    }
+
+    @Test fun signingInWithGoogle() { val said = Said(); with(open = true, google = google(said)) { _, new ->
+        val ann = new().first(); val gul = new(); assertEquals("welcome", gul.google()); val me = gul.get("me")["me"]!!.jsonObject
+        assertEquals("gul@example.com", me["email"]!!.jsonPrimitive.content); assertFalse(me["password"]!!.jsonPrimitive.boolean)
+        assertEquals("", new().apply { assertEquals("", google()) }.google()) // the second time it is the same account
+        // The id counts, not the address, which can change.
+        said.email = "new@example.com"; val again = new(); again.google(); assertEquals("gul@example.com", again.get("me")["me"]!!.jsonObject["email"]!!.jsonPrimitive.content)
+        // An account someone made with a password does not open because of its address.
+        said.sub = "g2"; said.email = "ann@example.com"; val eve = new(); assertEquals("google/exists", eve.google()); eve.get("apps", 401)
+        // Its owner can connect the two, and then it does.
+        assertEquals("account", ann.google("?connect=true")); assertEquals("", new().google()); assertEquals("google/taken", gul.google("?connect=true"))
+        ann.post("google/disconnect"); assertEquals("google/exists", new().google())
+        // Without a password there would be no other way in.
+        gul.post("google/disconnect", status = 409); gul.post("password", """{"new":"a password at last"}"""); gul.post("google/disconnect")
+        new().post("sign-in", """{"email":"gul@example.com","password":"a password at last"}""")
+    } }
+
+    @Test fun onlyWhatGoogleVouchesForCounts() {
+        for (wrong in listOf(Said(verified = false), Said(aud = "another app"), Said(iss = "https://evil.example"), Said(nonce = "from before"), Said(exp = 1_700_000_000))) with(open = true, google = google(wrong)) { _, new -> new().first(); val p = new(); assertEquals("google/failed", p.google()); p.get("apps", 401) }
+        with(open = true, google = google(Said())) { _, new ->
+            new().first(); val p = new(); assertEquals("google/again", p.google(state = "made up")); p.get("apps", 401)
+            assertEquals("google/again", p.http.get("/auth/google/callback?code=x&state=y").headers["Location"]!!.substringAfter("#/")) // not begun in this browser
+        }
+        with { _, new -> assertEquals(404, new().raw(HttpMethod.Get, "auth/google").status.value) }
+    }
+
+    @Test fun googleNeedsAnInvitationToo() = with(google = google(Said())) { _, new ->
+        val ann = new().first(); val app = ann.app(); val gul = new(); assertEquals("google/invitation", gul.google()); gul.get("apps", 401)
+        val link = ann.post("apps/$app/invites", """{"role":"Editor"}""")["link"]!!.jsonPrimitive.content.substringAfterLast('/')
+        assertEquals("apps/$app", gul.google("?invite=$link")); assertEquals("Editor", gul.get("apps/$app")["role"]!!.jsonPrimitive.content)
+        // Deleting the account also forgets who it was at Google.
+        gul.post("accounts/delete", """{"email":"gul@example.com"}"""); assertEquals("google/invitation", new().google())
+    }
+
+    @Test fun comingBackFromGoogleTwiceAtOnce() { val said = Said(); with(open = true, google = google(said)) { _, new ->
+        new().first()
+        repeat(5) { n ->
+            said.sub = "twice$n"; said.email = "twice$n@example.com"; val people = List(4) { new() }
+            val ways = coroutineScope { people.map { async(Dispatchers.Default) { it.google() } }.awaitAll() }; assertTrue(ways.all { it == "welcome" || it == "" }, "$ways")
+            people.forEach { assertEquals("twice$n@example.com", it.get("me")["me"]!!.jsonObject["email"]!!.jsonPrimitive.content) }
+        }
+    } }
+
+    @Test fun googleSaysWhyItDidNotWork() { val said = Said(); with(open = true, google = google(said)) { _, new ->
+        new().first(); assertEquals("google/link", new().google("?invite=made-up"))
+        val ways = (1..51).map { said.sub = "s$it"; said.email = "p$it@example.com"; new().google() }; assertEquals(50, ways.count { it == "welcome" }); assertEquals("google/busy", ways.last())
+        said.sub = "s1"; assertEquals("", new().google()) // who has an account still comes in
+    } }
+
+    @Test fun problemsSayWhy() = with { portal, new ->
+        val ann = new().first(); val app = ann.app(); val key = ann.get("apps/$app")["key"]!!.jsonPrimitive.content; val http = createClient { }
+        suspend fun report(message: String, version: String, revision: Int) = http.post("/v1/$app/problems") { header("Weft-Key", key); header("Weft-Facts", """{"app_version":"$version","platform":"ios"}"""); setBody("""{"screen":"home","revision":$revision,"message":"$message","nodeId":"root/0"}""") }.status.value
+        assertEquals(204, report("Unknown component map", "2.3", 7)); assertEquals(204, report("Unknown component map", "2.4", 9)); now += 1_000; report("Took too long", "2.4", 0)
+        val all = ann.get("apps/$app/problems")["problems"]!!.jsonArray.map { it.jsonObject }; assertEquals(listOf("Took too long", "Unknown component map"), all.map { it["message"]!!.jsonPrimitive.content })
+        assertEquals(2, all[1]["count"]!!.jsonPrimitive.int); assertEquals(9, all[1]["revision"]!!.jsonPrimitive.int); assertEquals(setOf("2.3", "2.4"), all[1]["versions"]!!.jsonArray.map { it.jsonPrimitive.content }.toSet())
+        val vera = new().join(ann, app, "Viewer", "vera"); vera.get("apps/$app/problems"); val solve = """{"key":"${all[1]["key"]!!.jsonPrimitive.content}"}"""; vera.post("apps/$app/problems/solved", solve, 403)
+        ann.post("apps/$app/problems/solved", solve); assertEquals(1, ann.get("apps/$app/problems")["problems"]!!.jsonArray.size); report("Unknown component map", "2.4", 9); assertEquals(2, ann.get("apps/$app/problems")["problems"]!!.jsonArray.size)
+        // Someone who sends nonsense cannot fill the database, and after a month nobody needs them.
+        repeat(230) { portal.troubles.add(app, ProblemReport("home", 1, "Made up $it"), emptyMap()) }; assertEquals(200, ann.get("apps/$app/problems")["problems"]!!.jsonArray.size)
+        now += 31 * 86_400_000L; report("New", "3", 1); ann.post("sign-in", """{"email":"ann@example.com","password":"a long password"}"""); assertEquals(1, ann.get("apps/$app/problems")["problems"]!!.jsonArray.size)
+        new().join(ann, ann.app("Other"), "Owner", "eve").get("apps/$app/problems", 404)
+    }
+
+    @Test fun scriptsComeInWithAToken() = with { _, new ->
+        val ann = new().first(); val app = ann.app(); val other = ann.app("Other"); val http = createClient { }
+        suspend fun token(role: String, name: String = role) = ann.post("apps/$app/tokens", """{"name":"$name","role":"$role"}""")["token"]!!.jsonPrimitive.content
+        suspend fun push(token: String, more: String = "", text: String = "Hello", to: String = app, id: String = "home") = http.put("/apps/$to/screens/api/screens/$id") { header("Authorization", "Bearer $token"); header("Weft-Dashboard", "1"); setBody("""{$more"document":${screen("home", """{"type":"text","props":{"text":"$text"}}""")}}""") }
+        val look = token("Viewer"); val edit = token("Editor"); val ci = token("Releaser", "CI")
+        assertEquals(403, push(look).status.value); assertEquals(200, push(edit).status.value); assertEquals(403, push(edit, "\"release\":true,").status.value)
+        // Somebody else's draft stays, unless the script says otherwise.
+        assertEquals(409, push(ci, "\"release\":true,").status.value); assertEquals(200, push(ci, "\"release\":true,\"replace\":true,").status.value)
+        assertTrue("\"changed\":false" in push(ci, "\"release\":true,").bodyAsText()); assertTrue("\"changed\":true" in push(ci, "\"release\":true,", "Bye").bodyAsText())
+        val key = ann.get("apps/$app")["key"]!!.jsonPrimitive.content; assertTrue("Bye" in http.get("/v1/$app/screens/home") { header("Weft-Key", key) }.bodyAsText())
+        assertTrue("CI (token)" in ann.dash(app, HttpMethod.Get, "activity").toString()); assertEquals(422, push(ci, id = "help").status.value)
+        // One app only, nothing but its screens, and not after it was taken back.
+        assertEquals(401, push(ci, to = other).status.value); assertEquals(401, push("weft_made-up-made-up-made-up").status.value); assertEquals(401, http.get("/api/apps") { header("Authorization", "Bearer $ci") }.status.value)
+        ann.post("apps/$app/tokens", """{"name":"x","role":"Owner"}""", 400); val list = ann.get("apps/$app/tokens"); assertFalse(ci in list.toString())
+        ann.post("apps/$other/tokens/revoke", """{"id":"${list["tokens"]!!.jsonArray.last().jsonObject["id"]!!.jsonPrimitive.content}"}""", 404)
+        // Where drafts need an approval, a script needs one too.
+        ann.ask(200, HttpMethod.Put, "apps/$app/settings", """{"name":"Tea shop","facts":{},"needsApproval":true}"""); assertEquals(409, push(ci, "\"release\":true,", "Sneaky").status.value)
+        new().join(ann, app, "Releaser", "rita").get("apps/$app/tokens", 403)
+        list["tokens"]!!.jsonArray.forEach { ann.post("apps/$app/tokens/revoke", """{"id":"${it.jsonObject["id"]!!.jsonPrimitive.content}"}""") }; assertEquals(401, push(edit).status.value)
+    }
+
+    @Test fun aProjectCanBeCopied() = with { _, new ->
+        val ann = new().first(); val app = ann.app(); ann.release(app, "home", screen("home", """{"type":"text","props":{"text":"Hello"}}""")); ann.post("apps/$app/goals", """{"name":"ordered","on":true}""")
+        ann.dash(app, HttpMethod.Put, "screens/new/draft", buildJsonObject { put("text", "not finished"); put("version", 0) }.toString())
+        val vera = new().join(ann, app, "Viewer", "vera"); vera.post("apps/$app/copy", """{"name":"Mine"}""", 403)
+        val copy = ann.post("apps/$app/copy", """{"name":"Tea shop staging"}""")["id"]!!.jsonPrimitive.content; val made = ann.get("apps/$copy"); val old = ann.get("apps/$app")
+        assertNotEquals(old["key"], made["key"]); assertEquals(1, made["members"]!!.jsonArray.size); assertEquals(old["goals"], made["goals"])
+        val screens = ann.get("apps/$copy/flow")["screens"]!!.jsonArray.map { it.jsonObject }; assertEquals(listOf("home", "new"), screens.map { it["id"]!!.jsonPrimitive.content }); assertTrue(screens.all { it["draft"]!!.jsonPrimitive.boolean && !it["released"]!!.jsonPrimitive.boolean })
+        assertTrue("Hello" in ann.dash(copy, HttpMethod.Get, "screens/home").toString()); assertTrue(ann.get("apps/$app/flow")["screens"]!!.jsonArray.first().jsonObject["released"]!!.jsonPrimitive.boolean)
+    }
+
+    @Test fun signingOutEverywhere() = with { _, new ->
+        val here = new().first(); val phone = new().apply { post("sign-in", """{"email":"ann@example.com","password":"a long password"}""") }; phone.get("apps")
+        here.post("sign-out-everywhere"); here.get("apps"); phone.get("apps", 401); phone.post("sign-in", """{"email":"ann@example.com","password":"a long password"}""")
+    }
+
+    @Test fun everyComponentHasPictures() = with { _, _ ->
+        val http = createClient { }
+        suspend fun get(name: String) = http.get("/pictures/$name")
+        val index = Json.parseToJsonElement(get("index.json").bodyAsText()).jsonObject
+        assertEquals(dev.weft.core.Catalog.Default.components.keys.sorted(), index.keys.sorted(), "Run ./gradlew :playground:componentPictures")
+        for ((name, about) in index) for (look in listOf("", "-dark")) { val names = listOfNotNull("$name$look.webp", "$name$look.gif".takeIf { "film" in about.jsonObject }); names.forEach { assertEquals(200, get(it).status.value, it) } }
+        assertEquals("image/gif", get("toggle.gif").headers["Content-Type"]); listOf("../portal.js", "%2e%2e%2fportal.js", "nothing.webp", "index.html").forEach { assertEquals(404, get(it).status.value, it) }
+    }
+
+    @Test fun everyTemplateAndPlatformHasPictures() = with { _, _ ->
+        val http = createClient { }
+        val page = http.get("/templates.js").bodyAsText(); val templates = Regex("""\{ id: "([a-z-]+)", name:""").findAll(page).map { it.groupValues[1] }.toList()
+        assertEquals(9, templates.size)
+        val names = templates.flatMap { t -> listOf("t-$t.webp", "t-$t-dark.webp", "t-$t.gif", "t-$t-dark.gif") } + listOf("android", "ios", "desktop", "web").flatMap { listOf("p-$it.webp", "p-$it.gif", "p-$it-charts.webp") }
+        for (name in names) assertEquals(200, http.get("/pictures/$name").status.value, name)
+    }
+
+    @Test fun theDocumentationIsServed() = with { _, new ->
+        assertTrue("# Guide" in new().raw(HttpMethod.Get, "docs/guide").bodyAsText()); assertTrue("0.2.0" in new().raw(HttpMethod.Get, "docs/changelog").bodyAsText())
+        assertEquals(404, new().raw(HttpMethod.Get, "docs/releasing").status.value); assertEquals(404, new().raw(HttpMethod.Get, "docs/..%2Findex").status.value)
     }
 
     @Test fun signingInAndOut() = with { portal, new ->
