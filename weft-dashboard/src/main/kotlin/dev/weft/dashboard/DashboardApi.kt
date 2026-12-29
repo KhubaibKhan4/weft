@@ -124,6 +124,20 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
         return buildJsonObject { put("version", draft.version) }
     }
 
+    /** Saves a whole screen from a script, and with `release` shows it to everyone. Without `replace` it leaves the draft of a person alone. */
+    suspend fun push(id: String, body: JsonObject, user: DashboardUser): JsonObject {
+        val release = body["release"] == JsonPrimitive(true); if (release && !user.canRelease) refuse(403, "You do not have permission to release.")
+        val document = decoded((body["document"] as? JsonObject ?: refuse(400, "The \"document\" is missing.")).toString())
+        if (document.id != id) refuse(422, "The \"id\" of the document is \"${document.id}\", but this screen is named \"$id\".")
+        val draft = store.draft(id); val saved = store.load(id); val next = json(document) - "revision"
+        if (draft != null && draft.by != user.name && body["replace"] != JsonPrimitive(true)) refuse(409, "${draft.by} is working on a draft of this screen. Send \"replace\": true to replace it.")
+        // A script often sends everything it has, and most of it is out already.
+        if (draft == null && saved != null && saved.next == null && !saved.offline && json(saved.published) - "revision" == next) return buildJsonObject { put("changed", false); put("released", true) }
+        val version = save(id, buildJsonObject { put("text", text(document)); put("version", draft?.version ?: 0) }, user).getValue("version")
+        if (release) { release(id, buildJsonObject { put("percent", 100); put("draft", version); put("version", saved?.version ?: 0) }, user); workspace.notifyRelease(id, "Released a version") }
+        return buildJsonObject { put("changed", true); put("released", release) }
+    }
+
     fun generated(raw: String): JsonObject {
         if (raw.length > limits.maxPayloadChars) refuse(413, "Generated screen is too large.")
         val generated = decoded(raw.trim().removePrefix("```json").removeSuffix("```").trim())

@@ -2,7 +2,8 @@
 // Lists the screens, saves drafts and releases them. The editor is the playground's page in a frame; the server checks every permission again.
 (() => {
   // In the portal, the page around this one already says where and who you are.
-  document.documentElement.classList.toggle("framed", window.parent !== window);
+  const framed = window.parent !== window;
+  document.documentElement.classList.toggle("framed", framed);
   const $ = (id) => document.getElementById(id);
   const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k) => k != null)); return e; };
   let user = { name: "", edit: false, release: false, approve: false };
@@ -150,7 +151,9 @@
     try { localStorage.setItem(owner, JSON.stringify(prefs)); } catch { /* session only */ }
   }
   function applyPrefs() {
-    document.documentElement.style.colorScheme = prefs.theme === "system" ? "light dark" : prefs.theme;
+    let theme = prefs.theme;
+    if (framed) try { theme = localStorage.getItem("weft.portal.theme") ?? "system"; } catch { theme = "system"; }
+    document.documentElement.style.colorScheme = ["light", "dark"].includes(theme) ? theme : "light dark";
     $("theme").value = prefs.theme;
     $("results").classList.toggle("grid", prefs.grid);
     $("layout").textContent = prefs.grid ? "List view" : "Grid view";
@@ -168,6 +171,8 @@
       theme: ["dark", "light"].includes(saved?.theme) ? saved.theme : "system" };
     applyPrefs(); studio.preferences();
   }
+  // The portal chooses the theme for both pages.
+  if (framed) addEventListener("storage", e => { if (e.key === "weft.portal.theme") applyPrefs(); });
   $("theme").onchange = () => { prefs.theme = $("theme").value; applyPrefs(); remember(); };
   $("layout").onclick = () => { prefs.grid = !prefs.grid; applyPrefs(); remember(); };
 
@@ -181,7 +186,7 @@
     "M4 17h16l-2-3V9a6 6 0 0 0-12 0v5zM10 20h4");
   document.querySelectorAll("nav button").forEach((button, i) => button.prepend(icon(navIcons[i])));
   function libraryTitle() {
-    const current = document.querySelector("nav [data-collection][aria-pressed=true]");
+    const current = document.querySelector("[data-collection][aria-pressed=true]");
     $("heading").textContent = current?.textContent ?? "Screen library";
   }
   function setCollection(value) {
@@ -192,9 +197,10 @@
     if (view === "library") libraryTitle();
   }
   for (const b of document.querySelectorAll("[data-collection]")) b.onclick = () => {
+    const again = framed && collection === b.dataset.collection;
     document.querySelector('[data-view="library"]').click();
     $("query").value = ""; selected = "All screens";
-    setCollection(b.dataset.collection); drawList();
+    setCollection(again ? "" : b.dataset.collection); drawList();
   };
   function inCollection(s) {
     if (collection === "mine") return s.draft?.by === user.name;
@@ -345,7 +351,7 @@
   $("release-mode").onclick = () => releaseMode(true);
   function choices() {
     const query = $("jump").value.toLowerCase().trim();
-    const items = [...document.querySelectorAll("nav button")].map(b => [b.textContent, () => {
+    const items = [...document.querySelectorAll("nav button, #collections button")].map(b => [b.textContent, () => {
       b.click(); if (id) location.hash = "#/";
     }]);
     if (user.edit && !id) items.unshift(["New screen", () => newScreen()]);
@@ -432,7 +438,14 @@
     $("list").scrollTop = 0;
     $("creation").hidden = view !== "library";
     $("heading").textContent = view === "library" ? "Screen library" : button.textContent;
+    tell();
   };
+  // The portal's own menu replaces this one, so it has to know which page is open. The collections move next to the screens.
+  function tell(screen = null) { if (framed) window.parent.postMessage({ weft: "page", view, screen }, location.origin); }
+  if (framed) {
+    $("library").prepend(make("div", { id: "collections", className: "row" }, ...document.querySelectorAll("nav [data-collection]")));
+    document.querySelector(".home").textContent = "← Back";
+  }
 
   function analytics() {
     const active = inventory.filter(s => s.rollout);
@@ -1108,10 +1121,13 @@
     if (unsaved !== null || saving) { try { await save(); } catch { history.replaceState(null, "", here); return; } }
     menu.close(); releaseMode(false); window.scrollTo(0,0);
     here = location.hash; $("palette").close(); $("phones").close(); wanted = null; $("import").close(); $("wire").close(); $("ask").close("no"); notice(); $("saved").textContent = ""; drawn = "";
-    const name = decodeURIComponent(here.replace(/^#\/?/, ""));
+    // "#view/analytics" opens a page of the menu, and "#/home" a screen.
+    const page = document.querySelector(`nav [data-view="${/^#view\/([a-z]+)$/.exec(here)?.[1]}"]`);
+    const name = page ? "" : decodeURIComponent(here.replace(/^#\/?/, ""));
     id = null; $("list").hidden = !!name; $("screen").hidden = true; $("title").textContent = name; document.title = name ? `${name} · Weft dashboard` : "Weft dashboard";
     $("builder").removeAttribute("src");
-    if (!name) studio.navigate(); else studio.watchChanges();
+    if (page) page.click(); else if (!name) studio.navigate(); else studio.watchChanges();
+    if (!page) tell(name || null);
     try { await (name ? showScreen(name) : showList()); } catch (e) { if (name) $("screen").hidden = true; notice(e.message, reload); }
   }
   addEventListener("hashchange", open);

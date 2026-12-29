@@ -34,6 +34,17 @@ Android apps need `compileSdk` 37.1, because of Compose 1.13. The libraries work
 - **Portal as a platform:** each app has its own analytics, crash reports, settings and update prompts, kept in the database and shared
   between servers. `PortalClient.services` connects them. Slack can hear about releases. See
   [Run a portal for several apps](docs/guide.md#run-a-portal-for-several-apps).
+- **Portal website:** public pages with templates, all components and this documentation, open sign-up, sign-in with Google, first steps for a
+  new account, an overview of each project, charts you can point at, and light and dark colors. See
+  [Who can make an account](docs/guide.md#who-can-make-an-account).
+- **Pictures on the website:** every component has a picture drawn by Weft, and 33 of them play when you point at them. The component search
+  understands other names, such as "carousel" for `pager`. The features page shows each feature in a picture or recording. The
+  platforms page shows one sale arriving on Android, iPhone, desktop and web, and the nine templates move when you point at them.
+- **First steps in the portal:** a phone follows along while a new person names a project, tries a screen, puts their own words in it, releases it
+  and connects an app.
+- **Portal tools:** a page that says why screens failed and in which versions of the app, tokens to release screens from a script, a copy of a
+  project for trying things out, search with Cmd+K, and signing out on all other devices. See
+  [Release from a script](docs/guide.md#release-from-a-script).
 - **Portal with Docker:** one command starts it with its database and https. Settings turn on suggested translations and generated screens. See
   [Host the portal with Docker](docs/guide.md#host-the-portal-with-docker).
 - **Planned releases:** a screen goes live at a set time, and the version from before returns at another. In code or in the dashboard. See

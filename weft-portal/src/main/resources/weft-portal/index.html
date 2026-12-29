@@ -6,21 +6,40 @@
   <title>Weft portal</title>
   <link rel="icon" href="logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="portal.css">
+  <link rel="stylesheet" href="site.css">
+  <link rel="stylesheet" href="welcome.css">
 </head>
 <body>
   <header>
+    <button id="menu" type="button" aria-label="Menu" aria-controls="side" aria-expanded="false" hidden>☰</button>
     <a href="#/" class="home"><img src="logo.svg" alt="" width="28" height="28"><span>Weft</span></a>
-    <select id="switch" aria-label="App" hidden></select>
-    <nav id="tabs" aria-label="App pages"></nav>
+    <select id="switch" aria-label="Project" hidden></select>
+    <nav id="tabs" aria-label="Weft"></nav>
+    <button id="find" type="button" aria-label="Search everything" aria-haspopup="dialog"></button>
+    <button id="theme" type="button"></button>
     <span id="who"></span>
   </header>
   <p id="notice" role="alert" hidden></p>
-  <main id="page"></main>
-  <iframe id="frame" title="Screens" hidden></iframe>
+  <div id="body">
+    <nav id="side" aria-label="Project pages" hidden></nav><div id="shade"></div>
+    <main id="page"></main>
+    <iframe id="frame" title="Dashboard" hidden></iframe>
+  </div>
   <dialog id="dialog" aria-labelledby="dialog-title">
     <form method="dialog" id="dialog-form"><h2 id="dialog-title"></h2><div id="dialog-body"></div><p id="dialog-say" role="alert"></p><div class="row"><button id="dialog-yes" class="primary"></button><button id="dialog-no" type="button">Cancel</button></div></form>
   </dialog>
+  <dialog id="finder" aria-label="Search everything">
+    <input id="finder-text" type="search" role="combobox" aria-expanded="true" aria-controls="finder-list" aria-autocomplete="list" aria-label="Search everything" placeholder="Search projects, screens, pages and docs" autocomplete="off">
+    <div id="finder-list" role="listbox" aria-label="Results"></div>
+    <p id="finder-say" role="status"></p>
+  </dialog>
   <noscript>The portal needs JavaScript.</noscript>
+  <script src="charts.js"></script>
+  <script src="docs.js"></script>
+  <script src="templates.js"></script>
+  <script src="pictures.js"></script>
+  <script src="site.js"></script>
+  <script src="welcome.js"></script>
   <script src="portal.js"></script>
 </body>
 </html>

@@ -398,6 +398,10 @@ val portal = Portal(PostgresPortalStore(dataSource).also { it.createTables() }, 
 routing { weftPortal(portal) }
 ```
 
+Anyone can read its public pages: features, platforms, templates, components, this documentation and the changelog. After signing up, four
+steps lead to a first screen with your own words, in an app that is connected. The button in the header changes between light, dark and the colors of the device. Every project has:
+
+- **Overview:** what is left to set up, the numbers of the last seven days, and what the team did lately.
 - **Screens:** the [dashboard](#edit-and-release-in-the-browser) of that app, with everything it can do.
 - **Flows:** a map of which screen leads where, and how often each was opened. It marks links to screens that do not exist and screens that
   nothing leads to, and **Connect a button** makes a button open another screen.
@@ -407,8 +411,11 @@ routing { weftPortal(portal) }
 - **Team:** invite people with a link that works once. They can look, review, edit, release, or own the app.
 - **Testers:** phones that show drafts before anyone else sees them, also while someone is editing. Add the id that your app gives as `user`.
   Someone who has the key and knows that id can see the drafts too, so use ids that nobody can guess.
-- **Analytics, Crash reports, Remote config, In-app updates:** in the menu of **Screens**. Your app needs `portal.services`, see below.
-- **Settings:** the code to connect your app, what releases can be aimed at, whether drafts need an approval, and a Slack channel that hears
+- **Screen problems:** why a screen, or a part of it, did not show, with the versions of the app it happened in. Mark one as fixed, and it
+  comes back if it happens again. The latest 200 are kept for up to 30 days. The app versions come from the fact `app_version`.
+- **API access:** tokens for [scripts and build servers](#release-from-a-script).
+- **Analytics, Crash reports, Remote config, In-app updates:** what your app reports, and what you can change in it. Your app needs `portal.services`, see below.
+- **Settings:** a copy of the project for trying things out, the code to connect your app, what releases can be aimed at, whether drafts need an approval, and a Slack channel that hears
   about releases and about versions that were taken back.
 
 Connect an app with the code from its Settings page:
@@ -438,6 +445,41 @@ Only track people who agreed to it. An event is counted under **Events** too, so
 - **Forgotten passwords:** the portal sends no email. The person with the first account can make a link for a new password, under their name.
 - **Several servers:** they can share a database. Limits on sign-in attempts count per server.
 
+Press Cmd+K or Ctrl+K to search projects, screens, pages and this documentation.
+
+### Release from a script
+
+Keep screens in your repository, and let a build server send them. An owner makes a token under **API access**. It works for that project only,
+and it can look, edit or release. This needs `jq`:
+```bash
+jq '{release: true, document: .}' home.json |
+  curl --fail-with-body -X PUT "https://weft.example.com/apps/tea-shop/screens/api/screens/home" \
+  -H "Authorization: Bearer $WEFT_TOKEN" -H "Weft-Dashboard: 1" \
+  -H "Content-Type: application/json" --data-binary @-
+```
+
+- Without `release`, the screen becomes a draft.
+- If a person is working on a draft of that screen, the request stops with 409. Add `replace: true` to replace the draft.
+- A screen that is out already does not count as a new release. The answer then says `"changed": false`.
+- Screens with errors are not released. Where drafts need an approval, a person has to give it, in the portal.
+- The portal keeps only a digest of the token, so copy it when you make it. Tokens stay when the person who made them leaves the team. Delete
+  the ones you do not need.
+
+### Who can make an account
+
+Only people with an invitation can, unless you set `PORTAL_OPEN_SIGN_UP=true`, or `openSignUp` in code. Then anyone can make an account and
+projects of their own. The portal sends no email, so it does not check that an address belongs to the person who typed it.
+
+For **Continue with Google**:
+
+1. In the [Google Cloud console](https://console.cloud.google.com/auth/clients), create an OAuth client of the type **Web application**.
+2. Add the redirect address `https://weft.example.com/auth/google/callback`, with your own address in front.
+3. Give the portal `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. In code, that is `Portal(..., google = GoogleSignIn(id, secret))`.
+
+Without them the button is not there. Google gives the portal a name, an address and an id. Someone who already has an account with a password
+signs in with it first, and connects Google under their name. The portal does not join the two by address alone, because someone else could have
+made that account.
+
 ### Host the portal with Docker
 
 You need a server with Docker, and a domain name that points to it. Build the program, choose a password and start everything:
@@ -453,6 +495,7 @@ computer; the browser then warns about the certificate, because Caddy made it it
 
 - **Suggested translations:** set `TRANSLATE_URL` to a [LibreTranslate](https://libretranslate.com) server. Editors then get a button for texts
   that are missing. The texts of the screen are sent to that server.
+- **Sign in with Google:** set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. See [Who can make an account](#who-can-make-an-account).
 - **Generate with AI:** set `AI_URL`, `AI_MODEL` and `AI_KEY`. What an editor writes in that box is sent to that service.
 - **Backups:** everything is in the database, pictures too. `docker compose exec db pg_dump -U weft weft > backup.sql` saves it to a file.
 - **Updates:** get the new code, build it, and run `docker compose up --build --detach` again. New tables are added when it starts.

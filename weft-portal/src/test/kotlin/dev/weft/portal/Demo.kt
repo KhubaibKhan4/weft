@@ -2,18 +2,23 @@ package dev.weft.portal
 
 import dev.weft.core.*
 import dev.weft.server.*
+import io.ktor.http.*
+import io.ktor.server.application.*
 import io.ktor.server.engine.*
 import io.ktor.server.netty.*
+import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import kotlinx.coroutines.*
+import kotlinx.serialization.json.*
 import java.time.*
+import java.util.Base64
 
 /**
  * `./gradlew :weft-portal:demo` opens a portal with made-up apps, people and visitors. Sign in as ann@example.com or ed@example.com, with
  * the password "tea and biscuits". It forgets everything when it stops.
  */
 fun main(): Unit = runBlocking(Dispatchers.Default) {
-    val store = MemoryPortalStore(); val portal = Portal(store, "http://localhost:$PORT", this)
+    val store = MemoryPortalStore(); val portal = Portal(store, "http://localhost:$PORT", this, openSignUp = true, google = google())
     val ann = portal.accounts.create("ann@example.com", "Ann Ames", "tea and biscuits", first = true); val ed = portal.accounts.create("ed@example.com", "Ed Eaton", "tea and biscuits")
     val tea = portal.create("Tea shop", ann); portal.create("Book club", ann)
     portal.edit(tea.id) { it.copy(members = it.members + (ed.email to Role.Editor), goals = listOf("ordered"), facts = it.facts + ("country" to listOf("PK", "IN", "GB"))) }
@@ -29,7 +34,31 @@ fun main(): Unit = runBlocking(Dispatchers.Default) {
     store.addCounts(tea.id, (0L..40L).flatMap { d -> val day = today.minusDays(d).toString(); val n = 90 + luck.nextInt(60) - d.toInt()
         listOf(EventCount(day, "screen_opened", "home", n.toLong()), EventCount(day, "screen_opened", "teas", n / 2L), EventCount(day, "screen_opened", "tea", n / 3L), EventCount(day, "screen_opened", "basket", n / 4L), EventCount(day, "ordered", "basket", n / 8L), EventCount(day, "searched", "teas", n / 5L), EventCount(day, "problem", "tea", luck.nextInt(3).toLong())) })
     launch { var n = 0; while (true) { val who = "user${n++}"; r.rollouts.current("home", who); portal.count(tea.id, Portal.OPENED, "home"); if (n % 100 < if (r.rollouts.included("home", who)) 26 else 12) { r.rollouts.reached("ordered", who); portal.count(tea.id, "ordered", "basket") }; delay(60) } }
-    embeddedServer(Netty, port = PORT, host = "127.0.0.1") { routing { weftPortal(portal) } }.start(wait = true)
+    fun trouble(times: Int, version: String, platform: String, report: ProblemReport) = repeat(times) { portal.troubles.add(tea.id, report, mapOf("app_version" to version, "platform" to platform)) }
+    trouble(9, "2.3", "android", ProblemReport("home", 1, "Unknown component \"map\". It was left out.", "root/2")); trouble(4, "2.4", "ios", ProblemReport("home", 2, "Unknown component \"map\". It was left out.", "root/2"))
+    trouble(3, "2.4", "ios", ProblemReport("basket", 0, "The screen could not be loaded: it needs a newer version of the app.")); trouble(1, "2.4", "web", ProblemReport("tea", 3, "The picture could not be loaded.", "root/0"))
+    embeddedServer(Netty, port = PORT, host = "127.0.0.1") { routing { standIn(); weftPortal(portal) } }.start(wait = true)
+}
+
+/** Google, if there are keys for it in the environment. Otherwise a page of this demo that only pretends, so the button can be tried. */
+private fun google(): GoogleSignIn {
+    val id = System.getenv("GOOGLE_CLIENT_ID"); val secret = System.getenv("GOOGLE_CLIENT_SECRET")
+    return if (!id.isNullOrBlank() && !secret.isNullOrBlank()) GoogleSignIn(id, secret) else GoogleSignIn("demo", "demo", "http://localhost:$PORT/stand-in") { it.getValue("code").let { code -> """{"id_token":"x.$code.x"}""" } }
+}
+private fun Route.standIn() {
+    fun ApplicationCall.given(name: String) = request.queryParameters[name].orEmpty()
+    fun safe(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace("\"", "&quot;")
+    get("/stand-in") {
+        val kept = listOf("state", "nonce").joinToString("") { """<input type="hidden" name="$it" value="${safe(call.given(it))}">""" }
+        call.respondText("""<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><title>Not Google</title><link rel="icon" href="/logo.svg"><body style="font:16px system-ui;max-width:400px;margin:12vh auto;padding:20px">
+            <h1 style="font-size:24px">This is not Google</h1><p>The demo has no keys for Google, so this page takes its place. Nothing leaves your computer.</p>
+            <form action="/stand-in/go">$kept<p><label>Name<br><input name="name" value="Gul Green" required></label></p><p><label>Email<br><input name="email" type="email" value="gul@example.com" required></label></p><button>Continue</button></form>""", ContentType.Text.Html)
+    }
+    get("/stand-in/go") {
+        val said = buildJsonObject { put("iss", "https://accounts.google.com"); put("aud", "demo"); put("sub", "demo-" + call.given("email")); put("nonce", call.given("nonce")); put("exp", System.currentTimeMillis() / 1000 + 600); put("email", call.given("email")); put("email_verified", true); put("name", call.given("name")) }
+        val code = Base64.getUrlEncoder().withoutPadding().encodeToString(said.toString().toByteArray())
+        call.respondRedirect("/auth/google/callback?state=" + call.given("state") + "&code=" + code)
+    }
 }
 
 private val PORT = System.getenv("PORT")?.toIntOrNull() ?: 8792

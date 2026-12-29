@@ -5,7 +5,10 @@
   const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.flat().filter((k) => k != null && k !== false)); return e; };
   const SVG = "http://www.w3.org/2000/svg";
   const draw = (tag, attributes, ...kids) => { const e = document.createElementNS(SVG, tag); for (const [k, v] of Object.entries(attributes)) e.setAttribute(k, v); e.append(...kids); return e; };
-  let me = null, app = null, apps = [], round = 0;
+  let me = null, app = null, apps = [], round = 0, google = false;
+  const charts = weftCharts(make, draw), docs = weftDocs(make), templates = weftTemplates(), pictures = weftPictures(make, charts.still);
+  /** The public pages, as this visitor sees them. */
+  const site = () => weftSite(make, me ? null : opened, charts, pictures, { now: () => look, set: (name) => { look = name; turn(); } });
 
   async function ask(method, path, body, base = "api/", header = "Weft-Portal") {
     let r; try { r = await fetch(base + path, { method, headers: { [header]: "1" }, body: body && JSON.stringify(body) }); } catch { throw new Error("The server cannot be reached."); }
@@ -30,12 +33,12 @@
 
   /** Asks in a dialog. It stays open, with the reason, until [work] succeeds. */
   function dialog(title, yes, work, ...fields) {
-    const d = $("dialog"); $("dialog-title").textContent = title; $("dialog-yes").textContent = yes; $("dialog-yes").hidden = !work; $("dialog-no").textContent = work ? "Cancel" : "Close"; $("dialog-say").textContent = ""; $("dialog-body").replaceChildren(...fields);
+    const d = $("dialog"); d.className = ""; $("dialog-title").textContent = title; $("dialog-yes").textContent = yes; $("dialog-yes").hidden = !work; $("dialog-no").textContent = work ? "Cancel" : "Close"; $("dialog-say").textContent = ""; $("dialog-body").replaceChildren(...fields.filter(Boolean));
     $("dialog-form").onsubmit = async (e) => { e.preventDefault(); if (!work) return d.close(); $("dialog-yes").disabled = true; $("dialog-say").textContent = ""; try { await work(); d.close(); } catch (x) { $("dialog-say").textContent = x.message; } finally { $("dialog-yes").disabled = false; } };
     $("dialog-no").onclick = () => d.close(); if (!d.open) d.showModal(); d.querySelector("input, select, textarea")?.focus();
   }
   const text = (s, className = "") => make("p", { className, textContent: s });
-  function shareLink(title, link, hint) { const box = input({ value: link, readOnly: true }); box.setAttribute("aria-label", "Link"); $("dialog").close(); dialog(title, "", null, text(hint), box, make("div", { className: "row" }, make("button", { type: "button", textContent: "Copy", onclick: async (e) => { try { await navigator.clipboard.writeText(link); e.target.textContent = "Copied"; } catch { box.select(); } } }))); }
+  function shareLink(title, link, hint, what = "Link") { const box = input({ value: link, readOnly: true }); box.setAttribute("aria-label", what); $("dialog").close(); dialog(title, "", null, text(hint), box, make("div", { className: "row" }, make("button", { type: "button", textContent: "Copy", onclick: async (e) => { try { await navigator.clipboard.writeText(link); e.target.textContent = "Copied"; } catch { box.select(); } } }))); }
 
   // ---- The door ----
   function door(title, hint, yes, work, fields, ...more) {
@@ -43,33 +46,138 @@
     const form = make("form", { onsubmit: async (e) => { e.preventDefault(); const b = form.querySelector(".primary"); b.disabled = true; say.hidden = true; try { await work(); } catch (x) { say.textContent = x.message; say.hidden = false; } finally { b.disabled = false; } } }, fields, say, make("button", { className: "primary", textContent: yes }));
     show(make("div", { className: "card door" }, make("h1", { textContent: title }), hint && text(hint, "soft"), form, ...more)); form.querySelector("input")?.focus();
   }
+  const viaGoogle = (query = "", label = "Continue with Google") => google && make("div", { className: "or" }, make("a", { className: "google", href: "auth/google" + query }, googleMark(), label), make("span", { textContent: "or" }));
+  function googleMark() { return draw("svg", { viewBox: "0 0 48 48", width: 20, height: 20, "aria-hidden": "true" }, draw("path", { fill: "#EA4335", d: "M24 9.5c3.5 0 6.7 1.2 9.2 3.6l6.8-6.8C35.9 2.4 30.5 0 24 0 14.6 0 6.5 5.4 2.6 13.2l8 6.2C12.4 13.7 17.7 9.5 24 9.5z" }), draw("path", { fill: "#4285F4", d: "M47 24.6c0-1.6-.2-3.1-.4-4.6H24v9h12.9c-.6 3-2.3 5.5-4.8 7.2l7.7 6C44.4 38 47 31.8 47 24.6z" }), draw("path", { fill: "#FBBC05", d: "M10.5 28.6c-.5-1.5-.8-3-.8-4.6s.3-3.1.8-4.6l-8-6.2C.9 16.5 0 20.1 0 24s.9 7.5 2.6 10.8l7.9-6.2z" }), draw("path", { fill: "#34A853", d: "M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.2 1.5-4.9 2.3-8.2 2.3-6.3 0-11.6-4.2-13.5-9.9l-8 6.2C6.5 42.6 14.6 48 24 48z" })); }
+  const GOOGLE = { cancelled: "You stopped before Google was done. Nothing was changed.", failed: "Google did not confirm who you are. Try again in a moment.", again: "This attempt is too old, or it began in another browser. Try again.", exists: "There is already an account with this address. Sign in with your password, and connect Google under your name.", invitation: "You need an invitation. Ask someone on the team for a link, open it, and choose Google there.", busy: "Many people are making an account right now. Try again in 15 minutes.", link: "This invitation does not work any more. Ask for a new link.", taken: "Another account already uses this Google account." };
   const mail = () => input({ type: "email", autocomplete: "username", required: true }), secret = (kind) => input({ type: "password", autocomplete: kind, required: true, minLength: kind === "new-password" ? 10 : 0 });
+  const before = (e) => { if (e) $("page").querySelector("form").before(e); };
   const inside = async (hash = "#/") => { me = null; if (location.hash === hash) await open(); else location.hash = hash; };
   function signIn(signUp, back) {
     const email = mail(), password = secret("current-password");
     door("Sign in", null, "Sign in", async () => { await ask("POST", "sign-in", { email: email.value, password: password.value }); await inside(back ?? "#/"); if (back) open(); }, [field("Email", email), field("Password", password)],
-      make("p", { className: "soft" }, make("br"), signUp ? button("Make an account", () => newAccount("sign-up", "Make an account")) : "New here? Ask someone who has an account for an invitation. If you forgot your password, the person who set this portal up can give you a link."));
+      make("p", { className: "soft" }, make("br"), make("a", { href: "#/forgot", textContent: "Forgot your password?" }), make("br"), "New here? ", signUp ? make("a", { href: "#/sign-up", textContent: "Make an account" }) : "Ask someone who has an account for an invitation."));
+    before(viaGoogle());
   }
   function newAccount(path, title, hint, extra = {}, after = "#/", ...fields) {
     const name = input({ autocomplete: "name", required: true, maxLength: 80 }), email = mail(), password = secret("new-password");
     door(title, hint, "Make the account", async () => { await ask("POST", path, { name: name.value, email: email.value, password: password.value, ...Object.fromEntries(Object.entries(extra).map(([k, v]) => [k, v.value ?? v])) }); await inside(after); }, [...fields, field("Your name", name), field("Email", email), field("Password", password, "At least 10 characters. A few words are fine.")]);
+    if (path === "sign-up") before(viaGoogle(extra.invite ? "?invite=" + at(extra.invite) : ""));
   }
+  const doorLink = (say, label) => make("p", { className: "soft" }, make("br"), say + " ", make("a", { href: "#/sign-in", textContent: label }));
+  function signUpPage(signUp) {
+    if (!signUp) return show(make("div", { className: "card door" }, make("h1", { textContent: "You need an invitation" }), text("Accounts on this portal are by invitation. Ask someone on the team for a link: an owner makes one on the project's Team page.", "soft"), doorLink("Have an account?", "Sign in")));
+    newAccount("sign-up", "Make an account", "You can make your own projects right away.", {}, "#/welcome");
+    $("page").firstChild.append(doorLink("Have an account?", "Sign in"));
+  }
+  const forgotPage = () => show(make("div", { className: "card door" }, make("h1", { textContent: "Forgot your password?" }), text("This portal sends no email. Ask the person who set it up for a new password link. They find it under their own name, next to your account.", "soft"), text("The link works once, for one day.", "soft"), doorLink("Remembered it?", "Sign in")));
   async function link(token, user, signUp) {
     const t = await ask("GET", "links/" + at(token));
     if (t.email) { const password = secret("new-password"); return door("Choose a new password", `For ${t.email}.`, "Save and sign in", async () => { await ask("POST", "links/" + at(token), { password: password.value }); await inside(); }, [field("New password", password, "At least 10 characters. A few words are fine.")]); }
     const about = `${t.by} invites you to ${t.app}. Your role: ${ROLES[t.role].toLowerCase()}.`;
-    if (user) return door(`Join ${t.app}`, about, "Join", async () => { const { app } = await ask("POST", "links/" + at(token)); await inside(`#/apps/${at(app)}/screens`); }, []);
+    if (user) return door(`Join ${t.app}`, about, "Join", async () => { const { app } = await ask("POST", "links/" + at(token)); await inside(`#/apps/${at(app)}`); }, []);
     newAccount("sign-up", `Join ${t.app}`, about, { invite: token });
     $("page").firstChild.append(make("p", {}, make("br"), button("I already have an account", () => signIn(false, "#/link/" + token), "link")));
   }
 
-  // ---- All apps ----
+  // ---- All projects ----
   async function showApps() {
     const mine = round; ({ apps } = await ask("GET", "apps")); if (mine !== round) return;
-    const add = () => { const name = input({ required: true, maxLength: 60, placeholder: "Tea shop" }); dialog("New app", "Create", async () => { const { id } = await ask("POST", "apps", { name: name.value }); location.hash = `#/apps/${at(id)}/screens`; }, field("Name", name)); };
-    show(make("div", { className: "row" }, make("h1", { className: "grow", textContent: "Your apps" }), make("button", { className: "primary", type: "button", textContent: "New app", onclick: add })), make("br"),
-      apps.length ? make("div", { className: "apps" }, apps.map((a) => make("a", { className: "card", href: `#/apps/${at(a.id)}/screens` }, make("b", { textContent: a.name }), make("span", { className: "soft", textContent: `${ROLES[a.role]} · ${count(a.people, "person", "people")}${a.closed ? " · closed" : ""}` })))) : card(text("Each app has its own screens, team, tests and events. Make the first one.", "soft")));
+    if (!apps.length && !skipped) { location.replace("#/welcome"); return; }
+    const add = () => { const name = input({ required: true, maxLength: 60, placeholder: "Tea shop" }); dialog("New project", "Create", async () => { const { id } = await ask("POST", "apps", { name: name.value }); location.hash = `#/apps/${at(id)}`; }, field("Name", name, "Usually the name of your app.")); };
+    show(make("div", { className: "row" }, make("h1", { className: "grow", textContent: "Your projects" }), make("button", { className: "primary", type: "button", textContent: "New project", onclick: add })), make("br"),
+      apps.length ? make("div", { className: "apps" }, apps.map((a) => make("a", { className: "card", href: `#/apps/${at(a.id)}` }, make("b", { textContent: a.name }), make("span", { className: "soft", textContent: `${ROLES[a.role]} · ${count(a.people, "person", "people")}${a.closed ? " · closed" : ""}` })))) : card(text("A project is one app, with its own screens, team, tests and numbers. Make the first one.", "soft")));
   }
+
+  // ---- The first steps ----
+  let skipped = false;
+  const wanted = (id) => { try { if (id === undefined) return sessionStorage.getItem("weft.template"); if (id) sessionStorage.setItem("weft.template", id); else sessionStorage.removeItem("weft.template"); } catch { /* not kept */ } return null; };
+  /** Saves [t] as a draft of [project], under a name that is free, and returns that name. */
+  async function plant(project, t, wish) {
+    const api = (method, path, body) => ask(method, path, body, `apps/${at(project)}/screens/api/`, "Weft-Dashboard"), taken = new Set((await ask("GET", `apps/${at(project)}/flow`)).screens.map((s) => s.id));
+    let id = wish; for (let n = 2; taken.has(id); n++) id = `${wish}-${n}`;
+    const { version } = await api("PUT", `screens/${at(id)}/draft`, { text: JSON.stringify(templates.documentOf(t, id), null, 2), version: 0 }); return { id, version, api };
+  }
+  const copier = (what) => make("button", { type: "button", textContent: "Copy", onclick: async (e) => { try { await navigator.clipboard.writeText(what()); e.target.textContent = "Copied"; } catch { e.target.textContent = "Select it to copy"; } } });
+  /** The code that connects an app to project [a]. */
+  const snippet = (a, platform) => `val portal = PortalClient(\n    client, "${a.url}", app = "${a.id}", key = "${a.key}",\n    scope, facts = { mapOf("platform" to "${platform.toLowerCase()}", "app_version" to "2.4") },\n    user = { installId }, // an id that stays the same on this device\n)\nval config = WeftConfig(KtorTransport(client), analytics = portal::track, onProblem = portal::report)\nval router = Router(DocumentRepository(portal.screens), "${a.start ?? "home"}", scope, config, live = portal.live)\n\n// For Analytics, Crash reports, Remote config and In-app updates\nval services = portal.services(platform = "${platform}", build = 7)\nval settings = services.configuration()`;
+  const welcome = weftWelcome({ make, draw, pictures, templates, site, ask, run, button, text, field, input, copier, snippet, plant, wanted, notice, show, me: () => me, skip: () => { skipped = true; location.hash = "#/"; } });
+
+  // ---- Templates, components and the documentation ----
+  async function useTemplate(t) {
+    if (!me) { wanted(t.id); location.hash = "#/sign-up"; return; }
+    const mine = ({ apps } = await ask("GET", "apps")).apps.filter((a) => ORDER.indexOf(a.role) >= ORDER.indexOf("Editor") && !a.closed); if (!mine.length) { wanted(t.id); skipped = false; location.hash = "#/welcome"; return; }
+    const project = choose(mine.map((a) => [a.id, a.name]), app?.id ?? mine[0].id), name = input({ value: t.id, required: true, maxLength: 100, pattern: "[A-Za-z0-9_\\-][A-Za-z0-9._\\-]*", title: "Letters, digits, dots, dashes and underscores" });
+    dialog(`Use “${t.name}”`, "Make a draft", async () => { const { id } = await plant(project.value, t, name.value.trim()); location.hash = `#/apps/${at(project.value)}/screens/${at(id)}`; }, field("Project", project), field("Name of the screen", name, "If it is taken, a number is added."));
+  }
+  function showTemplate(t) {
+    const link = "#/templates/" + t.id, film = pictures.film("t-" + t.id, `The template ${t.name} on a phone`, { width: 320, height: 560 }), parts = new Set(); (function walk(n) { parts.add(n.type); [...(n.children ?? []), ...Object.values(n.slots ?? {})].forEach(walk); })(t.root);
+    dialog(t.name, "", null, make("div", { className: "closer" }, film, make("div", {}, text(t.about), make("h3", { textContent: "Made of" }), make("p", { className: "props" }, [...parts].map((x) => make("a", { href: "#/components/" + x, textContent: x }))), text("These are built-in parts, so it works in any app that has Weft.", "soft small"), make("button", { type: "button", className: "primary", textContent: "Use this", onclick: () => { $("dialog").close(); run(() => useTemplate(t))(); } }))));
+    $("dialog").className = "part-dialog template-dialog"; history.replaceState(null, "", link); $("dialog").addEventListener("close", () => { if (location.hash === link) history.replaceState(null, "", "#/templates"); }, { once: true });
+  }
+  const showTemplates = (id) => { show(...site().templates(templates, (t) => run(() => useTemplate(t)), showTemplate)); $("page").classList.add("site"); arrive($("page")); const t = templates.all.find((x) => x.id === id); if (t) showTemplate(t); };
+  /** What people call a component elsewhere. */
+  const ALSO = { toggle: "switch", pager: "carousel slider pages swipe", progress: "spinner loading loader", skeleton: "loading shimmer", banner: "alert notice message", dropdown: "select picker menu combobox", segmented: "button group", chips: "filter tags", quantity: "stepper counter plus minus", stepper: "wizard steps", textField: "input text box email password", box: "stack overlay", fab: "floating action button", listItem: "row cell", lazyColumn: "list recycler", lazyRow: "carousel horizontal list", grid: "gallery", image: "photo picture", accordion: "collapse expand faq disclosure", drawer: "side menu hamburger", tooltip: "hint popover", rating: "stars review", otp: "pin code", lottie: "animation", confetti: "celebrate animation", chart: "graph line bar pie donut area", sparkline: "graph trend", stat: "kpi number metric", emptyState: "placeholder blank", signature: "sign draw", filePicker: "upload attachment photo", bottomBar: "tab bar navigation", topBar: "app bar toolbar header", divider: "line separator", spacer: "gap", beforeAfter: "compare slider", chatBubble: "message conversation", timeline: "history steps tracking", animatedNumber: "counter animation", typewriter: "animation", marquee: "ticker animation", countdown: "timer", flipCard: "animation turn", poll: "vote survey", matrix: "survey likert", feedbackScale: "nps survey", dateRange: "calendar", datePicker: "calendar", maskedField: "phone card number format", reorderable: "drag sort", swipe: "archive delete gesture", pullToRefresh: "reload gesture", zoomable: "pinch", checkbox: "tick", radioGroup: "option", search: "find query", heatmap: "graph", radar: "graph spider", scatter: "graph bubble", funnel: "graph conversion", gauge: "graph meter dial", candlestick: "graph stocks" };
+  function showPart(c, look) {
+    const link = "#/components/" + c.name, names = (title, list, must) => list.length ? make("div", {}, make("h3", { textContent: title }), make("p", { className: "props" }, list.map((x) => make("code", { textContent: x.replace("*", ""), className: must && x.endsWith("*") ? "must" : "" })))) : null, alt = `Example of ${c.name}`;
+    dialog(c.name, "", null, look?.film ? pictures.film(c.name, alt) : pictures.image(c.name, alt), text(c.about), names("Props", c.props, true), c.props.some((x) => x.endsWith("*")) && text("Props with a dot are required.", "soft small"), names("Events", c.events), names("Slots", c.slots), make("p", {}, make("a", { href: "#/docs/components", textContent: "All of them in the docs" })));
+    $("dialog").className = "part-dialog"; history.replaceState(null, "", link); $("dialog").addEventListener("close", () => { if (location.hash === link) history.replaceState(null, "", "#/components"); }, { once: true });
+  }
+  async function showComponents(name) {
+    const mine = round, [all, looks] = await Promise.all([docs.components(), pictures.index()]); if (mine !== round) return;
+    const GROUPS = ["Layout", "Navigation", "Text and media", "Buttons", "Input", "Charts and data", "Feedback"], groupOf = (c) => looks[c.name]?.group ?? "Layout"; let group = "", hits = [];
+    const q = input({ id: "component-search", type: "search", placeholder: "Search by name or by what it does", spellcheck: false, enterKeyHint: "search" }); q.setAttribute("aria-label", `Search ${all.length} components`);
+    const said = make("span", { className: "found" }), clear = make("button", { type: "button", className: "clear", textContent: "Clear" }), chips = make("div", { className: "kinds" }), list = make("div", { className: "shelf" }); said.setAttribute("role", "status"); chips.setAttribute("role", "group"); chips.setAttribute("aria-label", "Kind of component");
+    const score = (c, w) => { const n = c.name.toLowerCase(), spaced = c.name.replace(/[A-Z]/g, " $&").toLowerCase(), also = (ALSO[c.name] ?? "").split(" "); let sum = 0; for (const x of w) { const s = n === x ? 100 : n.startsWith(x) ? 60 : spaced.includes(" " + x) ? 40 : n.includes(x) ? 30 : also.includes(x) ? 26 : also.some((a) => a.startsWith(x)) ? 18 : c.about.toLowerCase().includes(x) ? 10 : (groupOf(c) + " " + c.props.join(" ") + " " + c.events.join(" ")).toLowerCase().includes(x) ? 4 : 0; if (!s) return 0; sum += s; } return sum; };
+    const marked = (s, w) => { const at = w.map((x) => [s.toLowerCase().indexOf(x), x.length]).filter(([i]) => i >= 0).sort((a, b) => a[0] - b[0])[0]; return at ? [s.slice(0, at[0]), make("mark", { textContent: s.slice(at[0], at[0] + at[1]) }), s.slice(at[0] + at[1])] : [s]; };
+    const tile = (c, w) => {
+      const look = looks[c.name], img = pictures.image(c.name, ""), a = make("a", { className: "part", href: "#/components/" + c.name, onclick: (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); showPart(c, look); } }, make("div", { className: "shot" }, img, look?.film && make("span", { className: "moves", textContent: "Moves" })), make("div", { className: "about" }, make("h3", {}, marked(c.name, w)), text(c.about)));
+      if (look?.film) { const go = (on) => () => { if (!pictures.still.matches) pictures.play(img, on); }; a.onpointerenter = (e) => { if (e.pointerType === "mouse") go(true)(); }; a.onpointerleave = go(false); a.onfocus = () => { if (a.matches(":focus-visible")) go(true)(); }; a.onblur = go(false); } return a;
+    };
+    const shelf = (title, items, w) => make("section", {}, title && make("h2", { textContent: title }), make("div", { className: "parts" }, items.map((c) => tile(c, w))));
+    /** The first result, right below the search. */
+    const toTop = () => { const page = $("page"), over = tools.getBoundingClientRect().bottom - list.getBoundingClientRect().top; if (over > 0) page.scrollTop -= over; };
+    function refresh() {
+      const w = q.value.toLowerCase().split(/\s+/).filter(Boolean), found = all.map((c) => [c, w.length ? score(c, w) : 1]).filter(([, n]) => n).sort((a, b) => b[1] - a[1]).map(([c]) => c); hits = found.filter((c) => !group || groupOf(c) === group);
+      const kind = (id, label, n) => { const b = make("button", { type: "button", onclick: () => { group = id; refresh(); toTop(); chips.querySelector("[aria-pressed=true]").focus(); }, disabled: !n && id !== group }, label, make("span", { textContent: n })); b.setAttribute("aria-pressed", id === group); return b; };
+      chips.replaceChildren(kind("", "All", found.length), ...GROUPS.map((g) => kind(g, g, found.filter((c) => groupOf(c) === g).length))); clear.hidden = !q.value; bar.classList.toggle("filled", !!q.value); said.textContent = w.length || group ? `${hits.length} of ${all.length}` : "";
+      if (hits.length) list.replaceChildren(...(w.length || group ? [shelf("", hits, w)] : GROUPS.map((g) => shelf(g, hits.filter((c) => groupOf(c) === g), w))));
+      else list.replaceChildren(make("div", { className: "nothing" }, make("h2", { textContent: "No component matches" }), text(found.length ? `There is something in the other kinds, though.` : "Try another word, such as list, chart or date. You can also add your own components.", "soft"), make("div", { className: "row" }, found.length ? make("button", { type: "button", className: "primary", textContent: "Search all kinds", onclick: () => { group = ""; refresh(); q.focus(); } }) : make("button", { type: "button", className: "primary", textContent: "Show all components", onclick: () => clear.click() }), make("a", { href: "#/docs/guide/your-own-component", textContent: "Add your own" }))));
+    }
+    const bar = make("div", { className: "seek" }, draw("svg", { viewBox: "0 0 24 24", width: 22, height: 22, "aria-hidden": "true" }, draw("path", { d: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l5 5" })), q, said, clear, make("kbd", { textContent: "/", title: "Press / to search" }));
+    q.oninput = () => { refresh(); toTop(); }; q.onkeydown = (e) => { if (e.key === "Enter" && hits[0]) { e.preventDefault(); showPart(hits[0], looks[hits[0].name]); } else if (e.key === "Escape" && q.value) { e.preventDefault(); clear.click(); } }; clear.onclick = () => { q.value = ""; group = ""; refresh(); q.focus(); }; bar.onclick = (e) => { if (e.target === bar) q.focus(); };
+    const tools = make("div", { className: "tools" }, bar, chips); refresh();
+    show(make("h1", { textContent: "Components" }), text(`${all.length} parts to build screens from. Weft drew each of these pictures, just as your app would. Point at one that moves, or open it, to see it play.`, "soft"), tools, list, site().foot());
+    const c = all.find((x) => x.name === name); if (c) showPart(c, looks[c.name]);
+  }
+  async function showDocs(file, part) {
+    const mine = round, all = await docs.pages(); if (mine !== round) return; const page = docs.find(all, file ?? "tutorial", part) ?? all[0];
+    const link = (p) => { const a = make("a", { href: p.href, textContent: p.title }); if (p === page) a.setAttribute("aria-current", "page"); return a; }, results = make("div"), q = input({ id: "docs-search", type: "search", placeholder: "Search the docs" }); q.setAttribute("aria-label", "Search the docs");
+    const groups = () => ["Start", "Guide", "Reference"].map((g) => make("div", {}, make("small", { textContent: g }), g === "Start" && make("a", { href: "#/start", textContent: "Get started" }), all.filter((p) => p.group === g).map(link)));
+    q.oninput = () => { const w = q.value.trim(), hits = w ? docs.search(all, w) : null; results.replaceChildren(...(hits ? hits.length ? hits.map(link) : [text("Nothing found.", "soft")] : groups())); }; q.onkeydown = (e) => { if (e.key === "Enter") results.querySelector("a")?.click(); };
+    results.append(...groups()); $("side").replaceChildren(q, results); $("side").hidden = $("menu").hidden = false; document.title = `${page.title} · Weft docs`;
+    const body = docs.article(all, page), heads = [...body.querySelectorAll(page.file === "guide" ? "h3" : "h2")];
+    show(make("div", { className: "docs" }, body, heads.length > 1 && make("aside", { className: "toc" }, make("b", { textContent: "On this page" }), heads.map((h) => make("a", { href: `#/docs/${page.file}/${h.id.slice(4)}`, textContent: h.textContent })))));
+    results.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" }); if (part && part !== page.part) document.getElementById("doc-" + part)?.scrollIntoView();
+  }
+  async function showChangelog() { const mine = round, parts = await docs.changelog(); if (mine !== round) return; show(make("article", { className: "doc" }, make("h1", { textContent: "Changelog" }), parts), site().foot()); }
+
+  // ---- Overview ----
+  const DID = { restore: "released again", publish: "released to everyone", start: "began a rollout of", percent: "changed the share of", finish: "gave everyone the new version of", rollback: "took back the new version of", test: "started an A/B test on", plan: "planned a release of", unplan: "dropped the plan for", begin: "began the planned version of", end: "ended the planned version of", miss: "missed the planned time of", offline: "took offline", online: "brought back" };
+  async function showOverview() {
+    const mine = round, [flow, d, tests, log] = await Promise.all([ask("GET", here("/flow")), ask("GET", here("/events?days=14")), ask("GET", here("/tests")), screens("GET", "activity")]); if (mine !== round) return;
+    const to = (tab) => `#/apps/${at(app.id)}/${tab}`, counts = (name) => d.events.find((e) => e.name === name)?.counts ?? d.days.map(() => 0), sum = (list) => list.reduce((a, b) => a + b, 0), week = (name) => sum(counts(name).slice(-7));
+    const than = (name) => { const now = week(name), then = sum(counts(name).slice(0, 7)); return then ? `Last 7 days, ${now >= then ? "+" : ""}${Math.round(100 * (now - then) / then)}% on the 7 before` : "Last 7 days"; };
+    const live = flow.screens.filter((s) => s.released).length, drafts = flow.screens.filter((s) => s.draft).length, opened = week("screen_opened"), problems = week("problem");
+    const stat = (tab, name, value, about) => make("a", { className: "card stat", href: to(tab) }, make("span", { textContent: name }), big(value), make("span", { className: "soft", textContent: about })), big = (n) => { const b = make("b"); charts.count(b, n); return b; };
+    const steps = [[flow.screens.length > 0, "screens", "Make your first screen", "Draw it in the builder. Nobody sees it until you release it."], [live > 0, "screens", "Release a screen", "Open it and choose Release."], [counts("screen_opened").some(Boolean), "settings", "Connect your app", "Paste the code from Settings into your app."], [app.members.length > 1, "team", "Invite your team", "Choose what each person may do."]];
+    const left = steps.filter(([done]) => !done).length;
+    show(make("div", { className: "row" }, make("div", { className: "grow" }, make("h1", { textContent: app.name }), text(`${ROLES[app.role]} · ${count(app.members.length, "person", "people")}${app.closed ? " · closed" : ""}`, "soft")), may("Editor") && make("a", { className: "cta small", href: to("screens"), textContent: "Open screens" })),
+      left > 0 && card(make("h2", { textContent: left === steps.length ? "Set up your project" : `${count(left, "step")} left` }), make("ul", { className: "todo" }, steps.map(([done, tab, name, about]) => make("li", { className: done ? "done" : "" }, make("span", { className: "tickbox", textContent: done ? "✓" : "", ariaHidden: "true" }), done ? make("span", { textContent: name + " (done)" }) : make("div", {}, make("a", { href: to(tab), textContent: name }), make("div", { className: "soft", textContent: about })))))),
+      make("div", { className: "stats" }, stat("events", "Screens opened", opened, than("screen_opened")), stat("screens", "Live screens", live, drafts ? `${count(drafts, "draft")} waiting` : "No drafts waiting"), stat("tests", "A/B tests", tests.running.length, "Running now"), stat("problems", "Problems", problems, than("problem"))),
+      make("div", { className: "two" }, card(make("h2", { textContent: "Screens opened, per day" }), opened || counts("screen_opened").some(Boolean) ? charts.chart(d.days, counts("screen_opened"), "Screens opened") : text("Nothing yet. This fills once your app is connected and someone opens a screen.", "soft")),
+        card(make("h2", { textContent: "Lately" }), log.events.length ? make("ul", { className: "plain" }, log.events.slice(0, 6).map((e) => make("li", {}, make("b", { textContent: app.members.find((m) => m.email === e.by)?.name ?? e.by }), ` ${DID[e.action] ?? word(e.action)} `, make("a", { href: to("screens/" + at(e.screen)), textContent: e.screen }), make("div", { className: "soft", textContent: ago(e.at) })))) : text("Releases show up here.", "soft"), make("a", { href: to("activity"), textContent: "All activity" }))));
+  }
+  function ago(t) { const s = Math.round((t - Date.now()) / 1000), [n, unit] = -s < 60 ? [0, "second"] : -s < 3600 ? [s / 60, "minute"] : -s < 86400 ? [s / 3600, "hour"] : [s / 86400, "day"]; return new Intl.RelativeTimeFormat("en", { numeric: "auto" }).format(Math.round(n), unit); }
 
   // ---- Flows ----
   let picked = null;
@@ -151,27 +259,34 @@
     if (!d.events.length) return show(top, make("br"), card(text("Nothing was counted in this time. Opened screens and problems count by themselves once your app is connected, and so does everything a screen sends with track.", "soft"), make("a", { href: `#/apps/${at(app.id)}/settings`, textContent: "How to connect your app" })));
     const one = d.events.find((e) => e.name === event) ?? d.events[0]; event = one.name; const sum = (e) => e.counts.reduce((a, b) => a + b, 0);
     const places = Object.entries(one.screens).filter(([s]) => s);
-    show(top, make("br"), card(make("h2", { textContent: `${word(one.name)}, per day` }), bars(d.days, one.counts, word(one.name)), places.length ? make("p", { className: "soft", textContent: `By screen: ${places.map(([s, n]) => `${s} ${n.toLocaleString("en")}`).join(", ")}` }) : null),
+    show(top, make("br"), card(make("h2", { textContent: `${word(one.name)}, per day` }), charts.chart(d.days, one.counts, word(one.name)), places.length ? make("p", { className: "soft", textContent: `By screen: ${places.map(([s, n]) => `${s} ${n.toLocaleString("en")}`).join(", ")}` }) : null),
       card(make("table", {}, make("thead", {}, make("tr", {}, make("th", { textContent: "Event", scope: "col" }), make("th", { className: "n", textContent: "Times", scope: "col" }), make("th", { className: "n", textContent: "Today", scope: "col" }), make("th", { textContent: "Goal for tests", scope: "col" }))), make("tbody", {}, d.events.map((e) => {
         const auto = e.name === "screen_opened" || e.name === "problem", on = d.goals.includes(e.name), tick = make("input", { type: "checkbox", checked: on, disabled: !may("Releaser"), onchange: run(async () => { await ask("POST", here("/goals"), { name: e.name, on: !on }); await showEvents(); }) }); tick.setAttribute("aria-label", `Use ${word(e.name)} as a goal`);
         const r = make("tr", {}, make("td", {}, make("button", { type: "button", className: "link", textContent: word(e.name), onclick: run(async () => { event = e.name; await showEvents(); }) })), make("td", { className: "n", textContent: sum(e).toLocaleString("en") }), make("td", { className: "n", textContent: e.counts.at(-1).toLocaleString("en") }), make("td", {}, auto ? make("span", { className: "soft", textContent: "Counted by itself" }) : tick)); r.setAttribute("aria-selected", e === one); return r;
       })))), text("These count how often something happened, not how many people did it. Days are in UTC.", "soft"));
   }
-  function bars(names, values, what) {
-    const W = 1000, H = 220, L = 46, B = 26, T = 22, top = nice(Math.max(...values, 1)), step = (W - L) / values.length, y = (v) => T + (H - T - B) * (1 - v / top), day = (s) => new Intl.DateTimeFormat("en", { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(s + "T00:00Z"));
-    const box = make("div", { className: "chart" }), tip = make("div", { id: "tip", hidden: true }), svg = draw("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", role: "img", "aria-label": `${what} per day: ${names.map((n, i) => `${day(n)} ${values[i]}`).join(", ")}` });
-    const label = (s, x, yy) => { const e = make("span", { className: "soft", textContent: s }); Object.assign(e.style, { position: "absolute", left: `${100 * x / W}%`, top: `${yy}px`, fontSize: "12px", transform: "translateX(-50%)", whiteSpace: "nowrap" }); return e; };
-    const labels = []; for (const v of [0, top / 2, top]) if (Number.isInteger(v)) { svg.append(draw("line", { x1: L, x2: W, y1: y(v), y2: y(v) })); labels.push(label(v.toLocaleString("en"), 20, y(v) - 9)); }
-    const every = Math.ceil(values.length / 7), wide = Math.min(step - 4, 46);
-    values.forEach((v, i) => {
-      const x = L + i * step + (step - wide) / 2, h = y(0) - y(v), r = Math.min(4, h), hit = draw("rect", { class: "hit", x: L + i * step, y: 0, width: step, height: H - B });
-      hit.onmouseenter = () => { tip.textContent = `${day(names[i])}: ${v.toLocaleString("en")}`; tip.hidden = false; tip.style.left = `${100 * (x + wide / 2) / W}%`; tip.style.top = `${y(v) - 4}px`; }; hit.onmouseleave = () => { tip.hidden = true; };
-      svg.append(hit); if (h > 0) svg.append(draw("path", { class: "bar", d: `M${x} ${y(0)}V${y(v) + r}q0 ${-r} ${r} ${-r}h${wide - 2 * r}q${r} 0 ${r} ${r}V${y(0)}z` }));
-      if ((values.length - 1 - i) % every === 0) labels.push(label(day(names[i]), x + wide / 2, H - 20));
-    });
-    box.append(svg, ...labels, tip); return box;
+
+  // ---- Screen problems ----
+  async function showProblems() {
+    const mine = round, [{ problems }, d] = await Promise.all([ask("GET", here("/problems")), ask("GET", here("/events?days=14"))]); if (mine !== round) return;
+    const time = (t) => new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(t), days = d.events.find((e) => e.name === "problem")?.counts, about = (p) => [p.revision ? `Version ${p.revision}` : "While it loaded", p.versions.length && `app ${p.versions.join(", ")}`, p.platforms.length && p.platforms.join(", "), p.node && `at ${p.node}`].filter(Boolean).join(" · ");
+    show(make("h1", { textContent: "Screen problems" }), text("Why a screen, or a part of it, did not show. Crashes of the app itself are under Crash reports.", "soft"),
+      days && card(make("h2", { textContent: "Problems, per day" }), charts.chart(d.days, days, "Problems")),
+      problems.length ? problems.map((p) => { const e = card(make("div", { className: "row" }, make("h2", { className: "grow", textContent: p.message }), make("b", { className: "times", textContent: count(p.count, "time") })), make("p", {}, make("a", { href: `#/apps/${at(app.id)}/screens/${at(p.screen)}`, textContent: p.screen }), make("span", { className: "soft", textContent: ` · ${about(p)}` })), make("div", { className: "row" }, make("span", { className: "soft grow", textContent: p.first === p.last ? time(p.last) : `First ${time(p.first)}, last ${time(p.last)}` }), may("Editor") && button("Mark as fixed", async () => { await ask("POST", here("/problems/solved"), { key: p.key }); await showProblems(); }))); e.classList.add("trouble"); return e; }) : card(text("No problems to look at.", "soft"), text("Your app reports them once it is connected with onProblem = portal::report. A problem you marked as fixed comes back if it happens again.", "soft")));
   }
-  function nice(n) { const p = 10 ** Math.floor(Math.log10(n)); return [1, 2, 4, 5, 10].map((k) => k * p).find((k) => k >= n) ?? 10 * p; }
+
+  // ---- Access for scripts ----
+  async function showTokens() {
+    const mine = round, owner = app.role === "Owner", tokens = owner ? (await ask("GET", here("/tokens"))).tokens : null, whole = await ask("GET", here("")); if (mine !== round) return;
+    const url = `${whole.url}/apps/${at(app.id)}/screens/api`, head = `  -H "Authorization: Bearer $WEFT_TOKEN" -H "Weft-Dashboard: 1"`;
+    const release = `jq '{release: true, document: .}' home.json |\n  curl --fail-with-body -X PUT "${url}/screens/home" \\\n${head} \\\n  -H "Content-Type: application/json" --data-binary @-`, save = `curl --fail-with-body "${url}/export" \\\n${head} -o screens.json`;
+    const example = (title, about, code) => card(make("h2", { textContent: title }), text(about, "soft"), make("pre", { textContent: code }), copier(() => code)), NAMES = { Viewer: "Can look", Editor: "Can edit", Releaser: "Can release" };
+    const add = () => { const name = input({ required: true, maxLength: 60, placeholder: "GitHub Actions" }), role = choose(Object.entries(NAMES), "Releaser"); dialog("New token", "Make a token", async () => { const { token } = await ask("POST", here("/tokens"), { name: name.value, role: role.value }); setTimeout(async () => { await showTokens(); shareLink("Copy your token", token, "It is only shown now. Keep it like a password, for example as a secret of your build server.", "Token"); }); }, field("Name", name, "What uses it, so you know later whether you still need it."), field("It", role)); };
+    show(make("div", { className: "row" }, make("h1", { className: "grow", textContent: "API access" }), owner && make("button", { type: "button", className: "primary", textContent: "New token", onclick: add })), text("Keep screens in your repository, and let your build server save and release them here.", "soft"),
+      owner ? card(make("h2", { textContent: "Tokens" }), tokens.length ? make("ul", { className: "plain" }, tokens.map((t) => make("li", { className: "row" }, make("span", { className: "grow" }, t.name, make("div", { className: "soft", textContent: `${NAMES[t.role]} · ${t.used ? `used ${when(t.used)}` : "never used"} · made by ${t.by}` })), make("button", { type: "button", className: "link", textContent: "Delete", onclick: () => dialog(`Delete “${t.name}”?`, "Delete", async () => { await ask("POST", here("/tokens/revoke"), { id: t.id }); await showTokens(); }, text("Scripts that use it stop working at once.")) })))) : text("There are none yet.", "soft")) : card(text("Only an owner of this project can make tokens.", "soft")),
+      example("Release a screen", "Sends a whole screen and shows it to everyone. Without release it only becomes a draft. If someone is working on a draft, it stops, unless you add replace: true. Needs jq.", release),
+      example("Save all screens to a file", "Import in the Screens page reads this file again.", save));
+  }
 
   // ---- Team ----
   async function showTeam() {
@@ -192,7 +307,7 @@
   // ---- Settings ----
   async function showSettings() {
     const mine = round; app = await ask("GET", here("")); if (mine !== round) return; const owner = app.role === "Owner";
-    const code = `val portal = PortalClient(\n    client, "${app.url}", app = "${app.id}", key = "${app.key}",\n    scope, facts = { mapOf("platform" to "android", "app_version" to "2.4") },\n    user = { installId }, // an id that stays the same on this device\n)\nval config = WeftConfig(KtorTransport(client), analytics = portal::track, onProblem = portal::report)\nval router = Router(DocumentRepository(portal.screens), "${app.start ?? "home"}", scope, config, live = portal.live)\n\n// For Analytics, Crash reports, Remote config and In-app updates\nval services = portal.services(platform = "Android", build = 7)\nval settings = services.configuration()`;
+    const code = snippet(app, "Android");
     const parts = [make("h1", { textContent: "Settings" }), card(make("h2", { textContent: "Connect your app" }), text("Add weft-ktor and weft-compose, and paste this. The app then shows what you release here.", "soft"), make("pre", { textContent: code }), make("div", { className: "row" }, make("button", { type: "button", textContent: "Copy", onclick: async (e) => { await navigator.clipboard.writeText(code).catch(() => {}); e.target.textContent = "Copied"; } }),
       owner && make("button", { type: "button", textContent: "Change the key", onclick: () => dialog("Change the key?", "Change it", async () => { await ask("POST", here("/key")); await showSettings(); }, text("Copies of the app with the old key stop getting changes until they are updated. They keep showing the screens they have saved.")) })))];
     if (owner) {
@@ -205,6 +320,8 @@
         card(make("h2", { textContent: app.closed ? "This app is closed" : "Close this app" }), text(app.closed ? "It gets no screens, and nobody can change it. Nothing was deleted." : "It stops getting screens, and nobody can change it. Nothing is deleted, and you can open it again.", "soft"),
           make("button", { type: "button", className: app.closed ? "" : "danger", textContent: app.closed ? "Open it again" : "Close", onclick: () => dialog(app.closed ? "Open it again?" : `Close ${app.name}?`, app.closed ? "Open it" : "Close it", async () => { await ask("POST", here("/closed"), { closed: !app.closed }); await showSettings(); }, text(app.closed ? "It gets its screens again." : "People who use the app now only see what their phone has saved.")) })));
     }
+    if (ORDER.indexOf(app.role) >= ORDER.indexOf("Editor")) parts.splice(owner ? parts.length - 1 : parts.length, 0, card(make("h2", { textContent: "Copy this project" }), text("Makes a new project with the same screens, as drafts, and the same settings. Useful for trying things out before your users see them. The team, the numbers and the key are not copied.", "soft"),
+      make("button", { type: "button", textContent: "Copy", onclick: () => { const name = input({ value: `${app.name} staging`.slice(0, 60), required: true, maxLength: 60 }); dialog("Copy this project", "Make the copy", async () => { const { id } = await ask("POST", here("/copy"), { name: name.value }); location.hash = "#/apps/" + at(id); }, field("Name of the copy", name)); } })));
     show(...parts);
   }
 
@@ -212,35 +329,108 @@
   async function showAccount() {
     const mine = round, all = me.admin ? (await ask("GET", "accounts")).accounts : null; if (mine !== round) return;
     const old = secret("current-password"), next = secret("new-password"), said = make("span", { className: "good" }); said.setAttribute("role", "status");
-    show(make("h1", { textContent: me.name }), text(me.email, "soft"), card(make("form", { className: "form", onsubmit: run(async () => { said.textContent = ""; await ask("POST", "password", { old: old.value, new: next.value }); old.value = next.value = ""; said.textContent = "Changed. Other devices are signed out."; }) }, make("h2", { textContent: "Change your password" }), field("Current password", old), field("New password", next, "At least 10 characters. A few words are fine."), make("div", { className: "row" }, make("button", { className: "primary", textContent: "Change" }), said))),
+    show(make("h1", { textContent: me.name }), text(me.email, "soft"), card(make("form", { className: "form", onsubmit: run(async () => { said.textContent = ""; await ask("POST", "password", { ...(me.password ? { old: old.value } : {}), new: next.value }); if (!me.password) { me.password = true; await showAccount(); return; } old.value = next.value = ""; said.textContent = "Changed. Other devices are signed out."; }) }, make("h2", { textContent: me.password ? "Change your password" : "Choose a password" }), me.password ? field("Current password", old) : text("You sign in with Google. With a password, you can also sign in without it.", "soft"), field("New password", next, "At least 10 characters. A few words are fine."), make("div", { className: "row" }, make("button", { className: "primary", textContent: me.password ? "Change" : "Save" }), said))),
+      (google || me.google) && card(make("h2", { textContent: "Google" }), text(me.google ? "Connected. You can sign in with Google." : "Connect your Google account, and sign in without typing a password.", "soft"), me.google ? button("Disconnect", async () => { await ask("POST", "google/disconnect"); me.google = false; await showAccount(); }) : make("a", { className: "google", href: "auth/google?connect=true" }, googleMark(), "Connect Google")),
+      card(make("h2", { textContent: "Other devices" }), text("Lost a phone, or used someone else's computer? This signs you out everywhere except here.", "soft"), button("Sign out everywhere else", async () => { await ask("POST", "sign-out-everywhere"); dialog("Done", "", null, text("Every other device has to sign in again.")); })),
       all && card(make("h2", { textContent: "Everyone with an account" }), text("You set this portal up, so you can help someone who forgot their password.", "soft"), make("table", {}, make("tbody", {}, all.map((a) => make("tr", {}, make("td", {}, a.name, make("div", { className: "soft", textContent: a.email })), make("td", { className: "n" }, button("New password link", async () => { const { link } = await ask("POST", "accounts/reset", { email: a.email }); shareLink("Send this link", link, `With it, ${a.name} chooses a new password. It works once, for one day. Whoever opens it gets into the account, so only send it to ${a.name}.`); }, "link"), " ", a.email !== me.email && button("Delete", async () => dialog(`Delete the account of ${a.name}?`, "Delete", async () => { await ask("POST", "accounts/delete", { email: a.email }); await showAccount(); }, text("They leave all teams. What they did stays in the history, under their address. This cannot be undone.")), "link"))))))),
-      !me.admin && card(make("h2", { textContent: "Delete your account" }), text("You leave all teams. What you did stays in the history, under your address.", "soft"), button("Delete my account", async () => { const password = secret("current-password"); dialog("Delete your account?", "Delete", async () => { await ask("POST", "accounts/delete", { email: me.email, password: password.value }); app = null; await inside(); }, text("This cannot be undone."), field("Password", password)); }, "danger")));
+      !me.admin && card(make("h2", { textContent: "Delete your account" }), text("You leave all teams. What you did stays in the history, under your address.", "soft"), button("Delete my account", async () => { const password = secret("current-password"); dialog("Delete your account?", "Delete", async () => { await ask("POST", "accounts/delete", { email: me.email, password: password.value }); app = null; await inside(); }, text("This cannot be undone."), me.password && field("Password", password)); }, "danger")));
   }
 
   // ---- Which page ----
-  function show(...parts) { $("frame").hidden = true; $("page").hidden = false; $("page").replaceChildren(...parts.flat().filter(Boolean)); }
-  const TABS = [["screens", "Screens"], ["flows", "Flows", showFlow], ["tests", "A/B tests", showTests], ["events", "Events", showEvents], ["team", "Team", showTeam], ["settings", "Settings", showSettings]];
-  async function list() { ({ apps } = await ask("GET", "apps")); $("switch").replaceChildren(...apps.map((a) => new Option(a.name, a.id))); if (app) $("switch").value = app.id; }
-  $("switch").onchange = () => { location.hash = `#/apps/${at($("switch").value)}/screens`; };
+  let shown = 0;
+  function show(...parts) {
+    const page = $("page"), fresh = shown !== round; $("frame").hidden = true; page.hidden = false; page.className = ""; page.replaceChildren(...parts.flat().filter(Boolean)); if (!fresh) return;
+    shown = round; page.scrollTop = 0; void page.offsetWidth; page.className = "enter";
+  }
+  /** Sections of the public pages come in as they are reached. Without motion, or without this observer, they are simply there. */
+  const arrive = (page) => { if (charts.still.matches || !("IntersectionObserver" in window)) return; const eye = new IntersectionObserver((all) => { for (const e of all) if (e.isIntersecting) { e.target.classList.remove("wait-in"); eye.unobserve(e.target); } }, { root: page, rootMargin: "0px 0px -6% 0px" }); for (const e of page.querySelectorAll(".come")) { e.classList.add("wait-in"); eye.observe(e); } };
+  /** Each page of an app: its address, its name, and what draws it. A name in quotes is a page of the dashboard, which the frame shows. */
+  const MENU = [["", [["overview", "Overview", showOverview]]],
+    ["Build", [["screens", "Screens", "library"], ["flows", "Flows", showFlow], ["releases", "Releases", "agenda"], ["tests", "A/B tests", showTests]]],
+    ["Understand", [["analytics", "Analytics", "analytics"], ["events", "Events", showEvents], ["problems", "Screen problems", showProblems], ["crashes", "Crash reports", "quality"]]],
+    ["Deliver", [["config", "Remote config", "config"], ["updates", "In-app updates", "updates"]]],
+    ["Project", [["team", "Team", showTeam], ["activity", "Activity", "activity"], ["inbox", "Notifications", "messages"], ["api", "API access", showTokens], ["settings", "Settings", showSettings], ["preferences", "Preferences", "settings"]]]];
+  const PAGES = MENU.flatMap(([, pages]) => pages), SITE = { home: "", features: "Features", start: "Get started", platforms: "Platforms", questions: "Questions" }, DOORS = ["sign-in", "sign-up", "forgot"];
+  const OPEN = { templates: ["Templates", showTemplates], components: ["Components", showComponents], docs: ["Docs", showDocs], changelog: ["Changelog", showChangelog] }, LINKS = [["features", "Features"], ["platforms", "Platforms"], ["templates", "Templates"], ["components", "Components"], ["docs", "Docs"], ["changelog", "Changelog"]];
+  let opened = false;
+  async function list() { ({ apps } = await ask("GET", "apps")); $("switch").replaceChildren(...apps.map((a) => new Option(a.name, a.id)), new Option("All projects", "")); if (app) $("switch").value = app.id; }
+  $("switch").onchange = () => { location.hash = $("switch").value ? `#/apps/${at($("switch").value)}` : "#/"; };
+  const mark = (tab) => { for (const a of $("side").querySelectorAll("a")) if (a.dataset.tab === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); };
+  function sidebar(tab) {
+    $("side").replaceChildren(...MENU.map(([name, pages]) => make("div", {}, name && make("small", { textContent: name }), pages.map(([id, label]) => { const a = make("a", { href: `#/apps/${at(app.id)}/${id}`, textContent: label }); a.dataset.tab = id; return a; })))); mark(tab);
+  }
+  const drawer = (on) => { document.body.classList.toggle("drawer", on); $("menu").setAttribute("aria-expanded", on); };
+  $("menu").onclick = () => drawer(!document.body.classList.contains("drawer")); $("shade").onclick = () => drawer(false);
+  addEventListener("keydown", (e) => { if (e.key === "Escape") drawer(false); });
+  addEventListener("keydown", (e) => { const q = $("component-search"); if (e.key !== "/" || !q || e.metaKey || e.ctrlKey || e.altKey || document.querySelector("dialog[open]") || e.target.closest?.("input, textarea, select")) return; e.preventDefault(); q.focus(); q.select(); });
+  // A click on the page that is already open changes no address, so it would otherwise leave the menu in the way.
+  $("side").onclick = (e) => { const a = e.target.closest("a"); if (!a) return; drawer(false); if (a.getAttribute("href") === location.hash) { e.preventDefault(); open(); } };
+  // The dashboard has pages of its own. The address follows them, so a reload or a copied link comes back to the same one.
+  addEventListener("message", (e) => {
+    if (e.origin !== location.origin || e.source !== $("frame").contentWindow || e.data?.weft !== "page" || !app || $("frame").hidden) return;
+    const tab = e.data.screen ? "screens" : PAGES.find(([, , view]) => view === e.data.view)?.[0]; if (!tab) return;
+    history.replaceState(null, "", `#/apps/${at(app.id)}/${tab}${e.data.screen ? "/" + at(e.data.screen) : ""}`); mark(tab);
+  });
+  // Follows the device until someone chooses. The dashboard in the frame reads the same choice.
+  const THEME = "weft.portal.theme", LOOKS = { system: ["Same as this device", "M4 5h16v11H4zM9 20h6M12 16v4"], light: ["Light", "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"], dark: ["Dark", "M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"] };
+  let look = "system"; try { look = localStorage.getItem(THEME) ?? look; } catch { /* not kept */ } if (!LOOKS[look]) look = "system";
+  const themed = () => { document.documentElement.style.colorScheme = look === "system" ? "light dark" : look; const b = $("theme"); b.replaceChildren(draw("svg", { viewBox: "0 0 24 24", width: 20, height: 20, "aria-hidden": "true" }, draw("path", { d: LOOKS[look][1] }))); b.title = `Colors: ${LOOKS[look][0]}`; b.setAttribute("aria-label", `Colors: ${LOOKS[look][0]}. Press to change.`); };
+  const night = matchMedia("(prefers-color-scheme: dark)"), tell = () => { document.documentElement.dataset.look = look === "dark" || look === "system" && night.matches ? "dark" : "light"; document.dispatchEvent(new Event("weft-look")); }; night.addEventListener("change", tell);
+  const turn = () => { try { localStorage.setItem(THEME, look); } catch { /* not kept */ } document.documentElement.classList.add("turning"); themed(); tell(); setTimeout(() => document.documentElement.classList.remove("turning"), 300); };
+  $("theme").onclick = () => { const names = Object.keys(LOOKS); look = names[(names.indexOf(look) + 1) % 3]; turn(); }; themed(); tell();
+
+  // ---- Search ----
+  const finder = $("finder"), words = $("finder-text"); let things = [], hits = [], chosen = 0;
+  const known = (group, name, href, more = "") => ({ group, name, more, go: () => { location.hash = href; } });
+  $("find").append(draw("svg", { viewBox: "0 0 24 24", width: 20, height: 20, "aria-hidden": "true" }, draw("path", { d: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l5 5" })), make("span", { textContent: "Search" }), make("kbd", { textContent: /Mac|iP/.test(navigator.platform) ? "⌘K" : "Ctrl K" }));
+  async function find() {
+    if (finder.open) return finder.close(); if ($("dialog").open) return;
+    things = [...(me && app ? PAGES.map(([id, label]) => known(app.name, label, `#/apps/${at(app.id)}/${id}`)) : []), ...(me ? [known("Weft", "Your projects", "#/"), known("Weft", "Your account", "#/account")] : [known("Weft", "Sign in", "#/sign-in")]), ...LINKS.map(([id, label]) => known("Weft", label, "#/" + id)), { group: "Weft", name: "Change the colors", more: "light dark theme", go: () => $("theme").click() }, ...templates.all.map((t) => known("Template", t.name, "#/templates", t.about))];
+    words.value = ""; refind(); finder.showModal(); const mine = things, add = (more) => { if (things !== mine) return; things.push(...more); refind(); }, none = () => {};
+    if (me) ask("GET", "apps").then((r) => add(r.apps.map((a) => known("Project", a.name, "#/apps/" + at(a.id))))).catch(none);
+    if (me && app) { const id = app.id; ask("GET", here("/flow")).then((f) => add(f.screens.map((s) => known("Screen", s.id, `#/apps/${at(id)}/screens/${at(s.id)}`)))).catch(none); }
+    docs.pages().then((all) => add(all.map((p) => known("Docs", p.title, p.href)))).catch(none);
+    docs.components().then((all) => add(all.map((c) => known("Component", c.name, "#/components/" + c.name, `${c.about} ${ALSO[c.name] ?? ""}`)))).catch(none);
+  }
+  function refind() {
+    const w = words.value.toLowerCase().split(/\s+/).filter(Boolean), score = (t) => { const n = t.name.toLowerCase(), all = `${n} ${t.group.toLowerCase()} ${t.more.toLowerCase()}`; return w.every((x) => all.includes(x)) ? 1 + (w.length && n.startsWith(w[0]) ? 4 : 0) + (w.length && w.every((x) => n.includes(x)) ? 2 : 0) : 0; };
+    hits = things.map((t) => [t, score(t)]).filter(([, n]) => n).sort((a, b) => b[1] - a[1]).slice(0, 40).map(([t]) => t); chosen = 0;
+    $("finder-list").replaceChildren(...hits.map((t, i) => { const e = make("div", { id: "hit-" + i, onclick: () => take(i), onpointermove: () => { if (chosen !== i) point(i, false); } }, make("span", { textContent: t.name }), make("small", { textContent: t.group })); e.setAttribute("role", "option"); return e; })); $("finder-say").textContent = hits.length ? "" : "Nothing found."; point(0);
+  }
+  function point(i, scroll = true) { chosen = i; [...$("finder-list").children].forEach((e, k) => e.setAttribute("aria-selected", k === i)); const e = $("hit-" + i); if (e) { words.setAttribute("aria-activedescendant", e.id); if (scroll) e.scrollIntoView({ block: "nearest" }); } else words.removeAttribute("aria-activedescendant"); }
+  function take(i) { const t = hits[i]; if (!t) return; finder.close(); t.go(); }
+  words.oninput = refind; words.onkeydown = (e) => { const n = hits.length; if (e.key === "Enter") { e.preventDefault(); take(chosen); } else if (n && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); point((chosen + (e.key === "ArrowDown" ? 1 : n - 1)) % n); } };
+  finder.onclick = (e) => { if (e.target === finder) finder.close(); }; $("find").onclick = find;
+  addEventListener("keydown", (e) => { if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") { e.preventDefault(); find(); } });
+
   async function open() {
-    const mine = ++round, [kind, name, tab = "screens", part] = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent); notice(); if ($("dialog").open) $("dialog").close();
+    const mine = ++round, [kind, name, tab = "overview", part] = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent); notice(); drawer(false); if ($("dialog").open) $("dialog").close(); if (finder.open) finder.close();
     try {
-      const state = await ask("GET", "me"); if (mine !== round) return; me = state.me ?? null;
-      $("who").replaceChildren(...(me ? [make("a", { href: "#/account", textContent: me.name }), button("Sign out", async () => { await ask("POST", "sign-out"); $("frame").removeAttribute("src"); app = null; await inside(); }, "link")] : []));
-      const inApp = me && kind === "apps" && name; $("tabs").replaceChildren(); $("switch").hidden = !inApp;
+      const state = await ask("GET", "me"); if (mine !== round) return; me = state.me ?? null; google = !!state.google; opened = !!state.signUp;
+      const inApp = me && kind === "apps" && name; $("side").hidden = $("menu").hidden = $("switch").hidden = !inApp; document.title = "Weft portal";
+      const outside = !me || Object.hasOwn(SITE, kind) || Object.hasOwn(OPEN, kind), links = () => LINKS.map(([id, textContent]) => { const a = make("a", { href: "#/" + id, textContent }); if (id === kind) a.setAttribute("aria-current", "page"); return a; });
+      $("tabs").replaceChildren(...(outside ? links() : [])); document.body.classList.toggle("outside", outside);
+      // On a phone the links do not fit, so they are in the menu.
+      if (outside) { $("side").replaceChildren(make("div", {}, links())); $("menu").hidden = false; }
+      $("who").replaceChildren(...(me ? [outside ? make("a", { href: "#/", textContent: "Your projects" }) : make("a", { href: "#/docs", className: "docs-link", textContent: "Docs" }), make("a", { href: "#/account", className: "name", textContent: me.name }), button("Sign out", async () => { await ask("POST", "sign-out"); $("frame").removeAttribute("src"); app = null; await inside(); }, "link")] : [make("a", { href: "#/sign-in", textContent: "Sign in" }), state.signUp && make("a", { className: "cta small", href: "#/sign-up", textContent: "Sign up" })].filter(Boolean)));
       if (kind === "link") return await link(name, me, state.signUp);
       if (state.setup) { const code = input({ required: true, placeholder: "XXXX-XXXX-XXXX-XXXX" }); return newAccount("setup", "Set up this portal", "Make the first account. The server printed a code when it started, which shows that this is your server.", { code }, "#/", field("Code", code)); }
-      if (!me) return signIn(state.signUp, location.hash.length > 2 ? location.hash : null);
+      if (Object.hasOwn(SITE, kind) || !me && !kind) { show(...site()[kind || "home"]()); $("page").classList.add("site"); arrive($("page")); if (SITE[kind]) document.title = `${SITE[kind]} · Weft`; return; }
+      if (Object.hasOwn(OPEN, kind)) { document.title = `${OPEN[kind][0]} · Weft`; return await OPEN[kind][1](name, location.hash.split("/")[3] && decodeURIComponent(location.hash.split("/")[3])); }
+      if (kind === "google") { if (me) return show(card(make("h1", { textContent: "Google" }), text(GOOGLE[name] ?? GOOGLE.failed), make("a", { href: "#/account", textContent: "Your account" }))); signIn(state.signUp); const why = text(GOOGLE[name] ?? GOOGLE.failed, "bad"); why.setAttribute("role", "alert"); $("page").querySelector("h1").after(why); return; }
+      if (!me) return kind === "sign-up" ? signUpPage(state.signUp) : kind === "forgot" ? forgotPage() : signIn(state.signUp, DOORS.includes(kind) ? null : location.hash);
+      if (DOORS.includes(kind)) { location.replace("#/"); return; }
+      if (kind === "welcome") { app = null; return await welcome(() => mine === round); }
       if (kind === "account") return await showAccount();
-      if (!inApp) { app = null; document.title = "Weft portal"; return await showApps(); }
+      if (!inApp) { app = null; return await showApps(); }
       if (app?.id !== name) { app = await ask("GET", "apps/" + at(name)); picked = event = null; await list(); if (mine !== round) return; }
-      document.title = `${app.name} · Weft portal`; $("switch").value = app.id;
-      $("tabs").replaceChildren(...TABS.map(([id, label]) => { const a = make("a", { href: `#/apps/${at(app.id)}/${id}`, textContent: label }); if (id === tab) a.setAttribute("aria-current", "page"); return a; }));
-      const work = TABS.find(([id]) => id === tab)?.[2]; if (work) return await work();
+      const page = PAGES.find(([id]) => id === tab) ?? PAGES[0], work = page[2]; sidebar(page[0]);
+      document.title = `${page[1]} · ${app.name} · Weft portal`; $("switch").value = app.id;
+      if (typeof work !== "string") return await work();
       // The dashboard saves before it leaves a screen, so its frame only moves; it never starts over within one app.
-      const frame = $("frame"), base = `apps/${at(app.id)}/screens/`, hash = "#/" + (part ? at(part) : ""); $("page").hidden = true; frame.hidden = false;
-      if (!frame.src.includes("/" + base)) frame.src = base + hash; else if (part) frame.contentWindow.location.hash = hash;
-    } catch (x) { if (mine !== round) return; if (x.status === 401) { me = null; signIn(false); } else { show(card(text(x.message), make("a", { href: "#/", textContent: "Your apps" }))); } }
+      const frame = $("frame"), base = `apps/${at(app.id)}/screens/`, hash = part ? "#/" + at(part) : "#view/" + work; $("page").hidden = true; frame.hidden = false;
+      if (!frame.src.includes("/" + base)) frame.src = base + hash; else if (frame.contentWindow.location.hash !== hash) frame.contentWindow.location.replace(new URL(base + hash, document.baseURI)); // in full, since it would count from this page
+    } catch (x) { if (mine !== round) return; if (x.status === 401) { me = null; signIn(false); } else { $("side").hidden = $("menu").hidden = true; show(card(text(x.message), make("a", { href: "#/", textContent: "Your projects" }))); } }
   }
   addEventListener("hashchange", open);
   open();

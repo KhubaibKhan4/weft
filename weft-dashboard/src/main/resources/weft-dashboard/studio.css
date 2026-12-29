@@ -31,7 +31,7 @@ select:disabled { cursor: default; }
 .trend { grid-template-columns:minmax(0,1.7fr) minmax(300px,1fr); }
 .trend article, .panels article { padding:19px; }
 .trend article > p { margin:4px 0 18px; font-size:13px; }
-#list .trend article > svg { display:block; width:100%; height:170px; stroke:none; }
+#list .trend .volume > svg { display:block; width:100%; height:170px; stroke:none; }
 .axis, .hit, .breakdown .row { display:flex; align-items:center; justify-content:space-between; gap:6px; }
 .axis, .hit time, .hit span, .breakdown small { color:var(--soft); font-size:12px; }
 .axis { margin-top:8px; font-variant-numeric:tabular-nums; }
@@ -95,7 +95,7 @@ aside section > h2 { letter-spacing:-.025em; }
   #list { padding-inline:14px; }
   nav { margin-inline:-14px; }
   #experiments article, #list .panels article, .trend article { padding:14px; }
-  #list .trend article > svg { height:132px; }
+  #list .trend .volume > svg { height:132px; }
   .frame-choice { font-size:12px; }
   #list .tools input { flex-basis:100%; }
 }
@@ -179,3 +179,9 @@ aside section > h2 { letter-spacing:-.025em; }
   dialog button, #list article button, aside button { white-space:normal; }
   #compare-options label, #compare-options select { width:100%; }
 }
+
+/* The event volume, with the value someone points at */
+.volume { position:relative; touch-action:pan-y; border-radius:6px; } .volume svg { display:block; width:100%; }
+.volume-cross { position:absolute; top:0; bottom:5%; width:1px; background:var(--soft); pointer-events:none; }
+.volume-dot { position:absolute; width:11px; height:11px; margin:-6px 0 0 -5.5px; border-radius:50%; background:var(--accent); border:2px solid var(--card); pointer-events:none; }
+.volume-tip { position:absolute; top:-10px; padding:6px 11px; display:grid; white-space:nowrap; border-radius:10px; background:var(--text); color:var(--card); pointer-events:none; } .volume-tip * { color:inherit; }

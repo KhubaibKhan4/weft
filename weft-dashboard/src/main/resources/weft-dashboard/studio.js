@@ -21,23 +21,39 @@ function appStudio({ $, make, ask, actionButton: button, card, hint, csv, when, 
     el.append(...kids);
     return el;
   };
+  // The chart is drawn again with every report. It moves from the last values to the new ones, and keeps the point someone looks at.
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  let drawn = null, looking = null, moving = 0;
   function timeline(data) {
-    const values = data.timeline, max = Math.max(...values, 1);
-    const points = values.map((v, i) => [i * 900 / (values.length - 1), 152 - 145 * v / max]);
-    const path = "M" + points.map(p => p.join(",")).join(" L");
-    const graph = svg("svg", { viewBox: "0 0 900 160", preserveAspectRatio: "none", role: "img",
-      "aria-label": "Event volume over time. Peak " + max + " events per interval." },
+    const values = data.timeline, last = values.length - 1, max = Math.max(...values, 1), from = drawn?.length === values.length ? drawn : values.map(() => 0);
+    const time = (i, more = {}) => new Date(data.from + (data.at - data.from) * i / last).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", ...more });
+    const x = i => i * 900 / last, y = v => 152 - 145 * v / max;
+    const area = svg("path", { fill: "url(#volumeFill)" }), line = svg("path", { fill: "none", stroke: "var(--accent)", "stroke-width": 2.5, "vector-effect": "non-scaling-stroke", "stroke-linejoin": "round" });
+    const graph = svg("svg", { viewBox: "0 0 900 160", preserveAspectRatio: "none", "aria-hidden": "true" },
       svg("defs", {}, svg("linearGradient", { id: "volumeFill", x2: 0, y2: 1 },
         svg("stop", { offset: "0%", "stop-color": "#11be97", "stop-opacity": .34 }),
         svg("stop", { offset: "100%", "stop-color": "#11be97", "stop-opacity": .02 }))),
-      ...[7, 55, 103, 152].map(y => svg("path", { d: "M0 " + y + "h900", stroke: "var(--line)", "stroke-dasharray": "4 5" })),
-      svg("path", { d: path + " L900 152 H0Z", fill: "url(#volumeFill)" }),
-      svg("path", { d: path, fill: "none", stroke: "var(--accent)", "stroke-width": 2.5, "vector-effect": "non-scaling-stroke", "stroke-linejoin": "round" }),
-      ...points.map(([cx,cy],i) => svg("circle", { cx, cy, r: 3, fill: "var(--accent)" },
-        svg("title", {}, new Date(data.from + (data.at - data.from) * i / 30).toLocaleTimeString() + " · " + values[i] + " events"))));
-    const axis = make("div", { className: "axis" }, ...[0,.25,.5,.75,1].map(n =>
-      label(new Date(data.from + n * (data.at - data.from)).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"}))));
-    return card("Event volume", hint("Peak " + count(Math.max(...values)) + " events per " + ((data.at - data.from) / 30000) + " seconds"), graph, axis);
+      ...[7, 55, 103, 152].map(y => svg("path", { d: "M0 " + y + "h900", stroke: "var(--line)", "stroke-dasharray": "4 5" })), area, line);
+    const cross = make("i", { className: "volume-cross", hidden: true }), dot = make("i", { className: "volume-dot", hidden: true }), tip = make("div", { className: "volume-tip", hidden: true });
+    const plot = make("div", { className: "volume", tabIndex: 0 }, graph, cross, dot, tip);
+    plot.setAttribute("role", "group"); plot.setAttribute("aria-label", "Event volume over time. Peak " + max + " events per interval. Use the left and right arrow keys to read each interval."); tip.setAttribute("role", "status");
+    const shape = v => { const path = "M" + v.map((n, i) => x(i) + "," + y(n)).join(" L"); line.setAttribute("d", path); area.setAttribute("d", path + " L900 152 H0Z"); };
+    function look(i) {
+      looking = i; cross.hidden = dot.hidden = tip.hidden = i === null; if (i === null) return;
+      const left = 100 * i / last; cross.style.left = dot.style.left = left + "%"; dot.style.top = 100 * y(values[i]) / 160 + "%";
+      tip.style.left = left + "%"; tip.style.transform = "translateX(" + -left + "%)"; tip.replaceChildren(strong(count(values[i])), label((values[i] === 1 ? "event" : "events") + " · " + time(i, { second: "2-digit" })));
+    }
+    plot.onpointermove = e => { const box = plot.getBoundingClientRect(); look(Math.max(0, Math.min(last, Math.round((e.clientX - box.left) / box.width * last)))); };
+    plot.onpointerleave = () => look(null); // A refresh takes the chart away, which also takes the focus. Only leaving it closes the value.
+    plot.onblur = () => setTimeout(() => { if (plot.isConnected && document.activeElement !== plot) look(null); });
+    plot.onkeydown = e => { const next = { ArrowLeft: (looking ?? last + 1) - 1, ArrowRight: (looking ?? last - 1) + 1, Home: 0, End: last }[e.key]; if (e.key === "Escape") look(null); if (next === undefined) return; e.preventDefault(); look(Math.max(0, Math.min(last, next))); };
+    const focused = document.activeElement?.classList.contains("volume"); if (focused) queueMicrotask(() => plot.focus({ preventScroll: true }));
+    cancelAnimationFrame(moving); drawn = values;
+    if (still.matches || values.every((v, i) => v === from[i])) shape(values);
+    else { shape(from); const began = performance.now(), go = now => { const t = Math.max(0, Math.min(1, (now - began) / 500)), k = 1 - (1 - t) ** 3; shape(values.map((v, i) => from[i] + (v - from[i]) * k)); if (t < 1) moving = requestAnimationFrame(go); }; moving = requestAnimationFrame(go); }
+    look(looking !== null && looking <= last ? looking : null);
+    const axis = make("div", { className: "axis" }, ...[0,.25,.5,.75,1].map(n => label(time(n * last))));
+    return card("Event volume", hint("Peak " + count(Math.max(...values)) + " events per " + ((data.at - data.from) / 30000) + " seconds"), plot, axis);
   }
   const dimensions = { source:"Acquisition source", campaign:"Campaign", country:"Country", screen:"Screen", event:"Event",
     platform:"Platform", device:"Device model", os:"Operating system", network:"Network", build:"App build", revision:"Screen revision" };

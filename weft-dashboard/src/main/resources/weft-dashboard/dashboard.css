@@ -180,5 +180,8 @@ nav button[aria-pressed=true] { background: #205448; color: #beffe4; }
   #results li { padding-inline: 4px; }
   #matches { width: 100%; }
 }
-.framed .home img, .framed #person { display: none; }
+.framed #person, .framed #theme, .framed nav, .framed #list #dock, .framed body:has(#list:not([hidden])) .home { display: none; }
+.framed body:has(#list:not([hidden])) { padding-left: 0; }
+.framed header { min-height: 56px; padding-block: 8px; } .framed header .home { font-size: 15px; letter-spacing: 0; color: var(--brand); } .framed #commands { margin-left: auto; }
+#collections { gap: 8px; margin-bottom: 16px; } #collections button { display: flex; gap: 8px; align-items: center; } #collections button[aria-pressed=true] { border-color: var(--brand); color: var(--brand); }
 #find { width: 100%; margin-bottom: 14px; } #wire .words textarea.guess { border-color: var(--brand); border-style: dashed; } .activity { max-height: 55vh; overflow-y: auto; margin: 0; padding: 0; list-style: none; } .activity li { padding: 7px 0; } .activity li + li { border-top: 1px solid var(--line); }

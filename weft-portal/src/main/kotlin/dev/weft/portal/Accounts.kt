@@ -10,8 +10,11 @@ import java.util.concurrent.ConcurrentHashMap
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 
-/** [stamp] changes with the password, which ends every session from before. The first account is [admin]. */
-@Serializable internal data class Account(val email: String, val name: String, val password: String, val stamp: String, val admin: Boolean = false, val at: Long = 0)
+/**
+ * [stamp] changes with the password, which ends every session from before. The first account is [admin]. [google] is the person's id there.
+ * Someone who came from Google has no password of their own ([chosen]) until they choose one.
+ */
+@Serializable internal data class Account(val email: String, val name: String, val password: String, val stamp: String, val admin: Boolean = false, val at: Long = 0, val google: String? = null, val chosen: Boolean = true)
 @Serializable internal data class Session(val email: String, val stamp: String, val until: Long)
 /** An invitation to an app, or without one to choose a new password for [email]. */
 @Serializable internal data class Ticket(val until: Long, val by: String, val app: String? = null, val role: Role? = null, val email: String? = null)
@@ -29,14 +32,22 @@ internal class Accounts(private val store: PortalStore, private val clock: () ->
     suspend fun find(email: String) = read("account", key(email), Account.serializer())?.first
     suspend fun any() = store.get("setup", "done") != null
 
-    suspend fun create(email: String, name: String, password: String, first: Boolean = false): Account {
+    suspend fun create(email: String, name: String, password: String, first: Boolean = false, google: String? = null): Account {
         val mail = key(email); if (!MAIL.matches(mail) || mail.length > 200) refuse(422, "This is not an email address.")
         val shown = name.trim(); if (shown.isEmpty() || shown.length > 80) refuse(422, "Enter your name, with at most 80 characters.")
-        check(password); val account = Account(mail, shown, protect(password), secret(), first, clock())
+        check(password); val account = Account(mail, shown, protect(password), secret(), first, clock(), google, chosen = google == null)
         // Of two people with the code, only one becomes the first.
         if (first && !store.put("setup", "done", 0, mail)) refuse(409, "The portal is already set up. Sign in instead.")
         if (!store.put("account", mail, 0, Json.encodeToString(account))) { if (first) store.delete("setup", "done"); refuse(409, "There is already an account with this address. Sign in instead.") }
         return account
+    }
+
+    private val made = ArrayDeque<Long>()
+    /** Anyone may come in here, and each password takes a lot of work to protect. So a script cannot make accounts without end. */
+    fun openDoor() = synchronized(made) {
+        val now = clock(); while (made.isNotEmpty() && now - made.first() > WINDOW) made.removeFirst()
+        if (made.size >= MOST_NEW) refuse(429, "Many people are making an account right now. Try again in 15 minutes.")
+        made.addLast(now)
     }
 
     suspend fun signIn(email: String, password: String): Account {
@@ -54,11 +65,49 @@ internal class Accounts(private val store: PortalStore, private val clock: () ->
 
     suspend fun setPassword(email: String, password: String): Account {
         check(password); val (account, version) = read("account", key(email), Account.serializer()) ?: refuse(404, "There is no such account.")
-        val next = account.copy(password = protect(password), stamp = secret())
+        val next = account.copy(password = protect(password), stamp = secret(), chosen = true)
         if (!store.put("account", account.email, version, Json.encodeToString(next))) refuse(409, "This account was changed in the meantime. Try again.")
         tries.remove(account.email)
         return next
     }
+
+    /** Ends every session of this account. */
+    suspend fun signOutEverywhere(email: String): Account {
+        val (account, version) = read("account", key(email), Account.serializer()) ?: refuse(404, "There is no such account.")
+        val next = account.copy(stamp = secret()); if (!store.put("account", account.email, version, Json.encodeToString(next))) refuse(409, "This account was changed in the meantime. Try again.")
+        return next
+    }
+
+    // ---- Tokens, with which scripts come in ----
+    /** Returns the token. Only its digest is kept, so nobody can look it up later. */
+    suspend fun token(access: Access): String {
+        if (tokens(access.app).size >= MOST_TOKENS) refuse(422, "Use at most $MOST_TOKENS tokens.")
+        return ("weft_" + secret()).also { store.put("access", digest(it), 0, Json.encodeToString(access)) }
+    }
+    suspend fun tokens(app: String): List<Pair<String, Access>> = store.all("access").map { it.id to Json.decodeFromString<Access>(it.data) }.filter { it.second.app == app }.sortedBy { it.second.at }
+    suspend fun access(token: String): Access? {
+        val id = digest(token.takeIf { it.length in 20..100 } ?: return null); val (access, version) = read("access", id, Access.serializer()) ?: return null
+        // Close enough to tell which ones are still in use.
+        if (clock() - access.used > 3_600_000) store.put("access", id, version, Json.encodeToString(access.copy(used = clock())))
+        return access
+    }
+    suspend fun revoke(app: String, id: String) { if (tokens(app).none { it.first == id } || !store.delete("access", id)) refuse(404, "There is no such token.") }
+
+    // ---- Google ----
+    /** The account that belongs to this person at Google. An account with the same address is not enough: nobody checked that address. */
+    suspend fun byGoogle(id: String): Account? = store.get("google", digest(id))?.let { r -> find(r.data)?.takeIf { it.google == id } }
+    suspend fun known(person: GoogleSignIn.Person): Account? = byGoogle(person.id) ?: find(person.email)?.takeIf { it.google == person.id }
+    /** Someone who presses twice comes back twice at once. Both times lead to the one account. */
+    suspend fun createWithGoogle(person: GoogleSignIn.Person): Account =
+        try { create(person.email, person.name, secret(), google = person.id).also { remember(person.id, it.email) } } catch (e: Refused) { if (e.status == 409) known(person) ?: throw e else throw e }
+    suspend fun connect(email: String, id: String?) {
+        val (account, version) = read("account", key(email), Account.serializer()) ?: refuse(404, "There is no such account.")
+        if (id != null) byGoogle(id)?.let { if (it.email != account.email) refuse(409, "Another account already uses this Google account.") }
+        if (!store.put("account", account.email, version, Json.encodeToString(account.copy(google = id)))) refuse(409, "This account was changed in the meantime. Try again.")
+        account.google?.let { forget(it) }; if (id != null) remember(id, account.email)
+    }
+    private suspend fun remember(id: String, email: String) { forget(id); store.put("google", digest(id), 0, email) }
+    suspend fun forget(id: String) { store.delete("google", digest(id)) }
 
     /** Returns the secret for the cookie. */
     suspend fun begin(account: Account): String = secret().also { store.put("session", digest(it), 0, Json.encodeToString(Session(account.email, account.stamp, clock() + SESSION))) }
@@ -91,7 +140,7 @@ internal class Accounts(private val store: PortalStore, private val clock: () ->
 
     companion object {
         private val RANDOM = SecureRandom()
-        private const val MOST_TRIES = 10; private const val WINDOW = 15 * 60_000L; private const val SESSION = 30 * 86_400_000L
+        private const val MOST_TRIES = 10; private const val MOST_NEW = 50; private const val MOST_TOKENS = 20; private const val WINDOW = 15 * 60_000L; private const val SESSION = 30 * 86_400_000L
         private val MAIL = Regex("[^\\s@/]+@[^\\s@/]+\\.[^\\s@/]+")
         fun key(email: String) = email.trim().lowercase()
         fun secret(): String = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(32).also(RANDOM::nextBytes))
@@ -102,6 +151,9 @@ internal class Accounts(private val store: PortalStore, private val clock: () ->
         }
     }
 }
+
+/** What a token may do in one app. */
+@Serializable internal data class Access(val app: String, val name: String, val role: Role, val by: String, val at: Long, val used: Long = 0)
 
 internal class Refused(val status: Int, message: String) : Exception(message)
 internal fun refuse(status: Int, message: String): Nothing = throw Refused(status, message)

@@ -47,9 +47,11 @@ public class Portal(
     hashRounds: Int = 600_000,
     /** Drafts a screen from a description, such as [screenGenerator]. */
     private val generate: (suspend (String) -> String)? = null,
+    /** Adds a button to sign in with Google. */
+    internal val google: GoogleSignIn? = null,
 ) {
     internal val url = url.trimEnd('/')
-    internal val accounts = Accounts(store, clock, hashRounds)
+    internal val accounts = Accounts(store, clock, hashRounds); internal val troubles = Troubles(store, clock)
 
     internal class Running(val rollouts: SavedRollouts, val screens: ScreenStore, val drafts: LiveDocuments, val workspace: DashboardWorkspace)
     private val running = ConcurrentHashMap<String, Running>(); private val starting = Mutex()
@@ -99,7 +101,9 @@ public class Portal(
     internal suspend fun delete(email: String) {
         val apps = appsOf(email); apps.find { a -> a.members.none { it.key != email && it.value == Role.Owner } }?.let { refuse(409, "${it.name} would have no owner. Make someone else its owner first.") }
         apps.forEach { a -> edit(a.id) { it.copy(members = it.members - email) } }
+        val google = accounts.find(email)?.google
         if (!store.delete("account", email)) refuse(404, "There is no such account.")
+        if (google != null) accounts.forget(google)
     }
     internal suspend fun create(name: String, owner: Account): App {
         val shown = name.trim(); if (shown.isEmpty() || shown.length > 60) refuse(422, "Give the app a name, with at most 60 characters.")
@@ -109,6 +113,16 @@ public class Portal(
             if (store.put("app", app.id, 0, Json.encodeToString(app))) return app
         }
         refuse(409, "There are too many apps with this name.")
+    }
+    /** A new app with the same screens, as drafts, and the same settings. The team, the numbers and the key stay behind. */
+    internal suspend fun copy(from: App, name: String, owner: Account): App {
+        val old = running(from.id).screens; val drafts = old.drafts().associateBy { it.screen }; val pretty = Json { prettyPrint = true }
+        val texts = (old.versions().keys + drafts.keys).sorted().mapNotNull { id ->
+            (drafts[id]?.text ?: old.load(id)?.let { s -> pretty.encodeToString(JsonElement.serializer(), JsonObject(Json.parseToJsonElement((s.next?.document ?: s.published).encode()).jsonObject - "revision")) })?.let { id to it }
+        }
+        val made = create(name, owner); val app = edit(made.id) { it.copy(goals = from.goals, facts = from.facts, needsApproval = from.needsApproval, start = from.start) }
+        val new = running(app.id).screens; texts.forEach { (id, text) -> new.saveDraft(ScreenDraft(id, text, owner.email, clock(), 1, setOf(owner.email))) }
+        return app
     }
     internal suspend fun edit(id: String, change: (App) -> App): App {
         repeat(5) {
@@ -148,7 +162,7 @@ public class Portal(
         return true
     }
     /** Saves what was counted since the last time. Call it before the server stops. */
-    public suspend fun flush() { running.values.forEach { r -> if (r.workspace.pending) quietly { r.workspace.sync() } }; saveCounts() }
+    public suspend fun flush() { running.values.forEach { r -> if (r.workspace.pending) quietly { r.workspace.sync() } }; quietly { troubles.save() }; saveCounts() }
     private suspend fun saveCounts(): Unit = flushing.withLock {
         val now = waiting.keys.mapNotNull { k -> waiting.remove(k)?.let { k.first to k.second.copy(count = it) } }
         now.groupBy({ it.first }, { it.second }).forEach { (app, counts) ->
