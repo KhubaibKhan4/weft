@@ -135,7 +135,8 @@ public fun Route.weftPortal(portal: Portal) {
             val ticket = attempt.invite?.let { accounts.look(it).also { t -> if (t.app == null) refuse(400, "This link is not an invitation.") } }
             if (known == null && ticket == null && !portal.openSignUp) return@get end("google/invitation")
             // Whoever made that account may not be the one who owns the address, so they have to connect the two themselves.
-            if (known == null && accounts.find(person.email) != null) return@get end("google/exists")
+            // It may also have been made a moment ago, by this same person who pressed twice.
+            if (known == null && accounts.find(person.email)?.let { it.google != person.id } == true) return@get end("google/exists")
             if (known == null && ticket == null) accounts.openDoor()
             val account = known ?: accounts.createWithGoogle(person)
             val app = ticket?.let { accounts.use(attempt.invite); joined(it, account) }

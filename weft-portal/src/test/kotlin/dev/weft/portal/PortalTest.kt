@@ -136,7 +136,12 @@ class PortalTest {
         gul.post("accounts/delete", """{"email":"gul@example.com"}"""); assertEquals("google/invitation", new().google())
     }
 
-    @Test fun comingBackFromGoogleTwiceAtOnce() { val said = Said(); with(open = true, google = google(said)) { _, new ->
+    /** Its answers take unevenly long, so requests that come in together overtake each other. */
+    private class Uneven(private val store: PortalStore = MemoryPortalStore()) : PortalStore by store {
+        private val asked = java.util.concurrent.atomic.AtomicInteger()
+        override suspend fun get(kind: String, id: String) = store.get(kind, id).also { delay(listOf(0L, 7, 2, 12, 4)[asked.getAndIncrement() % 5]) }
+    }
+    @Test fun comingBackFromGoogleTwiceAtOnce() { val said = Said(); with(Uneven(), open = true, google = google(said)) { _, new ->
         new().first()
         repeat(5) { n ->
             said.sub = "twice$n"; said.email = "twice$n@example.com"; val people = List(4) { new() }
