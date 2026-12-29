@@ -37,3 +37,36 @@ tasks.register<JavaExec>("thumbnails") {
     mainClass = "playground.ThumbnailsKt"
     args(layout.projectDirectory.dir("src/wasmJsMain/resources/samples").asFile.path)
 }
+
+/** Turns each folder of frames into a GIF. */
+fun films(frames: File, out: File) = frames.listFiles().orEmpty().filter { it.isDirectory }.forEach { folder ->
+    val look = "[0]split[a][b];[a]palettegen=max_colors=96:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle"
+    val done = ProcessBuilder("ffmpeg", "-y", "-loglevel", "error", "-framerate", "12.5", "-i", "${folder.path}/%03d.png", "-filter_complex", look, "-loop", "0", "${out.path}/${folder.name}.gif").inheritIO().start().waitFor()
+    check(done == 0) { "ffmpeg could not make ${folder.name}.gif" }
+}
+
+val websitePictures = rootProject.file("weft-portal/src/main/resources/weft-portal/pictures")
+
+tasks.register<JavaExec>("componentPictures") {
+    description = "Draws the pictures and recordings of the components for the website. Needs ffmpeg."
+    val main = kotlin.jvm().compilations.getByName("main")
+    classpath(main.output.allOutputs, main.runtimeDependencyFiles)
+    mainClass = "playground.ComponentPicturesKt"
+    val out = websitePictures; val frames = layout.buildDirectory.dir("component-frames").get().asFile
+    args(out.path, frames.path, providers.gradleProperty("only").getOrElse(""))
+    doFirst { frames.deleteRecursively() } // Frames of an earlier run would overwrite newer recordings.
+    doLast { films(frames, out) }
+}
+
+tasks.register<JavaExec>("templatePictures") {
+    description = "Draws the pictures and recordings of the website's templates. Needs ffmpeg and Node.js."
+    val main = kotlin.jvm().compilations.getByName("main")
+    classpath(main.output.allOutputs, main.runtimeDependencyFiles)
+    mainClass = "playground.TemplatePictures"
+    val out = websitePictures; val frames = layout.buildDirectory.dir("template-frames").get().asFile
+    val documents = layout.buildDirectory.file("templates.json").get().asFile; val script = rootProject.file("weft-portal/src/test/browser/templates.cjs")
+    args(documents.path, out.path, frames.path, providers.gradleProperty("only").getOrElse(""))
+    doFirst { documents.parentFile.mkdirs(); check(ProcessBuilder("node", script.path, documents.path).inheritIO().start().waitFor() == 0) { "The templates could not be read" } }
+    doFirst { frames.deleteRecursively() } // Frames of an earlier run would overwrite newer recordings.
+    doLast { films(frames, out) }
+}
