@@ -480,6 +480,20 @@ Without them the button is not there. Google gives the portal a name, an address
 signs in with it first, and connects Google under their name. The portal does not join the two by address alone, because someone else could have
 made that account.
 
+### Design system
+
+**Design system** in a project holds its colors, corners, spacing and text size, for light and dark. Start from a color or a ready set, or read
+one from the Figma plugin or a design tokens file. The page says when two colors are hard to read together. **Use it in your screens** puts it
+into the screens you choose, as drafts. `"dynamic": true` in a theme uses the colors of the wallpaper on Android 12 and later.
+
+### AI and coding tools
+
+Under **AI and tools**, an owner connects Claude, ChatGPT, Gemini or another service that speaks the same language as OpenAI, with their own
+key. Editors can then describe a new screen, or a change to one. The result is always a draft.
+
+The portal is also an MCP server, at `/mcp`. Claude Code, Codex, Gemini CLI, Cursor and VS Code can read screens, look up components, check a
+screen and save drafts with a token from **API access**. The page shows the setup for each. A token can never approve a draft.
+
 ### Host the portal with Docker
 
 You need a server with Docker, and a domain name that points to it. Build the program, choose a password and start everything:
@@ -496,7 +510,9 @@ computer; the browser then warns about the certificate, because Caddy made it it
 - **Suggested translations:** set `TRANSLATE_URL` to a [LibreTranslate](https://libretranslate.com) server. Editors then get a button for texts
   that are missing. The texts of the screen are sent to that server.
 - **Sign in with Google:** set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. See [Who can make an account](#who-can-make-an-account).
-- **Generate with AI:** set `AI_URL`, `AI_MODEL` and `AI_KEY`. What an editor writes in that box is sent to that service.
+- **Keys for AI services:** set `PORTAL_SECRET` to a long random text. Projects can then add their own service under **AI and tools**. Their
+  keys are encrypted with it, so keep it: without it, they have to be entered again.
+- **Generate with AI for every project:** set `AI_URL`, `AI_MODEL` and `AI_KEY`. What an editor writes in that box is sent to that service.
 - **Backups:** everything is in the database, pictures too. `docker compose exec db pg_dump -U weft weft > backup.sql` saves it to a file.
 - **Updates:** get the new code, build it, and run `docker compose up --build --detach` again. New tables are added when it starts.
 
@@ -528,6 +544,23 @@ Pictures need an address that apps can load. Give the dashboard a place to keep 
 ```kotlin
 weftDashboard(rollouts, store, saveImage = { name, bytes -> bucket.upload(name, bytes); "https://cdn.example.com/$name" }) { call -> /* ... */ }
 ```
+With `listImages = { bucket.addresses() }` people can also choose from the pictures that are already there. The portal does both by itself.
+
+### Choose icons, pictures and colors
+
+Add an icon, a picture or an avatar in the builder, and a list opens to choose what it shows. The button in front of a field opens it again.
+
+- **Icons:** type to search about 2,100 icons, each filled, outlined, rounded or sharp. Other words work too, such as "basket" or "trash".
+  **All icons** opens a window with categories, recent icons and favorites. A screen keeps only the drawings that it uses, so the app does
+  not grow.
+- **Your own icons:** choose an SVG file, and it becomes a drawing in the color of the text. A PNG, JPEG or WebP file keeps its own colors.
+  Gradients, masks and text inside an SVG are left out.
+- **Pictures:** choose one from your project, upload more, or paste an address.
+- **Colors:** choose one from the theme, which changes with dark mode, or mix your own.
+- **Text:** the smiley button inserts emoji and values of the screen, such as `{{user.name}}`.
+- **Lists:** menu items, chips, chart bars and the like have a row each. **Edit as JSON** shows them as text.
+
+The icons are Google's Material Icons, under the Apache License 2.0.
 
 ## Your own components
 
@@ -564,6 +597,73 @@ carries that id as its `Idempotency-Key`, and the queue keeps its order, so a fo
 - Browsers keep only about 5 MB, so a larger file cannot wait offline there.
 - If you wrap a `Transport`, pass on `upload` as well as `send`.
 - For a camera button or your own dialog, provide a `LocalFilePicker`.
+
+## Lists that load page by page
+
+```kotlin
+lazyColumn {
+    on("endReached") { loadPage("/posts", into = "feed", size = 20) }
+    card { repeat("feed.items"); text("{{item.title}}") }
+}
+```
+
+`feed` then holds `items`, `next`, `loading`, `error` and `end`. If your server answers with a cursor, name its field with `next`. If it does
+not, pages are counted. `key` leaves out items that arrive twice, and `reset = true` starts again, for example after a pull to refresh.
+
+## Keep things on the device
+
+```kotlin
+secure("login.password")                                  // encrypted by the phone
+source("menu", "/menu", into = "menu", cacheMs = 600_000) // shown at once for ten minutes
+```
+
+- **Secure paths** need a place to go: `DeviceServices(secureStorage = androidSecureStorage(context))` on Android, which uses the Android
+  Keystore, or `KeychainStorage()` on iOS. Without one they are kept only while the app is open.
+- **Passwords:** a token that your server can take back is safer than a password, so keep that where you can.
+- **`clearCache()`** forgets what sources kept, for example when someone signs out.
+
+## Purchases
+
+```kotlin
+val config = WeftConfig(device = DeviceServices(purchases = PlayPurchases(context, activity = { current })))
+button("Get Plus") { onClick { purchase("plus_monthly", into = "order") } }
+```
+
+| | |
+|---|---|
+| `PlayPurchases` in `weft-play-billing` | Google Play |
+| `RevenueCatPurchases(apiKey)` in `weft-revenuecat` | App Store and Google Play. Only public keys: it refuses one that begins with `sk_`. |
+| `PaymentLinks(links) { url -> open(url) }` | Payment pages, such as Stripe's. |
+
+- `loadProducts` gets names and prices, and `restorePurchases` gets what someone already owns.
+- **Check on your server** before you unlock something valuable. Pass `confirm` to `PlayPurchases` to send it the token.
+- **Payment pages** always answer `pending`, because the app cannot see whether someone paid. Your server hears that from Stripe.
+- In the portal, **Payments** holds the ids and public keys of a project, and `portal.payments()` reads them in the app.
+
+## Reminders and background work
+
+```kotlin
+remind("tea", title = "Your tea is ready", inMs = 240_000, route = "orders")
+scheduleWork("sync", work = "sync", inMs = 0, everyMs = 3_600_000, network = true)
+```
+
+Pass `AndroidScheduler(context)` or `AppleScheduler()` from `weft-schedule` as `DeviceServices(scheduler = ...)`. Work is code in your app:
+`AndroidScheduler.register("sync") { context -> ... }`. Do that in `Application.onCreate`, so it is there when Android starts the app for it.
+
+- **Android** uses WorkManager. `exact = true` uses AlarmManager, which needs a permission that Google allows only to some apps.
+- **iOS** shows reminders, but cannot run `work`.
+- **Desktop and web** run both only while the app is open, with `OpenAppScheduler`.
+
+Your app has to ask for permission to show notifications.
+
+## Different on each platform
+
+`adaptive` changes a part for a window size (`medium`, `expanded`) or for a platform (`android`, `ios`, `desktop`, `web`). A platform wins
+over a size. Expressions can read `env.platform`.
+
+```json
+{ "type": "grid", "props": { "columns": 1 }, "adaptive": { "expanded": { "props": { "columns": 3 } }, "ios": { "props": { "spacing": 4 } } } }
+```
 
 ## Old app versions
 
@@ -675,6 +775,11 @@ result from the test function; on the web the test is not finished before that.
 Every test also fails on a linter error, a reported problem or an unexpected request. Call `clearProblems()` after a step that is meant to
 go wrong, or pass `strict = false`.
 
+`tapEverything()` taps everything that can be tapped and fails if one of them reports a problem.
+
+**Tests** in the dashboard, or `document.toTests()` in code, writes a test file for a screen: pictures in light, dark and on a tablet, a tap on
+everything, and typing into each field. Fill in what your server answers, and it is yours to change.
+
 On the desktop, `assertImage("shop")` compares the screen with `src/jvmTest/images/shop.png`. Run the test once with `WEFT_RECORD=1` to
 create the picture. Text is drawn differently on each operating system, so record and compare on the same one.
 
@@ -686,7 +791,8 @@ The web tests need `binaries.executable()` on the `js` and `wasmJs` targets, and
 - Revisions must keep rising, also across server restarts, or signed clients refuse the screen. `LiveDocuments` uses the clock.
 - Queued actions run later, against newer data. Your server should check that a price or stock level still holds.
 - Numbers are doubles. Send 64-bit ids as strings.
-- Built-in storage is not encrypted. Mark private paths as `sensitive`, which are never stored, or pass your own `Storage`.
+- Built-in storage is not encrypted. Mark private paths as `secure` to keep them in the phone's protected storage, or as `sensitive` to never
+  store them. See [Keep things on the device](#keep-things-on-the-device).
 - `desktopConnectivity()` sees whether a network is up, not whether the internet is reachable.
 - Weft catches errors while resolving a node. An exception thrown inside your own custom renderer is still yours.
 - Apple allows server-driven layout, but review guideline 2.5.2 before you ship behaviour that changes what the app is.
@@ -709,11 +815,11 @@ The web tests need `binaries.executable()` on the `js` and `wasmJs` targets, and
 **Logic without releases**
 - 78 expression functions, pipes and lambdas: `items |> filter(it.price > 10) |> sum(it.price)`.
 - State machines with guards and timeouts, computed values, watchers, timers, data sources, validation rules.
-- 53 actions with `then`, `catch` and `finally`, plus your own.
+- 60 actions with `then`, `catch` and `finally`, plus your own.
 - Undo and redo, persisted state, plural-aware translations, deterministic experiments.
 
 **UI**
-- [115 components](components.md), including charts, Lottie animations, calendar, QR codes, drag to reorder, chat, tables and markdown.
+- [127 components](components.md), including charts, Lottie animations, calendar, QR codes, drag to reorder, chat, tables and markdown.
 - Templates with slots, per-width overrides, enter, exit and loop animation, document theming with dark mode, RTL.
 - Visibility tracking with a threshold and dwell time. Accessibility fields on every node.
 - System back and iOS swipe back, deep links, and a back stack that survives process death.

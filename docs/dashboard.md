@@ -63,7 +63,7 @@ Use the normal SavedRollouts sync and follow lifecycle. A report triggers automa
 - Select a collection, choose a status, then search by screen name or draft author. The counts and colored bars represent the current collection before text search. Status counts can overlap.
 - Switch between **Grid view** and **List view** or choose System, Light or Dark. The browser stores these preferences and screen IDs locally by route and dashboard username. Clearing site data removes them.
 - Press **Ctrl K** or **⌘ K** in the dashboard to open a screen or command. Use arrows and Enter to select it or Escape to cancel. Press **/** to focus library search. The embedded editor has its own keyboard controls.
-- **Releases** lists scheduled changes in local time and active rollouts by affected audience. **Activity** filters the current feed by type and text.
+- **Releases** shows what is running and for how many people, what is planned in local time, every live screen, and the latest releases with who made them. **Activity** filters the current feed by type and text.
 - **Export CSV** saves only the current results from the library or activity feed. Library exports include rollout and conversion counts. Treat exports as private workspace data.
 
 ## Compare and share
