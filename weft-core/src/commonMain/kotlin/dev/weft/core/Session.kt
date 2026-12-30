@@ -21,7 +21,14 @@ public data class SessionState(
 public data class Overlay(val kind: String, val node: Node, val locals: Map<String, Any?>, val dismissible: Boolean)
 
 /** A snackbar. [id] makes repeated texts distinct. */
-public data class Message(val id: Long, val text: String, val actionLabel: String?, val onAction: List<Action>, val locals: Map<String, Any?>)
+public data class Message(
+    val id: Long, val text: String, val actionLabel: String?, val onAction: List<Action>, val locals: Map<String, Any?>,
+    /** `info`, `success`, `warning`, `error`, or null for the plain one. */
+    val kind: String? = null,
+    /** How long it stays. Null means a few seconds, and 0 until someone closes it. */
+    val durationMs: Long? = null,
+    val top: Boolean = false,
+)
 
 public class WeftConfig(
     public val transport: Transport = Transport.None,
@@ -49,6 +56,8 @@ public class WeftConfig(
      * even when it happens outside Weft. Called on the main thread; do not throw.
      */
     public val onScreen: (ShownScreen?) -> Unit = {},
+    /** Payments, reminders and encrypted storage. */
+    public val device: DeviceServices = DeviceServices(),
 ) {
     private class Showing { val screens = mutableListOf<Pair<Any, ShownScreen>>(); var told: ShownScreen? = null }
     private var showing = Showing()
@@ -85,7 +94,7 @@ public class WeftConfig(
 
     /** The same configuration, including its offline queue, with another host. */
     public fun withHost(host: HostBridge): WeftConfig = WeftConfig(
-        transport, storage, host, baseUrl, policy, limits, functions, actions, userId, experimentOverrides, env, locale, analytics, onProblem, recorder, clock, onScreen,
+        transport, storage, host, baseUrl, policy, limits, functions, actions, userId, experimentOverrides, env, locale, analytics, onProblem, recorder, clock, onScreen, device,
     ).also { it.queue = queue; it.showing = showing; it.themeFlow = themeFlow; it.localeFlow = localeFlow }
 
     private companion object { const val SYSTEM = "system" }
@@ -295,7 +304,7 @@ public class WeftSession(
 
     private fun storageKey(path: StatePath) = "weft.state.${documentFlow.value.id}.$path"
 
-    private fun isSensitive(path: StatePath) = documentFlow.value.sensitive.any { StatePath.parse(it).let { s -> path.startsWith(s) || s.startsWith(path) } }
+    private fun isSensitive(path: StatePath) = documentFlow.value.let { it.sensitive + it.secure }.any { StatePath.parse(it).let { s -> path.startsWith(s) || s.startsWith(path) } }
 
     private fun persist(changed: StatePath) {
         documentFlow.value.persist.map(StatePath::parse).filter { changed.startsWith(it) || it.startsWith(changed) }.forEach { path ->
@@ -303,11 +312,27 @@ public class WeftSession(
             val value = stateFlow.value.data.getPath(path)
             sessionScope.launch { config.storage.write(storageKey(path), value.toJson().toString()) }
         }
+        val vault = config.device.secureStorage ?: return
+        documentFlow.value.secure.map(StatePath::parse).filter { changed.startsWith(it) || it.startsWith(changed) }.forEach { path ->
+            val value = stateFlow.value.data.getPath(path)
+            sessionScope.launch { try { vault.write(storageKey(path), if (value == null || value == "") null else value.toJson().toString()) } catch (e: CancellationException) { throw e } catch (e: Exception) { report("$path could not be kept safely", cause = e) } }
+        }
     }
+
+    internal fun purchases() = config.device.purchases ?: throw WeftException("This app cannot sell anything yet: WeftConfig.device has no purchases")
+    internal fun scheduler() = config.device.scheduler ?: throw WeftException("This app has no reminders yet: WeftConfig.device has no scheduler")
 
     private suspend fun restorePersisted() {
         documentFlow.value.persist.map(StatePath::parse).filterNot(::isSensitive).forEach { path ->
             val stored = config.storage.read(storageKey(path)) ?: return@forEach
+            val value = runCatching { WeftJson.parseToJsonElement(stored).toValue() }.getOrElse { return@forEach }
+            stateFlow.update { it.copy(data = it.data.withPath(path, value).asMap()) }
+        }
+        val vault = config.device.secureStorage
+        if (vault == null) { if (documentFlow.value.secure.isNotEmpty()) report("Secure values are not kept: WeftConfig.device has no secureStorage"); return }
+        documentFlow.value.secure.map(StatePath::parse).forEach { path ->
+            // The key can be gone, for example after a backup was put on another phone. Then the person signs in again.
+            val stored = try { vault.read(storageKey(path)) } catch (e: CancellationException) { throw e } catch (e: Exception) { report("$path could not be read", cause = e); null } ?: return@forEach
             val value = runCatching { WeftJson.parseToJsonElement(stored).toValue() }.getOrElse { return@forEach }
             stateFlow.update { it.copy(data = it.data.withPath(path, value).asMap()) }
         }
@@ -317,7 +342,7 @@ public class WeftSession(
     public fun redact(value: Any?): Any? {
         val secrets = mutableSetOf<String>()
         fun collect(v: Any?) { when (v) { is Map<*, *> -> v.values.forEach(::collect); is List<*> -> v.forEach(::collect); null, is Boolean -> Unit; else -> v.asText().takeIf { it.length >= 3 }?.let(secrets::add) } }
-        documentFlow.value.sensitive.forEach { collect(stateFlow.value.data.getPath(StatePath.parse(it))) }
+        documentFlow.value.let { it.sensitive + it.secure }.forEach { collect(stateFlow.value.data.getPath(StatePath.parse(it))) }
         if (secrets.isEmpty()) return value
         val ordered = secrets.sortedByDescending { it.length }
         fun mask(v: Any?): Any? = when (v) {
@@ -501,19 +526,55 @@ public class WeftSession(
         fun status(loading: Boolean, error: String?, loaded: Boolean) = stateFlow.update {
             it.copy(sources = it.sources + (name to mapOf("loading" to loading, "error" to error, "loaded" to loaded)))
         }
-        val hadData = stateFlow.value.sources[name]?.get("loaded") == true
-        status(true, null, hadData)
+        var hadData = stateFlow.value.sources[name]?.get("loaded") == true
         try {
             val s = scope()
-            val result = request(HttpRequest(s.resolve(source.url).asText(), source.method, source.headers.mapValues { s.resolve(it.value).asText() }, source.body?.let { s.resolve(it.toValue()).toJson().toString() }), retries = 2)
+            val request = HttpRequest(s.resolve(source.url).asText(), source.method, source.headers.mapValues { s.resolve(it.value).asText() }, source.body?.let { s.resolve(it.toValue()).toJson().toString() })
+            // Another person on this phone must not see the last one's answer, so the headers and the user are part of the name.
+            val slot = source.cacheMs?.let { "weft.cache.${documentFlow.value.id}.$name" }; val asked = "${config.userId} ${request.method} ${request.url} ${request.headers} ${request.body}".hashCode().toString()
+            if (slot != null && !hadData) config.storage.read(slot)?.let { runCatching { WeftJson.parseToJsonElement(it).toValue().asMap() }.getOrNull() }?.takeIf { it["asked"] == asked }?.let { kept ->
+                write(StatePath.parse(source.into ?: name), kept["value"], null); hadData = true
+                if (config.clock() - (kept["at"].asNumber() ?: 0.0) < source.cacheMs) return status(false, null, true)
+            }
+            status(true, null, hadData)
+            val result = request(request, retries = 2)
             status(false, null, true)
             write(StatePath.parse(source.into ?: name), result, null)
+            if (slot != null && redact(result) == result) config.storage.write(slot, mapOf("asked" to asked, "at" to config.clock().toDouble(), "value" to result).toJson().toString())
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             status(false, e.message ?: "Failed to load", hadData)
             report("Source '$name' failed: ${e.message}", cause = e)
         }
+    }
+
+    internal suspend fun clearCache(name: String?) { documentFlow.value.sources.filter { (n, s) -> s.cacheMs != null && (name == null || n == name) }.keys.forEach { config.storage.write("weft.cache.${documentFlow.value.id}.$it", null) } }
+
+    private val pages = mutableMapOf<String, Job>()
+    /** Loads the next page behind the ones that are there. A second call waits for nothing: while a page loads, it does nothing. */
+    internal suspend fun loadPage(c: ActionContext): Any? {
+        val into = StatePath.parse(c.required("into")); val key = into.toString(); val reset = c.arg("reset").asBool()
+        if (pages[key]?.isActive == true) { if (!reset) return null; pages.remove(key)?.cancelAndJoin() }
+        val old = if (reset) emptyMap() else stateFlow.value.data.getPath(into).asMap(); if (old["end"].asBool()) return null
+        val job = currentCoroutineContext()[Job]?.also { pages[key] = it }
+        fun show(vararg now: Pair<String, Any?>) = write(into, stateFlow.value.data.getPath(into).asMap() + now, null)
+        if (reset) write(into, mapOf("items" to stateFlow.value.data.getPath(into).asMap()["items"].asList(), "refreshing" to true, "loading" to true, "error" to null, "end" to false), null) else show("loading" to true, "error" to null)
+        try {
+            val page = old["page"].asNumber() ?: 0.0; val given = old["next"]
+            val request = HttpRequest(scope(c.locals + mapOf("next" to given, "page" to page + 1)).resolve(c.action.args["url"]?.toValue()).asText(), headers = c.arg("headers").asMap().mapValues { it.value.asText() })
+            val answer = request(request, retries = 2)
+            fun at(name: String, or: String) = c.text(name).ifEmpty { or }.let { if (answer is List<*>) null else answer.asMap().getPath(StatePath.parse(it)) }
+            val items = if (answer is List<*>) answer else at("items", "items").asList(); val next = at("next", "next"); val size = c.number("size")
+            // The end is where the server names no next page, or sends fewer than a full one.
+            val end = items.isEmpty() || (if (size != null) items.size < size else next == null || next == "" || next == false)
+            // The same item can be on two pages when something new came in at the top.
+            val by = c.text("key").ifEmpty { "id" }; val before = if (reset) emptyList() else old["items"].asList(); val known = before.mapNotNullTo(mutableSetOf()) { it.asMap()[by] }
+            val all = before + items.filter { i -> val k = (i as? Map<*, *>)?.get(by); k == null || known.add(k) }
+            write(into, mapOf("items" to all, "next" to next, "page" to page + 1, "loading" to false, "refreshing" to false, "error" to null, "end" to end), null); return items
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) { show("loading" to false, "refreshing" to false, "error" to (e.message ?: "Failed to load")); throw e }
+        finally { if (pages[key] === job) pages.remove(key) }
     }
 
     // ---- Uploads ----
@@ -681,8 +742,8 @@ public class WeftSession(
         question?.complete(false); question = null
         stateFlow.update { it.copy(overlay = overlay) }; trace("overlay", overlay?.kind ?: "dismissed") }
 
-    internal fun toast(text: String, label: String?, onAction: List<Action>, locals: Map<String, Any?>) {
-        stateFlow.update { it.copy(message = Message(++messageId, text, label, onAction, locals)) }
+    internal fun toast(text: String, label: String?, onAction: List<Action>, locals: Map<String, Any?>, kind: String? = null, durationMs: Long? = null, top: Boolean = false) {
+        stateFlow.update { it.copy(message = Message(++messageId, text, label, onAction, locals, kind, durationMs, top)) }
     }
 
     public fun consumeMessage(id: Long) { stateFlow.update { if (it.message?.id == id) it.copy(message = null) else it } }
@@ -877,7 +938,9 @@ public class TreeResolver(private val session: WeftSession) {
         val width = session.env.value["width"].asText()
         // `expanded` falls back to `medium`, so one override covers every large screen.
         val override = node.adaptive[width] ?: if (width == "expanded") node.adaptive["medium"] else null
-        val merged = if (override == null) base else JsonObject(base + pick(override))
+        // What a platform wants wins over what a size wants.
+        val platform = node.adaptive[session.env.value["platform"].asText()]
+        val merged = JsonObject(base + override?.let(pick).orEmpty() + platform?.let(pick).orEmpty())
         val scope = session.scope(locals)
         return merged.entries.associate { (k, v) -> k to if (k in RAW) v.toValue() else scope.resolve(v.toValue()) }
     }

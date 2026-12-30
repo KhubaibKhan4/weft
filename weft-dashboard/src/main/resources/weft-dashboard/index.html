@@ -47,7 +47,7 @@
       <button data-collection="mine" aria-pressed="false">My drafts</button>
       <button data-collection="recent" aria-pressed="false">Recently opened</button>
     </nav>
-    <div class="overview"><div><small id="scope">WORKSPACE</small><h2 id="heading">Screen library</h2></div>
+    <div class="overview"><div><small id="scope">WORKSPACE</small><h2 id="heading">Screen library</h2><p id="about" class="soft"></p></div>
       <div id="creation" class="row"></div>
     </div>
     <div id="library">
@@ -69,6 +69,7 @@
       <button id="export-list">Export CSV</button>
       <button id="layout" aria-pressed="false">Grid view</button>
     </div>
+    <div id="columns" aria-hidden="true" hidden><span>Screen</span><span>Status</span><span>Draft</span></div>
     <ul id="results" hidden></ul>
     </div>
     <div id="telemetry" hidden>
@@ -152,21 +153,36 @@
       <button aria-pressed="false" id="release-mode">Release</button>
     </div>
     <iframe id="builder" title="Builder"></iframe>
-    <aside aria-label="Release, connections and history">
-      <section class="row"><button id="compare">Compare versions</button><button id="copy-screen">Duplicate</button></section>
-      <section class="row"><button id="download">Save JSON</button><button id="share-link">Copy link</button></section>
-      <section id="running" hidden></section>
-      <section id="draft"></section>
-      <section id="review" hidden>
-        <h2>Review</h2><p id="review-state"></p><ol id="notes"></ol>
-        <textarea id="note" rows="2" maxlength="2000" aria-label="Comment" placeholder="Write a comment"></textarea><div id="review-acts" class="row"></div>
-      </section>
-      <section id="changes" hidden></section>
-      <section id="checks" hidden></section>
-      <section id="connect" hidden></section>
-      <section id="languages" hidden></section>
-      <section id="manage" class="row" hidden></section>
-      <section><h2>History</h2><ol id="history"></ol></section>
+    <aside aria-label="Release, content and history">
+      <div id="panel-top">
+        <div class="standing"><div id="standing" role="status"></div><button id="tuck" type="button" aria-expanded="true" aria-controls="screen-acts panes"></button></div>
+        <div id="screen-acts"><button id="ai-change" title="Describe a change, and AI makes it" hidden>Change with AI</button><button id="compare" title="Compare versions">Compare</button><button id="copy-screen" title="Make a copy of this screen">Duplicate</button><button id="make-tests" title="Kotlin tests for this screen">Tests</button><button id="download" title="Save this screen as a file">JSON</button><button id="share-link" title="Copy a link to this screen">Copy link</button></div>
+        <div id="panel-tabs" role="tablist" aria-label="About this screen">
+          <button role="tab" id="tab-release" aria-controls="pane-release" aria-selected="true">Release</button>
+          <button role="tab" id="tab-content" aria-controls="pane-content" aria-selected="false" tabindex="-1">Content</button>
+          <button role="tab" id="tab-history" aria-controls="pane-history" aria-selected="false" tabindex="-1">History</button>
+        </div>
+      </div>
+      <div id="panes">
+        <div role="tabpanel" id="pane-release" aria-labelledby="tab-release">
+          <section id="running" hidden></section>
+          <section id="draft"></section>
+          <section id="changes" hidden></section>
+          <section id="review" hidden>
+            <h2>Review</h2><p id="review-state"></p><ol id="notes"></ol>
+            <textarea id="note" rows="2" maxlength="2000" aria-label="Comment" placeholder="Write a comment"></textarea><div id="review-acts" class="row"></div>
+          </section>
+          <section id="manage" hidden></section>
+        </div>
+        <div role="tabpanel" id="pane-content" aria-labelledby="tab-content" hidden>
+          <section id="checks" hidden></section>
+          <section id="connect" hidden></section>
+          <section id="languages" hidden></section>
+        </div>
+        <div role="tabpanel" id="pane-history" aria-labelledby="tab-history" hidden>
+          <section><ol id="history"></ol></section>
+        </div>
+      </div>
     </aside>
   </main>
   <dialog id="palette" aria-label="Quick open">

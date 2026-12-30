@@ -32,7 +32,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
-      - run: node --test figma-plugin/test.js
+      - run: node --test figma-plugin/test.js weft-portal/src/test/browser/design.cjs
 
   starter:
     runs-on: ubuntu-latest

@@ -30,14 +30,15 @@ public final class dev/weft/portal/MemoryPortalStore : dev/weft/portal/PortalSto
 	public fun get (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getScreens ()Ldev/weft/server/ScreenStore;
 	public fun picture (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun pictures (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun put (Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun savePicture (Ljava/lang/String;Ljava/lang/String;[BLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class dev/weft/portal/Portal {
 	public static final field Companion Ldev/weft/portal/Portal$Companion;
-	public fun <init> (Ldev/weft/portal/PortalStore;Ljava/lang/String;Lkotlinx/coroutines/CoroutineScope;Ljava/lang/String;ZLdev/weft/core/Linter;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function4;ILkotlin/jvm/functions/Function2;Ldev/weft/portal/GoogleSignIn;)V
-	public synthetic fun <init> (Ldev/weft/portal/PortalStore;Ljava/lang/String;Lkotlinx/coroutines/CoroutineScope;Ljava/lang/String;ZLdev/weft/core/Linter;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function4;ILkotlin/jvm/functions/Function2;Ldev/weft/portal/GoogleSignIn;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ldev/weft/portal/PortalStore;Ljava/lang/String;Lkotlinx/coroutines/CoroutineScope;Ljava/lang/String;ZLdev/weft/core/Linter;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function4;ILkotlin/jvm/functions/Function2;Ldev/weft/portal/GoogleSignIn;Ljava/lang/String;)V
+	public synthetic fun <init> (Ldev/weft/portal/PortalStore;Ljava/lang/String;Lkotlinx/coroutines/CoroutineScope;Ljava/lang/String;ZLdev/weft/core/Linter;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function4;ILkotlin/jvm/functions/Function2;Ldev/weft/portal/GoogleSignIn;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun flush (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getSetupCode ()Ljava/lang/String;
 	public final fun needsSetup (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -58,6 +59,7 @@ public abstract interface class dev/weft/portal/PortalStore {
 	public abstract fun get (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getScreens ()Ldev/weft/server/ScreenStore;
 	public abstract fun picture (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun pictures (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun put (Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun savePicture (Ljava/lang/String;Ljava/lang/String;[BLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
@@ -84,6 +86,7 @@ public final class dev/weft/portal/PostgresPortalStore : dev/weft/portal/PortalS
 	public fun get (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getScreens ()Ldev/weft/server/ScreenStore;
 	public fun picture (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun pictures (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun put (Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun savePicture (Ljava/lang/String;Ljava/lang/String;[BLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }

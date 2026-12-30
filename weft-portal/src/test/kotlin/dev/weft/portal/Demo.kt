@@ -18,9 +18,9 @@ import java.util.Base64
  * the password "tea and biscuits". It forgets everything when it stops.
  */
 fun main(): Unit = runBlocking(Dispatchers.Default) {
-    val store = MemoryPortalStore(); val portal = Portal(store, "http://localhost:$PORT", this, openSignUp = true, google = google())
+    val store = MemoryPortalStore(); val portal = Portal(store, "http://localhost:$PORT", this, openSignUp = true, google = google(), secret = "only-for-the-demo-only-for-the-demo")
     val ann = portal.accounts.create("ann@example.com", "Ann Ames", "tea and biscuits", first = true); val ed = portal.accounts.create("ed@example.com", "Ed Eaton", "tea and biscuits")
-    val tea = portal.create("Tea shop", ann); portal.create("Book club", ann)
+    val tea = portal.create("Tea shop", ann, listOf("android", "ios", "web")); more(portal, ann, ed)
     portal.edit(tea.id) { it.copy(members = it.members + (ed.email to Role.Editor), goals = listOf("ordered"), facts = it.facts + ("country" to listOf("PK", "IN", "GB"))) }
     val r = portal.running(tea.id)
     fun screen(id: String, title: String, vararg to: Pair<String, String>) = document(id) { content { column(spacing = 12) { modifier("padding" to 16); text(title, "headlineSmall"); to.forEach { (label, route) -> button(label) { on("click") { navigate(route) } } } } } }
@@ -62,3 +62,22 @@ private fun Route.standIn() {
 }
 
 private val PORT = System.getenv("PORT")?.toIntOrNull() ?: 8792
+
+/** Three more projects, so the list has something to show: one that is used, one that waits for its first release, and an empty one. */
+private suspend fun more(portal: Portal, ann: Account, ed: Account) {
+    val today = LocalDate.now(ZoneOffset.UTC); val luck = java.util.Random(7); val trails = portal.create("Trail maps", ann, listOf("android", "ios"))
+    portal.edit(trails.id) { it.copy(members = it.members + (ed.email to Role.Releaser)) }
+    portal.running(trails.id).rollouts.publish(document("home") {
+        theme = ThemeSpec(light = mapOf("primary" to "#8A4A08"), dark = mapOf("primary" to "#FFB870"))
+        content { column(spacing = 12) { modifier("padding" to 16); text("Where to today?", "headlineSmall"); node("search", "bind" to "q", "placeholder" to "Find a trail"); node("chips", "bind" to "kind", "options" to listOf("Easy", "Lakes", "Steep"))
+            card { image("https://example.com/lake.jpg", "A lake"); text("Lake round", "titleMedium"); text("7 km, mostly flat") }; button("Start walking") { onClick { toast("Off you go") } } } }
+    }, by = ann.email)
+    portal.store.addCounts(trails.id, (0L..20L).map { d -> EventCount(today.minusDays(d).toString(), Portal.OPENED, "home", 240L + luck.nextInt(90) - d * 9) })
+    val books = portal.create("Book club", ann, listOf("ios", "desktop"))
+    val draft = document("home") {
+        theme = ThemeSpec(light = mapOf("primary" to "#5B3AA6"), dark = mapOf("primary" to "#D9C8FF")); state("tab", "read")
+        content { column(spacing = 10) { modifier("padding" to 16); text("This month", "headlineSmall"); card { text("The Sea at Night", "titleMedium"); text("Chapter 4 of 12") }
+            node("listItem", "title" to "Ann finished chapter 6"); node("listItem", "title" to "Ed has a question"); button("Write to the club") { onClick { toast("Sent") } } } }
+    }
+    portal.running(books.id).screens.saveDraft(ScreenDraft("home", draft.encode(), ann.email, System.currentTimeMillis() - 7_200_000, 1)); portal.create("Garden diary", ann, listOf("android"))
+}

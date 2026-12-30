@@ -39,6 +39,13 @@ val starters: Map<String, Starter> = buildMap {
     add("accordion", "Layout", "Accordion") { node("accordion", "title" to "Tap to open") { text("Hidden until then") } }
     add("tabs", "Layout", "Tabs", mapOf("tab" to 0)) { name -> tabs(name("tab"), listOf("One", "Two")) { text("First tab"); text("Second tab") } }
 
+    // These belong to the frame around the screen: see [insert].
+    val pages = listOf(mapOf("label" to "Home", "icon" to "home", "value" to "home"), mapOf("label" to "Search", "icon" to "search", "value" to "search"), mapOf("label" to "Profile", "icon" to "person", "value" to "profile"))
+    add("topBar", "Navigation", "Top bar") { topBar("Title") { slot("leading") { iconButton("back", "Back") { onClick { back() } } }; slot("actions") { iconButton("search", "Search") { } } } }
+    add("bottomBar", "Navigation", "Bottom navigation", mapOf("page" to "home")) { name -> node("bottomBar", "bind" to name("page"), "items" to pages) }
+    add("floatingBar", "Navigation", "Floating navigation", mapOf("page" to "home")) { name -> node("bottomBar", "bind" to name("page"), "items" to pages, "style" to "floating") }
+    add("fab", "Navigation", "Floating button") { node("fab", "icon" to "add", "alt" to "Add") }
+
     add("textField", "Input", "Text field", mapOf("text" to "")) { name -> textField(name("text"), "Label") }
     add("search", "Input", "Search", mapOf("query" to "")) { name -> node("search", "bind" to name("query"), "placeholder" to "Search") }
     add("checkbox", "Input", "Checkbox", mapOf("checked" to false)) { name -> node("checkbox", "bind" to name("checked"), "label" to "I agree") }
@@ -55,6 +62,20 @@ val starters: Map<String, Starter> = buildMap {
         form(id) { modifier("fillWidth" to true); textField(name("email"), "Email", "email") { rules(rule("required"), rule("email")) }; button("Send") { onClick { validate(id) { toast("Sent") } } } }
     }
 
+    add("loader", "Data", "Loader") { node("loader", "style" to "dots", "text" to "One moment") }
+    add("splash", "Layout", "Splash screen") { node("splash", "title" to "Your app", "subtitle" to "A few words about it", "icon" to "star", "color" to "primary", "loader" to "dots", "durationMs" to 2000) { modifier("fillWidth" to true) } }
+    add("post", "Social", "Post", mapOf("liked" to false)) { name -> node("post", "name" to "Ada Lovelace", "time" to "2 hours ago", "text" to "What a morning.", "image" to SAMPLE_PICTURE, "alt" to "Tea leaves", "bind" to name("liked"), "likes" to 128, "comments" to 12, "shares" to 3) { on("comment") { toast("Comments") }; on("share") { toast("Share") } } }
+    add("storyRow", "Social", "Stories") { node("storyRow", "items" to listOf(mapOf("name" to "Ada"), mapOf("name" to "Grace", "live" to true), mapOf("name" to "Alan", "seen" to true))) }
+    add("reels", "Social", "Short videos", mapOf("video" to 0)) { name -> node("pager", "bind" to name("video"), "vertical" to true, "indicator" to false) { modifier("fillWidth" to true, "height" to 480); listOf("First video" to "#5B2A86", "Second video" to "#0F6B78").forEach { (title, color) -> box("bottomStart") { modifier("background" to color, "padding" to 16); text(title, "titleLarge", "#FFFFFF"); box("bottomEnd") { modifier("fillWidth" to true); node("actionRail", "color" to "#FFFFFF", "items" to listOf(mapOf("icon" to "favorite", "label" to "Like", "text" to 1200), mapOf("icon" to "chat", "label" to "Comment", "text" to 48), mapOf("icon" to "send", "label" to "Share"))) } } } } }
+    add("likeButton", "Social", "Like button", mapOf("liked" to false)) { name -> node("likeButton", "bind" to name("liked"), "count" to 41) }
+    add("actionRail", "Social", "Side buttons") { node("actionRail", "items" to listOf(mapOf("icon" to "heart", "label" to "Like", "text" to 1200), mapOf("icon" to "chat", "label" to "Comment", "text" to 48), mapOf("icon" to "send", "label" to "Share"))) }
+    add("chatRow", "Social", "Conversation") { node("chatRow", "name" to "Grace Hopper", "message" to "See you at eight", "time" to "9:41", "unread" to 2, "online" to true) }
+    add("chatBubble", "Social", "Chat message") { node("chatBubble", "text" to "See you at eight", "caption" to "9:41") }
+    add("chatInput", "Social", "Message field", mapOf("message" to "")) { name -> node("chatInput", "bind" to name("message"), "attach" to true, "voice" to true) }
+    add("voiceNote", "Social", "Voice message", mapOf("playing" to false)) { name -> node("voiceNote", "bind" to name("playing"), "progress" to 0.4, "time" to "0:12") }
+    add("reactions", "Social", "Reactions", mapOf("reaction" to null)) { name -> node("reactions", "bind" to name("reaction"), "items" to listOf(mapOf("emoji" to "👍", "count" to 12), mapOf("emoji" to "🎉", "count" to 4))) }
+    add("photoGrid", "Social", "Photo grid") { node("photoGrid", "items" to List(6) { mapOf("url" to SAMPLE_PICTURE, "alt" to "Photo ${it + 1}") }) }
+    add("profileHeader", "Social", "Profile") { node("profileHeader", "name" to "Ada Lovelace", "handle" to "@ada", "about" to "Writes programs for machines that do not exist yet.", "stats" to listOf(mapOf("label" to "Posts", "value" to 54), mapOf("label" to "Followers", "value" to 1280), mapOf("label" to "Following", "value" to 96))) }
     add("progress", "Data", "Progress") { node("progress", "value" to 0.6) }
     add("filePicker", "Input", "File or photo", mapOf("photo" to null)) { name -> node("filePicker", "url" to "/photos", "bind" to name("photo"), "label" to "Photo", "text" to "Add a photo", "accept" to "image/*") }
     add("feedbackScale", "Engagement", "Feedback scale", mapOf("score" to -1)) { name ->

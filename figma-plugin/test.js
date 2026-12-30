@@ -1,7 +1,7 @@
 "use strict";
 // node --test figma-plugin/test.js      WEFT_UPDATE_DOCS=1 rewrites example.weft.json, which the dashboard's tests import.
 const { test } = require("node:test"), assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path");
-const { convert, screenIds } = require("./code.js");
+const { convert, screenIds, designSystem } = require("./code.js");
 
 // ---- Stand-ins for Figma's nodes. As in Figma, properties are getters that refuse to work on a copy, and setting one fails. ----
 let next = 1; const GROUPS = new Set(["GROUP", "BOOLEAN_OPERATION"]);
@@ -89,6 +89,10 @@ test("drawings, masks and text with several styles", async () => {
   const [c] = r.find("canvas"); assert.deepEqual([c.props.width, c.props.height, c.props.ops[0].fill], [24, 24, "#FF0000"]); assert.match(c.props.ops[0].d, /^M 12 21 L 2 11 C 2 3 12 3 12 8 /);
   assert.equal(r.images.length, 1); assert.ok(r.images[0].node); assert.ok(r.notes.some((n) => n.includes("mask")));
   assert.deepEqual(r.find("richText")[0].props.spans, [{ text: "Only ", color: "#000000", size: 16 }, { text: "$5 TODAY", bold: true, color: "#FF0000", size: 16, underline: true }]);
+});
+test("all variables become a design system", () => {
+  const d = designSystem("Tea shop", [{ name: "Brand/Primary", kind: "COLOR", light: "#0B6E4F", dark: "#7FDBB6" }, { name: "Text/Default/Secondary", kind: "COLOR", light: "#444444", dark: null }, { name: "Radius/Medium", kind: "FLOAT", light: 14 }, { name: "Space/Large", kind: "FLOAT", light: 24 }, { name: "Opacity/Half", kind: "FLOAT", light: 50 }, { name: "Radius/Full", kind: "FLOAT", light: 9999 }]);
+  assert.equal(d.weft, "design"); assert.equal(Object.keys(d.theme.light).length, 2); assert.equal(d.theme.light.textSecondary, "#444444"); assert.equal(d.theme.dark.textSecondary, "#444444", "without a dark mode, the light one stays"); assert.deepEqual([d.theme.radius, d.theme.spacing], [{ medium: 14 }, { large: 24 }]);
 });
 test("variables become the theme, with their dark mode", async () => {
   const brand = rgb("#0B6E4F", { boundVariables: { color: { id: "v1" } } }), r = await go_(frame("A", 0, 0, 300, 300, column({ fills: [rgb("#FFFFFF", { boundVariables: { color: { id: "v2" } } })] }), [text("Hi", 0, 60, 30, 20, 16, brand)]), { variable: async (id) => id === "v1" ? { name: "Color/Brand Main", light: "#0B6E4F", dark: "#7FDBB6" } : { name: "background", light: "#FFFFFF", dark: "#000000" } });

@@ -8,6 +8,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -53,7 +54,7 @@ public class RendererRegistry private constructor(internal val renderers: Map<St
 
     public companion object {
         public val Default: RendererRegistry = RendererRegistry(
-            layoutRenderers + moreLayoutRenderers + displayRenderers + moreDisplayRenderers + chartRenderers + moreChartRenderers + inputRenderers + moreInputRenderers + engagementRenderers,
+            layoutRenderers + moreLayoutRenderers + displayRenderers + moreDisplayRenderers + chartRenderers + moreChartRenderers + inputRenderers + moreInputRenderers + engagementRenderers + loaderRenderers + socialRenderers,
             setOf("button", "iconButton", "fab", "card", "listItem"),
         )
     }
@@ -120,7 +121,7 @@ public fun WeftView(
             BoxWithConstraints(modifier) {
                 val width = if (maxWidth < 600.dp) "compact" else if (maxWidth < 840.dp) "medium" else "expanded"
                 // Set before children compose, so the first frame already uses the right layout.
-                remember(session, width, night, still) { session.setEnv("width", width); session.setEnv("dark", night); session.setEnv("reducedMotion", still) }
+                remember(session, width, night, still) { session.setEnv("width", width); session.setEnv("dark", night); session.setEnv("reducedMotion", still); if ("platform" !in session.config.env) session.setEnv("platform", PLATFORM) }
                 // Before drawing, so that a crash while drawing names this screen and not the one before it.
                 val shown = ShownScreen(document.value.id, document.value.revision)
                 remember(environment, shown) { session.config.shows(environment, shown) }
@@ -253,15 +254,24 @@ private fun BoxScope.Overlays(session: WeftSession, holder: State<SessionState>)
             }
         }
     }
-    val host = remember { SnackbarHostState() }
+    val host = remember { SnackbarHostState() }; var last by remember { mutableStateOf<Message?>(null) }
     pending?.let { message ->
         LaunchedEffect(message.id) {
-            val result = host.showSnackbar(message.text, message.actionLabel, duration = SnackbarDuration.Short)
+            last = message
+            val shown = suspend { host.showSnackbar(message.text, message.actionLabel, message.durationMs == 0L, if (message.durationMs == null) SnackbarDuration.Short else SnackbarDuration.Indefinite) }
+            val result = message.durationMs?.takeIf { it > 0 }?.let { kotlinx.coroutines.withTimeoutOrNull(it) { shown() } } ?: if ((message.durationMs ?: 0) > 0) SnackbarResult.Dismissed else shown()
             if (result == SnackbarResult.ActionPerformed) session.dispatch(message.onAction, message.locals)
             session.consumeMessage(message.id)
         }
     }
-    SnackbarHost(host, Modifier.align(Alignment.BottomCenter))
+    val look = when (last?.kind) { "success" -> Color(0xFF1E7A57) to "check"; "warning" -> Color(0xFF8A5B00) to "warning"; "error" -> Color(0xFFB3261E) to "error"; "info" -> Color(0xFF2A5D9F) to "info"; else -> null }
+    SnackbarHost(host, Modifier.align(if (last?.top == true) Alignment.TopCenter else Alignment.BottomCenter)) { data ->
+        if (look == null) Snackbar(data) else Snackbar(Modifier.padding(12.dp), containerColor = look.first, contentColor = Color.White,
+            action = data.visuals.actionLabel?.let { label -> { TextButton({ data.performAction() }, colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) { Text(label) } } },
+            dismissAction = if (data.visuals.withDismissAction) ({ IconButton({ data.dismiss() }) { WeftIcon("close", "Close", tint = Color.White) } }) else null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { WeftIcon(look.second, null, Modifier.size(20.dp), Color.White); Text(data.visuals.message) }
+        }
+    }
 }
 
 /** Expands `if`, `repeat`, templates and switches, tracking exactly the state they read. */

@@ -22,6 +22,16 @@ class BuildTest {
         assertEquals(source, move(source, "root/1", "root", 1)!!.json); assertEquals(source, move(source, "root/1", "root", 2)!!.json, "next to itself changes nothing")
         val empty = clean(move(source, "root/2/0", "root", 0)!!); assertNull(empty.json.node("root/3")!!["children"])
     }
+    @Test fun aScreenKeepsOnlyTheIconsItUses() {
+        fun doc(root: String, icons: String = "{}") = Json.parseToJsonElement("""{ "id": "a", "icons": $icons, "root": $root }""").jsonObject
+        fun icon(name: String) = """{ "type": "icon", "props": { "name": "$name" } }"""
+        fun JsonObject.icons() = (this["icons"] as? JsonObject)?.keys.orEmpty()
+        val star = buildJsonObject { put("starOutlined", "M1 1Z") }; val first = withIcons(doc(icon("starOutlined")), doc(icon("star")), star); assertEquals(setOf("starOutlined"), first.icons())
+        assertEquals(setOf("cart"), withIcons(JsonObject(first + ("root" to doc(icon("cart")).getValue("root"))), first, buildJsonObject { put("cart", "M2 2Z") }).icons(), "the one it replaces goes")
+        assertNull(withIcons(JsonObject(first + ("root" to doc(icon("home")).getValue("root"))), first, JsonObject(emptyMap()))["icons"], "a built-in icon needs none")
+        // Written by hand and not used yet, or used in an expression.
+        assertEquals(setOf("mine", "on"), withIcons(doc(icon("home"), """{"mine":"M3 3Z","on":"M4 4Z"}"""), doc(icon("{{x ? 'on' : 'home'}}"), """{"mine":"M3 3Z","on":"M4 4Z"}""").let { JsonObject(it - "root") }, JsonObject(emptyMap())).icons())
+    }
     @Test fun nudgesAndRemoves() {
         assertEquals(listOf("row", "One", "card"), clean(nudge(source, "root/0", 1)!!).texts("root")); assertEquals("root/1", nudge(source, "root/0", 1)!!.selected)
         assertEquals(listOf("One", "card", "row"), clean(nudge(source, "root/2", -1)!!).texts("root")); assertNull(nudge(source, "root/0", -1)); assertNull(nudge(source, "root/2", 1))
@@ -34,7 +44,7 @@ class BuildTest {
     }
     @Test fun everyStarterIsClean() {
         val empty = Json.parseToJsonElement("""{ "id": "a", "root": { "type": "column" } }""").jsonObject
-        starters.forEach { (id, s) ->
+        starters.filterValues { s -> s.node { it }.type !in setOf("topBar", "bottomBar", "fab") }.forEach { (id, s) ->
             val once = insert(empty, "root", 0, s); assertEquals("root/0", once.selected, id); val twice = insert(once.json, "root", 0, s)
             assertEquals(emptyList(), check(twice.text).issues, id); assertEquals(2, twice.json.node("root")!!["children"]!!.jsonArray.size)
             assertNotNull(describe(twice.json, "root/0"), id)
@@ -43,6 +53,12 @@ class BuildTest {
             val e = insertSlot(insert(empty, "root", 0, starters.getValue("listItem")).json, "root/0", slot)!!
             assertEquals("root/0/@$slot", e.selected); assertEquals(emptyList(), check(e.text).issues, slot)
         }
+    }
+    @Test fun barsGoIntoTheFrameAroundTheScreen() {
+        val once = insert(source, "root", 1, starters.getValue("topBar")); assertEquals("root/@topBar", once.selected); assertEquals("scaffold", once.json.node("root")!!["type"]!!.jsonPrimitive.content)
+        assertEquals(source["root"], once.json.node("root/0"), "the screen itself stays as it was")
+        val twice = insert(once.json, "root/0", 0, starters.getValue("floatingBar")); assertEquals("root/@bottomBar", twice.selected); assertNotNull(twice.json.node("root/@topBar")); assertEquals("column", twice.json.node("root/0")!!["type"]!!.jsonPrimitive.content)
+        assertEquals(emptyList(), check(twice.text).issues.filter { it.severity == "error" })
     }
     @Test fun starterStateIsNewEachTime() {
         val e = clean(insert(source, "root", 3, starters.getValue("textField"))); assertEquals(setOf("text", "text2"), e.json["state"]!!.jsonObject.keys)

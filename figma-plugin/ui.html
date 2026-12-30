@@ -9,6 +9,7 @@
   textarea { position: absolute; left: -9999px; }
 </style>
 <p id="say" role="status">Select one or more screens.</p>
+<div class="row"><button id="design">Copy design system</button></div>
 <div class="row" id="actions" hidden><button id="copy" class="main">Copy for Weft</button><button id="save">Save as file</button><button id="again">Read again</button></div>
 <div id="screens"></div>
 <script>
@@ -17,6 +18,7 @@
   const base64 = (bytes) => { let s = ""; for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192)); return btoa(s); };
   onmessage = ({ data: { pluginMessage: m } }) => {
     if (!m) return;
+    if (m.kind === "design") { if (m.text) put(m.text); return send(m.text ? "design-copied" : "no-design"); }
     $("actions").hidden = m.kind !== "done" || !m.screens.length;
     if (m.kind === "working") { $("say").textContent = m.count ? "Reading the design…" : "Select one or more screens."; $("screens").replaceChildren(); return; }
     if (m.kind === "failed") { $("say").textContent = "This design could not be read: " + m.message; return; }
@@ -30,7 +32,9 @@
       return s.notes.length ? [h, ul] : [h];
     }));
   };
-  $("copy").onclick = () => { const t = document.createElement("textarea"); t.value = bundle; document.body.append(t); t.select(); document.execCommand("copy"); t.remove(); send("copied"); };
+  const put = (text) => { const t = document.createElement("textarea"); t.value = text; document.body.append(t); t.select(); document.execCommand("copy"); t.remove(); };
+  $("copy").onclick = () => { put(bundle); send("copied"); };
+  $("design").onclick = () => send("design");
   $("save").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([bundle], { type: "application/json" })); a.download = "screens.weft.json"; a.click(); };
   $("again").onclick = () => send("again");
   send("ready");

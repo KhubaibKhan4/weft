@@ -9,7 +9,7 @@ import kotlinx.serialization.json.*
  */
 public fun Document.toKotlin(function: String = functionName(id)): String = KotlinWriter().file(this, function)
 
-private fun functionName(id: String): String {
+internal fun functionName(id: String): String {
     val words = id.split(Regex("[^A-Za-z0-9]+")).filter { it.isNotEmpty() }
     val name = words.mapIndexed { i, w -> if (i == 0) w.replaceFirstChar(Char::lowercase) else w.replaceFirstChar(Char::uppercase) }.joinToString("")
     return if (name.isEmpty() || name[0].isDigit() || name in KEYWORDS) "screen" + name.replaceFirstChar(Char::uppercase) else name
@@ -105,16 +105,16 @@ private class KotlinWriter {
         d.theme?.let { t ->
             addAll(call("theme = ThemeSpec", listOfNotNull(
                 "light = ${strings(t.light)}".takeIf { t.light.isNotEmpty() }, "dark = ${strings(t.dark)}".takeIf { t.dark.isNotEmpty() },
-                "spacing = ${numbers(t.spacing)}".takeIf { t.spacing.isNotEmpty() }, "radius = ${numbers(t.radius)}".takeIf { t.radius.isNotEmpty() }, "fontScale = ${t.fontScale}f".takeIf { t.fontScale != 1f },
+                "spacing = ${numbers(t.spacing)}".takeIf { t.spacing.isNotEmpty() }, "radius = ${numbers(t.radius)}".takeIf { t.radius.isNotEmpty() }, "fontScale = ${t.fontScale}f".takeIf { t.fontScale != 1f }, "dynamic = true".takeIf { t.dynamic },
             )))
         }
         d.state.forEach { (k, v) ->
             // A dot or bracket in a name would otherwise read as a path.
             val path = if (StatePath.parse(k).segments == listOf(k)) k else "/" + k.replace("~", "~0").replace("/", "~1")
-            val flags = listOf("persist" to d.persist, "undoable" to d.undoable, "sensitive" to d.sensitive).filter { path in it.second }.map { "${it.first} = true" }
+            val flags = listOf("persist" to d.persist, "undoable" to d.undoable, "sensitive" to d.sensitive, "secure" to d.secure).filter { path in it.second }.map { "${it.first} = true" }
             addAll(call("state", listOf(text(path), value(v, 90)) + flags))
         }
-        listOf("persist" to d.persist, "undoable" to d.undoable, "sensitive" to d.sensitive).forEach { (name, paths) -> (paths - d.state.keys).takeIf { it.isNotEmpty() }?.let { add("$name(${it.joinToString { p -> text(p) }})") } }
+        listOf("persist" to d.persist, "undoable" to d.undoable, "sensitive" to d.sensitive, "secure" to d.secure).forEach { (name, paths) -> (paths - d.state.keys).takeIf { it.isNotEmpty() }?.let { add("$name(${it.joinToString { p -> text(p) }})") } }
         d.computed.forEach { (k, v) -> add("computed(${text(k)}, ${text(v)})") }
         d.experiments.forEach { (k, e) -> if (e.salt.isEmpty()) addAll(call("experiment", listOf(text(k)) + e.variants.map { (v, w) -> "${text(v)} to $w" })) else add("experiment(${text(k)}, Experiment(mapOf(${e.variants.entries.joinToString { (v, w) -> "${text(v)} to $w" }}), salt = ${text(e.salt)}))") }
         d.sources.forEach { (k, s) -> addAll(source(k, s)) }
@@ -133,8 +133,8 @@ private class KotlinWriter {
     private fun list(items: List<String>) = if (items.isEmpty()) "emptyList()" else items.joinToString(", ", "listOf(", ")") { text(it) }
 
     private fun source(name: String, s: DataSource): List<String> {
-        val simple = s.copy(url = "", into = null, refreshMs = null, condition = null) == DataSource("")
-        val shared = listOfNotNull(s.into?.let { "into = ${text(it)}" }, s.refreshMs?.let { "refreshMs = $it" }, s.condition?.let { "condition = ${text(it)}" })
+        val simple = s.copy(url = "", into = null, refreshMs = null, condition = null, cacheMs = null) == DataSource("")
+        val shared = listOfNotNull(s.into?.let { "into = ${text(it)}" }, s.refreshMs?.let { "refreshMs = $it" }, s.condition?.let { "condition = ${text(it)}" }, s.cacheMs?.let { "cacheMs = $it" })
         if (simple) return call("source", listOf(text(name), text(s.url)) + shared)
         val all = listOf(text(s.url), "method = ${text(s.method)}") + listOfNotNull("headers = ${strings(s.headers)}".takeIf { s.headers.isNotEmpty() }, s.body?.let { "body = ${value(it)}.toJson()" }) + shared + listOfNotNull("auto = false".takeIf { !s.auto })
         return listOf("source(${text(name)}, DataSource(${all.joinToString()}))").flatMap { it.lines() }

@@ -1,0 +1,15 @@
+// Klib ABI Dump
+// Targets: [iosArm64, iosSimulatorArm64]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <io.github.khubaibkhan4:weft-revenuecat>
+final class dev.weft.revenuecat/RevenueCatPurchases : dev.weft.core/Purchases { // dev.weft.revenuecat/RevenueCatPurchases|null[0]
+    constructor <init>(kotlin/String, kotlin/String? = ...) // dev.weft.revenuecat/RevenueCatPurchases.<init>|<init>(kotlin.String;kotlin.String?){}[0]
+
+    final suspend fun buy(kotlin/String): dev.weft.core/Purchase // dev.weft.revenuecat/RevenueCatPurchases.buy|buy(kotlin.String){}[0]
+    final suspend fun owned(): kotlin.collections/List<dev.weft.core/Purchase> // dev.weft.revenuecat/RevenueCatPurchases.owned|owned(){}[0]
+    final suspend fun products(kotlin.collections/List<kotlin/String>): kotlin.collections/List<dev.weft.core/Product> // dev.weft.revenuecat/RevenueCatPurchases.products|products(kotlin.collections.List<kotlin.String>){}[0]
+}

@@ -137,7 +137,8 @@
     if ($("matches").textContent !== summary) $("matches").textContent = summary;
     const list = $("results"), active = document.activeElement;
     const focused = list.contains(active) && active.closest("li")?.querySelector("a").href;
-    list.hidden = !rows.length; $("export-all").hidden = !inventory.length;
+    list.hidden = !rows.length; $("columns").hidden = !rows.length || !!prefs.grid;
+    $("reset-list").hidden = !collection && selected === "All screens" && !query && $("order").value === "name"; $("export-all").hidden = !inventory.length;
     list.replaceChildren(...rows);
     if (focused) {
       const link = [...list.querySelectorAll("a")].find(a => a.href === focused);
@@ -167,14 +168,14 @@
     try { saved = JSON.parse(localStorage.getItem(key)); } catch { /* storage unavailable */ }
     const ids = values => Array.isArray(values) ? values.filter(v => typeof v === "string") : [];
     prefs = { alerts:saved?.alerts !== false, compact:!!saved?.compact, read:Number(saved?.read) || 0,
-      frequency:[2,5,15,60].includes(saved?.frequency) ? saved.frequency : 2, favorites: ids(saved?.favorites), recent: ids(saved?.recent), grid: !!saved?.grid,
+      frequency:[2,5,15,60].includes(saved?.frequency) ? saved.frequency : 2, favorites: ids(saved?.favorites), recent: ids(saved?.recent), grid: !!saved?.grid, tucked: !!saved?.tucked,
       theme: ["dark", "light"].includes(saved?.theme) ? saved.theme : "system" };
-    applyPrefs(); studio.preferences();
+    applyPrefs(); tuck(); studio.preferences();
   }
   // The portal chooses the theme for both pages.
   if (framed) addEventListener("storage", e => { if (e.key === "weft.portal.theme") applyPrefs(); });
   $("theme").onchange = () => { prefs.theme = $("theme").value; applyPrefs(); remember(); };
-  $("layout").onclick = () => { prefs.grid = !prefs.grid; applyPrefs(); remember(); };
+  $("layout").onclick = () => { prefs.grid = !prefs.grid; applyPrefs(); remember(); drawList(); };
 
   const star = "M12 2l3 6.5 7 .9-5 5 1.2 7-6.2-3.3-6.2 3.3 1.2-7-5-5 7-.9z";
   const navIcons = [symbols[0], symbols[2], "M4 20V10h4v10z M10 20V4h4v16z M16 20V8h4v12z",
@@ -238,9 +239,15 @@
         r?.percent, r?.served, r?.failing, t?.goal, t?.reached, t?.people, t?.oldReached, t?.oldPeople];
     })]);
   $("download").onclick = () => download(id + ".json", unsaved ?? savingText ?? data.draft?.text ?? data.text, "application/json");
+  $("make-tests").onclick = async () => {
+    try {
+      const { text, name } = await ask("POST", `screens/${encodeURIComponent(id)}/tests`, { text: unsaved ?? savingText ?? data.draft?.text ?? data.text }), code = make("pre", { className: "code-out", textContent: text, tabIndex: 0 });
+      openDialog("Tests for this screen", "Download", async () => download(name, text, "text/plain"), hint("They compare pictures in light, dark and on a tablet, tap every button, and type into the fields. Put the file in src/jvmTest/kotlin and add weft-test. Your computer runs them, not this page."), code);
+    } catch (x) { notice(x.message); }
+  };
   $("share-link").onclick = async () => {
-    try { await navigator.clipboard.writeText(location.href); $("share-link").textContent = "Copied";
-      setTimeout(() => $("share-link").textContent = "Copy link", 1800);
+    try { await navigator.clipboard.writeText(location.href); $("share-link").lastChild.textContent = "Copied";
+      setTimeout(() => $("share-link").lastChild.textContent = "Copy link", 1800);
     } catch { notice("Copy the screen URL from the address bar."); }
   };
   function events() {
@@ -271,8 +278,10 @@
   function agenda() {
     const planned = inventory.filter(s => s.plan).sort(sorts.next);
     const active = inventory.filter(s => s.rollout).sort(sorts.issues);
-    const entry = (s, label, detail) => make("a", { href: "#" + at(s.id), className: "release" },
-      make("strong", { textContent: s.id }), make("span", { textContent: label }), hint(detail));
+    const entry = (s, tag, kind, detail, share) => make("a", { href: "#" + at(s.id), className: "release" },
+      make("strong", { textContent: s.id }), make("span", { className: "tag " + kind, textContent: tag }),
+      share == null ? null : make("progress", { max: 100, value: share, ariaLabel: `${percent(share)} get the new version` }), hint(detail));
+    const none = (title, text) => make("div", { className: "none" }, make("b", { textContent: title }), hint(text));
     const released = inventory.filter(s => s.published != null);
     const upcoming = planned.filter(s => !s.plan.running || s.plan.until);
     const schedule = actionButton("Export calendar", () => {
@@ -288,19 +297,27 @@
       download("weft-releases.ics",lines.concat("END:VCALENDAR","").join("\r\n"),"text/calendar");
     });
     schedule.disabled = !upcoming.length;
-    const totals = [["Published",released.length],["Rollouts",active.length],["Planned",planned.length],["With problems",active.filter(s=>s.rollout.failing).length]];
+    const failing = active.filter(s => s.rollout.failing).length;
+    const totals = [["Live screens", released.length, "Released to everyone"], ["Running now", active.length, "Rollouts and A/B tests"],
+      ["Planned", planned.length, "At a set time"], ["With problems", failing, failing ? "Look at these first" : "Nothing reported"]];
+    const recent = workspace.events.filter(e => e.kind).slice(0, 8);
     $("agenda").replaceChildren(
-      make("div",{className:"stats"},...totals.map(([label,n])=>make("div",{className:"stat"},make("span",{textContent:label}),make("strong",{textContent:n})))) ,
-      card("Release schedule", schedule, hint("Times in " + Intl.DateTimeFormat().resolvedOptions().timeZone),
-        ...(planned.length ? planned.map(s => entry(s, s.plan.running ? "Active" : "Scheduled",
-          (s.plan.running ? "Started " : "Starts ") + when(s.plan.at) + (s.plan.until ? " · Ends " + when(s.plan.until) : "") + " · " + s.plan.by))
-        : [hint("No scheduled changes. Open a draft on a published screen to plan a release.")])),
-      card("Running now", hint("Sorted by number of people reporting problems."),
-        ...(active.length ? active.map(s => entry(s, s.rollout.test ? "A/B test" : "Rollout",
-          percent(s.rollout.percent) + " rollout · " + people(s.rollout.failing) + " affected · " +
-          (s.rollout.served ? percent(100 - 100 * s.rollout.failing / s.rollout.served) + " without reported problems" : "Awaiting traffic"))) : [hint("No active rollouts.")])),
-      card("Published revisions",hint("Open a screen to compare revisions or restore a previous release. Scheduled changes and active rollouts must end first."),
-        ...released.map(s => entry(s,"Revision " + s.published, s.draft ? "Draft by " + s.draft.by : "No pending draft"))));
+      make("div", { className: "stats" }, ...totals.map(([label, n, about]) => make("div", { className: "stat" }, make("span", { textContent: label }), make("strong", { textContent: n }), make("span", { textContent: about })))),
+      make("div", { className: "lanes" }, make("div", {},
+        card("Running now", ...(active.length ? active.map(s => entry(s, s.rollout.test ? "A/B test" : "Rollout", "rollout",
+          `${percent(s.rollout.percent)} get the new version · ${s.rollout.served ? `${people(s.rollout.served)} so far` : "nobody yet"} · ${s.rollout.failing ? people(s.rollout.failing) + " with problems" : "no problems reported"}`, s.rollout.percent))
+          : [none("Nothing is running", "A rollout shows a new version to some people first. Open a draft and choose Release.")])),
+        card("Planned", schedule, ...(planned.length ? [...planned.map(s => entry(s, s.plan.running ? "Active" : "Scheduled", "plan",
+          (s.plan.running ? "Started " : "Starts ") + when(s.plan.at) + (s.plan.until ? " · Ends " + when(s.plan.until) : "") + " · " + s.plan.by)),
+          hint("Times in " + Intl.DateTimeFormat().resolvedOptions().timeZone)]
+          : [none("Nothing is planned", "Open a draft of a released screen to choose when it goes live.")])),
+        card("Live screens", released.length ? make("table", {}, make("thead", {}, make("tr", {}, ...["Screen", "Released", "Next"].map(textContent => make("th", { scope: "col", textContent })))),
+          make("tbody", {}, ...released.map(s => make("tr", {}, make("td", {}, make("a", { href: "#" + at(s.id), textContent: s.id })), make("td", { textContent: s.published > 1e12 ? when(s.published) : "Revision " + s.published }),
+            make("td", { className: "soft", textContent: s.draft ? `Draft by ${s.draft.by}` : "No changes waiting" })))))
+          : none("No screen is live", "Your first release shows up here."))),
+        card("Latest releases", recent.length ? make("ol", { className: "timeline" }, ...recent.map(e => make("li", {},
+          make("a", { href: "#" + at(e.id), textContent: e.id }), make("div", { textContent: happened({ action: e.kind, detail: e.detail }) }), make("small", { className: "soft", textContent: `${e.by} · ${ago(e.at)}`, title: when(e.at) }))))
+          : none("No releases yet", "Who released what, and when, is listed here."))));
   }
 
   // Move the original menu and account controls so permissions and handlers stay in sync.
@@ -372,7 +389,7 @@
   };
   addEventListener("keydown", e => {
     if (document.querySelector("dialog[open]") || ($("list").hidden && !id)) return;
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); $("commands").click(); }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); if (framed) window.parent.postMessage({ weft: "find" }, location.origin); else $("commands").click(); }
     if (e.key === "/" && !id && !e.target.matches("input, textarea, select, [contenteditable]")) {
       e.preventDefault(); document.querySelector('[data-view="library"]').click(); $("query").focus();
     }
@@ -398,8 +415,9 @@
     if (w.storageError && !workspace?.storageError) notice("Activity storage failed. Recent decisions may be lost on restart.");
     // Releases come from the store, in its own words.
     w.events = w.events.map(e => e.kind ? { ...e, action: happened({ action: e.kind, detail: e.detail }) + " ·" } : e);
-    workspace = w;
+    workspace = w; $("ai-change").hidden = !(w.aiChanges && user?.edit);
     $("scope").textContent = w.name + (w.demo ? " · Demo" : "");
+    agenda();
     studio.preferences();
     const env = $("environment");
     if (env.dataset.name !== w.name) {
@@ -434,12 +452,19 @@
       $(b.dataset.view).hidden = b !== button;
       b.setAttribute("aria-pressed", b === button);
     }
+    describe();
     studio.navigate();
     $("list").scrollTop = 0;
     $("creation").hidden = view !== "library";
     $("heading").textContent = view === "library" ? "Screen library" : button.textContent;
     tell();
   };
+  const ABOUT = { library: "Every screen your app can open, and what people see of each one.", agenda: "What is live, what is on its way, and what changed lately.",
+    analytics: "What people do in your app, as it happens.", quality: "Where the app fails, on which devices, and since which build.", experiments: "Two versions of a screen, side by side.",
+    config: "Values your app reads, changed without a release.", updates: "Which builds have to update, and which only should.", messages: "News for your team, and announcements inside the app.",
+    activity: "Who changed what, and when.", settings: "How this dashboard behaves on this device." };
+  function describe() { $("about").textContent = ABOUT[view] ?? ""; }
+  describe();
   // The portal's own menu replaces this one, so it has to know which page is open. The collections move next to the screens.
   function tell(screen = null) { if (framed) window.parent.postMessage({ weft: "page", view, screen }, location.origin); }
   if (framed) {
@@ -468,6 +493,7 @@
   function createForm() {
     $("creation").replaceChildren(actionButton("Generate with AI", () => {
       if (workspace.ai) newScreen("",true);
+      else if (framed) window.parent.postMessage({ weft: "ai" }, location.origin);
       else openDialog("Connect an AI provider", "Done", async () => {}, hint("Configure DashboardWorkspace.generate on the server with a trusted provider. Only your prompt is shared. Drafts are validated before saving."),
         make("pre",{className:"json-view",textContent:"generate = screenGenerator(endpoint, model, key)"}));
     }),actionButton("Import", openImport), actionButton("+ New screen", () => newScreen(), "primary"));
@@ -690,19 +716,67 @@
       go.hidden = !failed.length; go.disabled = false; showList().catch(() => {});
     } catch (e) { say.textContent = e.message; go.disabled = false; }
   };
-  function know(next) { user = next; preferences(); $("person").textContent = user.name + (user.release ? "" : user.edit ? " (can edit)" : user.approve ? " (can approve)" : " (can look)"); }
+  function know(next) { const more = next.release !== user.release; user = next; preferences(); if (more) studio.permissions(); $("person").textContent = user.name + (user.release ? "" : user.edit ? " (can edit)" : user.approve ? " (can approve)" : " (can look)"); }
+
+  // ---- The panel beside a screen ----
+  const SHAPE = { compare: "M4 4h6v16H4z M14 4h6v16h-6z", copy: "M9 9h11v11H9z M5 15H4V4h11v1", save: "M12 4v11 M8 11l4 4 4-4 M4 20h16", link: "M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1 M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1",
+    live: "M5 12l5 5L20 7", rise: "M4 20v-5 M10 20V9 M16 20V4", test: "M8 3h8 M10 3v7L4 20q0 1 2 1h12q2 0 2-1l-6-10V3 M8 14h8", clock: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 7v5l3 2", off: "M5 5l14 14 M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z", draft: "M4 16 16 4q2-2 4 0t0 4L8 20l-5 1z", back: "M9 14 4 9l5-5 M4 9h10a6 6 0 0 1 0 12h-3", people: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M2 21q0-7 7-7t7 7 M17 4a4 4 0 0 1 0 7 M18 14q4 1 4 7", go: "M9 5l7 7-7 7", warn: "M12 3 2 21h20z M12 10v4 M12 17v.5", tuck: "M4 4h16v16H4z M15 4v16 M8 9l3 3-3 3", open: "M4 4h16v16H4z M15 4v16 M11 9l-3 3 3 3" };
+  for (const [name, shape] of [["compare", "compare"], ["copy-screen", "copy"], ["download", "save"], ["make-tests", "live"], ["ai-change", "draft"], ["share-link", "link"]]) $(name).replaceChildren(icon(SHAPE[shape]), make("span", { textContent: $(name).textContent }));
+  const tabs = [...$("panel-tabs").children];
+  function tab(name, focus) {
+    for (const t of tabs) { const on = t.id === "tab-" + name; t.setAttribute("aria-selected", on); t.tabIndex = on ? 0 : -1; $(t.getAttribute("aria-controls")).hidden = !on; if (on && focus) t.focus(); }
+    $("panel-tabs").dataset.at = name; document.querySelector("aside").scrollTop = 0;
+  }
+  for (const t of tabs) t.onclick = () => tab(t.id.slice(4));
+  $("panel-tabs").onkeydown = (e) => { const n = tabs.indexOf(document.activeElement), next = { ArrowRight: (n + 1) % 3, ArrowLeft: (n + 2) % 3, Home: 0, End: 2 }[e.key]; if (n < 0 || next === undefined) return; e.preventDefault(); tab(tabs[next].id.slice(4), true); };
+  function mark(name, count, title) { const t = $("tab-" + name); if (count) { t.dataset.count = count; t.title = title; } else { delete t.dataset.count; t.title = ""; } }
+  function tuck() { const on = !!prefs.tucked, b = $("tuck"), say = on ? "Show the panel" : "Hide the panel"; $("screen").classList.toggle("tucked", on); b.setAttribute("aria-expanded", !on); b.setAttribute("aria-label", say); b.title = say; b.replaceChildren(icon(on ? SHAPE.open : SHAPE.tuck)); }
+  $("tuck").onclick = () => { prefs.tucked = !prefs.tucked; remember(); tuck(); };
+
+  /** A bar that moves on from where it was, also when everything around it is drawn again. */
+  const widths = new Map();
+  function grow(key, share, className = "") {
+    const fill = make("i"), track = make("div", { className: "track " + className }, fill); fill.style.width = `${widths.get(key) ?? 0}%`; widths.set(key, share);
+    requestAnimationFrame(() => requestAnimationFrame(() => { fill.style.width = `${share}%`; })); return track;
+  }
+  const option = (label, shape, about, onclick, className = "") => make("button", { type: "button", className: "option " + className, onclick }, icon(SHAPE[shape]), make("span", {}, make("b", { textContent: label }), make("span", { className: "soft", textContent: about })), icon(SHAPE.go));
+  const callout = (tone, shape, ...content) => make("p", { className: "callout " + tone }, icon(SHAPE[shape]), make("span", {}, ...content));
+
+  let stood = "";
+  /** What people get right now, in one line at the top. */
+  function standing(changed) {
+    const r = data.rollout, p = data.plan, to = r && (r.audience ? "some people" : "users");
+    const [tone, shape, title, about] = data.offline ? ["off", "off", "Offline", "Nobody gets this screen"]
+      : r?.test ? ["rollout", "test", "A/B test running", `${percent(r.percent)} of ${to} see the new version`]
+      : r ? ["rollout", "rise", "Rolling out", `${percent(r.percent)} of ${to} see the new version`]
+      : p?.running ? ["plan", "clock", "Planned version showing", `Until ${when(p.until)}`]
+      : p ? ["plan", "clock", "Release planned", `From ${when(p.at)}`]
+      : data.published != null ? ["live", "live", "Live", "Everyone gets this version"] : ["off", "draft", "Not released yet", "Nobody sees this screen"];
+    mark("release", changed && "•", "There is a draft");
+    const now = JSON.stringify([id, tone, title, about]); if (now === stood) return; stood = now;
+    $("standing").replaceChildren(make("span", { className: "state " + tone }, icon(SHAPE[shape])), make("div", {}, make("b", { textContent: title }), make("span", { className: "soft", textContent: about })));
+  }
 
   // ---- One screen ----
   async function showScreen(name) {
     const mine = ++round; const [all, next] = await Promise.all([ask("GET", "screens"), ask("GET", "screens" + at(name))]); if (mine !== round) return;
     know(all.user); inventory = all.screens; routes = all.screens.map((s) => s.id); id = name; data = next; looked = null; checked = null; found = null; tongues = null; $("note").value = ""; $("changes").hidden = $("checks").hidden = $("connect").hidden = $("languages").hidden = true; draft = next.draft?.version ?? 0; unsaved = null;
     prefs.recent = [name, ...prefs.recent.filter(v => v !== name)].slice(0, 20); remember();
-    $("screen").hidden = false; $("saved").textContent = ""; side();
+    widths.clear(); tab("release"); mark("content", 0); $("screen").hidden = false; $("saved").textContent = ""; side();
     loadWorkspace().catch(e => notice(e.message));
     // A new page each time, so no undo step can bring back another screen.
     $("builder").src = "builder/index.html?embed=" + mine;
   }
   function hand(text) { toBuilder({ weft: "open", text, edit: user.edit, components: data.components, pictures: data.pictures, uploads: data.uploads }); }
+  $("ai-change").onclick = () => {
+    const name = id, wish = make("textarea", { rows: 4, maxLength: 2000, required: true, placeholder: "Add a search field at the top, and show the list as cards" });
+    openDialog("Change with AI", "Change it", async () => {
+      await save(); const before = data.draft?.text ?? data.text, { text } = await ask("POST", "generate", { prompt: wish.value, text: before });
+      if (name !== id || !wish.isConnected) return;
+      const put = async (t) => { unsaved = t; hand(t); await save(); };
+      await put(text); notice("The draft is changed. Nobody else sees it yet.", ["Undo", async () => { notice(); if (name === id) await put(before); }]);
+    }, line("What should change?", wish, "This screen and what you write here are sent to the AI service your project uses. It can take a minute."));
+  };
   function toBuilder(message) { $("builder").contentWindow.postMessage(message, location.origin); }
   addEventListener("message", (e) => {
     if (e.origin !== location.origin || e.source !== $("builder").contentWindow || !id) return;
@@ -780,12 +854,12 @@
   }
   const button = (label, on, title, key) => { const b = make("button", { type: "button", className: "link", textContent: label, title, onclick: on }); b.dataset.key = key; b.setAttribute("aria-label", title); return b; };
   function drawConnections(parts, now) {
-    const row = (place, name, state, open, label, done) => make("li", {}, make("span", {}, place ? button(name, () => toBuilder({ weft: "select", place }), `Show ${name} on the screen`, "show " + place) : name, make("span", { className: done ? "soft" : "bad", textContent: ` ${state}` })), button(label, open, `${label} ${name}`, "open " + place));
+    const row = (place, name, state, open, label, done) => make("li", {}, make("span", {}, place ? button(name, () => toBuilder({ weft: "select", place }), `Show ${name} on the screen`, "show " + place) : name, make("span", { className: done ? "soft" : "bad", textContent: state })), button(label, open, `${label} ${name}`, "open " + place));
     const does = (b) => ({ nothing: "does nothing yet", back: "goes back", open: `opens ${b.route}`, send: `sends to ${b.url}`, custom: "has its own actions" })[b.does];
     const rules = (f) => [f.required && "required", f.format && ({ email: "an email", url: "a link", number: "a number" })[f.format], f.min && `at least ${f.min} characters`, f.more > 0 && `${f.more} more`].filter(Boolean).join(", ") || "not checked";
     const group = (title, rows) => rows.length ? [make("h3", { textContent: title }), make("ul", {}, ...rows)] : [];
     // Without an example the preview has nothing to show. A release takes examples out, so there has to be a way to give one again.
-    const from = (one) => (parts.connected ?? []).filter((c) => c.url.includes("{id}") === one).map((c) => make("li", {}, make("span", {}, `${c.source} `, make("span", { className: "soft", textContent: `from ${c.url}` })), button("Example", () => openExample(c, now), `Example answer for ${c.source}`, "example " + c.source)));
+    const from = (one) => (parts.connected ?? []).filter((c) => c.url.includes("{id}") === one).map((c) => make("li", {}, make("span", {}, c.source, make("span", { className: "soft", textContent: `from ${c.url}` })), button("Example", () => openExample(c, now), `Example answer for ${c.source}`, "example " + c.source)));
     const all = [
       ...group("Buttons", parts.buttons?.map((b) => row(b.at, b.text, does(b), () => openButton(b, now), b.does === "nothing" ? "Connect" : "Change", b.does !== "nothing")) ?? []),
       ...group("Lists", [...parts.lists?.map((l) => row(`${l.at}/${l.from}`, l.text || "Items", `${l.count} drawn by hand`, () => openList(l, now), "Connect", true)) ?? [], ...from(false)]),
@@ -893,7 +967,7 @@
     const title = make("h2", { textContent: "Languages" });
     if (!words.base) return redraw($("languages"), title, make("p", { className: "soft", textContent: words.loose.length ? `Everyone sees the same ${texts(words.loose.length)}.` : "This screen has no text yet." }),
       words.loose.length ? button("Translate this screen", () => openLanguage("Translate this screen", "The texts are now in", "start", "en", now, []), "Translate this screen", "start") : "");
-    const rows = words.languages.map((l) => make("li", {}, make("span", {}, button(language(l.code), () => inPreview(l.code), `Show the screen in ${language(l.code)}`, "show " + l.code), make("span", { className: l.missing ? "bad" : "soft", textContent: l.code === words.base ? ` ${texts(words.texts.length)}` : l.missing ? ` ${l.missing} missing` : " complete" })),
+    const rows = words.languages.map((l) => make("li", {}, make("span", {}, button(language(l.code), () => inPreview(l.code), `Show the screen in ${language(l.code)}`, "show " + l.code), make("span", { className: l.missing ? "bad" : "soft", textContent: l.code === words.base ? texts(words.texts.length) : l.missing ? `${l.missing} missing` : "complete" })),
       button("Edit", () => openTexts(l.code, words, now), `Edit ${language(l.code)}`, "edit " + l.code)));
     redraw($("languages"), title, make("ul", {}, ...rows),
       words.loose.length ? make("p", { className: "bad" }, `${texts(words.loose.length)} on the screen can’t be translated yet. `, button("Add to the list", run(async () => toBuilder({ weft: "replace", text: (await speak(now, { do: "start" })).text })), "Add new texts to the list", "loose")) : "",
@@ -930,8 +1004,8 @@
     checked = key; found = next;
     // Languages already counts the texts that are missing.
     const list = next.findings.filter((f) => f.rule !== "missing-translation"), spot = (label, place, n) => place ? button(label, () => toBuilder({ weft: "select", place }), `Show on the screen: ${label}`, `at ${n} ${place}`) : label;
-    found.count = list.length;
-    redraw($("checks"), make("h2", { textContent: "Checks" }), list.length ? make("ul", {}, ...list.map((f, n) => make("li", {}, make("span", { className: f.error ? "bad" : "" }, f.error ? "Has to be fixed: " : "", spot(f.message, f.at, n))))) : make("p", { className: "soft", textContent: "Nothing found. Contrast, labels, sizes and expressions were checked." }));
+    found.count = list.length; mark("content", list.length, warnings().trim());
+    redraw($("checks"), make("h2", { textContent: "Checks" }), list.length ? make("ul", {}, ...list.map((f, n) => make("li", { className: f.error ? "found error" : "found" }, icon(SHAPE.warn), make("span", { className: f.error ? "bad" : "" }, f.error ? "Has to be fixed: " : "", spot(f.message, f.at, n))))) : callout("good", "live", make("b", { textContent: "Nothing found" }), " Contrast, labels, sizes and expressions were checked."));
     const open = $("changes").querySelector("details")?.open ?? true, changes = next.changes ?? [];
     if (changes.length && (data.draft || unsaved !== null)) redraw($("changes"), make("details", { open }, make("summary", {}, make("h2", { textContent: `What changes (${changes.length})` })), make("ul", {}, ...changes.map((c, n) => make("li", {}, make("span", {}, spot(c.text, c.at, n))))))); else $("changes").hidden = true;
   }
@@ -1002,24 +1076,28 @@
   }
   const VERDICTS = { TooEarly: "Too early to say. It takes 100 people with each version, and 20 who did it.", NoClearDifference: "No clear difference so far.", Better: "The new version does better. This is unlikely to be luck.", Worse: "The new version does worse. This is unlikely to be luck." };
   function results(t) {
-    const part = (n, of) => of ? percent(Math.round(1000 * n / of) / 10) : "–";
-    const row = (name, n, of) => make("tr", {}, make("th", { textContent: name, scope: "row" }), make("td", { textContent: of }), make("td", { textContent: n }), make("td", { textContent: part(n, of) }));
-    return [make("table", {}, make("thead", {}, make("tr", {}, ...["Version", "People", word(t.goal), "Share"].map((h) => make("th", { textContent: h, scope: "col" })))), make("tbody", {}, row("New", t.reached, t.people), row("Before", t.oldReached, t.oldPeople))), make("p", { className: t.verdict === "Worse" ? "bad" : "", textContent: VERDICTS[t.verdict] })];
+    const rate = (n, of) => of ? 100 * n / of : 0, both = [["New version", t.reached, t.people, ""], ["Version before", t.oldReached, t.oldPeople, "old"]], most = Math.max(...both.map(([, n, of]) => rate(n, of))) || 1;
+    // The longer bar is full, so a small difference between two low shares can still be seen.
+    return [make("ul", { className: "versus" }, ...both.map(([name, n, of, old]) => make("li", {}, make("span", { textContent: name }), make("strong", { textContent: of ? percent(Math.round(10 * rate(n, of)) / 10) : "–" }), grow("test" + old, 100 * rate(n, of) / most, old), make("span", { className: "soft", textContent: `${n} of ${people(of)} · ${word(t.goal)}` })))),
+      callout({ Better: "good", Worse: "bad" }[t.verdict] ?? "", { Better: "live", Worse: "warn" }[t.verdict] ?? "clock", VERDICTS[t.verdict])];
   }
 
   let wanted = null; // a percentage someone typed and has not used yet
   function shareField(value) {
-    const input = make("input", { type: "number", min: 0, max: 100, step: "any", value: wanted ?? value, oninput: () => { wanted = input.value; } }); input.setAttribute("aria-label", "Percentage of users"); input.id = "share";
-    return { input, row: make("label", { className: "share" }, input, "% of users") };
+    const input = make("input", { type: "number", min: 0, max: 100, step: "any", value: wanted ?? value }), show = () => { for (const b of quick) b.setAttribute("aria-pressed", Number(input.value) === Number(b.dataset.share)); }; input.setAttribute("aria-label", "Percentage of users"); input.id = "share";
+    const quick = [5, 25, 50].map((n) => { const b = make("button", { type: "button", textContent: `${n}%`, onclick: () => { input.value = wanted = n; show(); } }); b.dataset.share = n; return b; });
+    input.oninput = () => { wanted = input.value; show(); }; show();
+    return { input, row: make("div", { className: "share" }, make("label", {}, input, "% of users"), make("div", { className: "quick", role: "group", ariaLabel: "Common percentages" }, ...quick)) };
   }
   function read(input) { if (input.value === "" || !input.checkValidity()) { input.reportValidity(); return null; } return Number(input.value); }
 
   function planned(p) {
     const act = (label, path, title, body, danger) => make("button", { type: "button", className: danger ? "danger" : "", textContent: label, onclick: run(async () => { const version = data.version; if (await confirm(title, body, label, danger)) await change("plan/" + path, { version }, "Done"); }) });
-    return [make("h2", { textContent: p.running ? "A planned version is showing" : "A new version is planned" }), make("p", { textContent: p.running ? `Until ${when(p.until)}. Then the version from before returns.` : `From ${when(p.at)}${p.until ? `, until ${when(p.until)}. Then the version from before returns.` : "."}` }), p.audience ? make("p", { textContent: `Only for ${those(p.audience)}.` }) : "", make("p", { className: "soft", textContent: `Planned by ${p.by}.` }),
+    return [make("h2", { textContent: p.running ? "Planned version" : "Next release" }), make("p", { textContent: p.running ? `Until ${when(p.until)}. Then the version from before returns.` : `From ${when(p.at)}${p.until ? `, until ${when(p.until)}. Then the version from before returns.` : "."}` }), p.audience ? make("p", { textContent: `Only for ${those(p.audience)}.` }) : "", make("p", { className: "soft", textContent: `Planned by ${p.by}.` }),
       ...(user.release ? [make("div", { className: "row" }, ...(p.running ? [act("End now", "end", "End it now?", "Everyone gets the version from before again.", true), act("Keep it", "cancel", "Keep this version?", "It stays for everyone, and the version from before does not return.")] : [act("Cancel the plan", "cancel", "Cancel the plan?", "Nothing changes for users. The planned version stays in the history.", true)]))] : [])];
   }
 
+  const MARKS = { start: ["rise", "rollout"], percent: ["rise", "rollout"], test: ["test", "rollout"], rollback: ["back", "undone"], offline: ["off", "undone"], miss: ["warn", "undone"], plan: ["clock", "plan"], unplan: ["clock", "plan"], begin: ["clock", "plan"], end: ["clock", "plan"], restore: ["back"], online: ["back"] };
   let drawn = "";
   /** Draws the column on the right, and leaves it alone while nothing in it changed, so a field keeps what someone types. */
   function side() {
@@ -1033,19 +1111,20 @@
 
     $("running").hidden = !r && !p; if (!r) $("running").replaceChildren(...(p ? planned(p) : []));
     if (r) {
-      const share = shareField(r.percent), bar = make("meter", { min: 0, max: 100, value: r.percent }); bar.setAttribute("aria-label", "Share of users with the new version");
-      $("running").replaceChildren(make("h2", { textContent: test ? `A/B test: ${percent(r.percent)} see the new version` : r.audience ? (r.percent === 100 ? "Some people see the new version" : `${percent(r.percent)} of some people see the new version`) : `${percent(r.percent)} of users see the new version` }), ...(r.audience ? [make("p", { textContent: `Only for ${those(r.audience)}.` })] : []), ...(p ? [make("p", { textContent: `Planned by ${p.by}. It ends on ${when(p.until)}. ` }, ...(user.release ? [make("button", { type: "button", className: "link", textContent: "Keep it after that", onclick: run(async () => { const version = data.version; if (await confirm("Keep this version?", "It no longer ends by itself.", "Keep it")) await change("plan/cancel", { version }, "Done"); }) })] : []))] : []), ...(test ? results(test) : [bar]),
-        make("p", {}, test ? "" : `${people(r.served)} opened it. `, make("span", { className: r.failing ? "bad" : "soft", textContent: r.failing ? `${people(r.failing)} had a problem${test ? " with the new version" : ""}.` : "No problems reported." })),
-        ...(user.release ? [test ? "" : make("div", { className: "row" }, share.row, make("button", { type: "button", textContent: "Change", onclick: run(async () => { const p = read(share.input), version = data.version; if (p !== null) await change("percent", { percent: p, version }, "Changed"); }) })),
-          make("p"), make("div", { className: "row" },
+      const share = shareField(r.percent), bar = grow("share", r.percent, "tall"); for (const [k, v] of Object.entries({ role: "meter", "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": r.percent, "aria-label": "Share of users with the new version" })) bar.setAttribute(k, v);
+      $("running").replaceChildren(make("h2", { textContent: test ? "Results" : "Rollout" }), test ? "" : make("p", { className: "figure" }, make("strong", { textContent: percent(r.percent) }), r.audience ? " of some people see the new version" : " of users see the new version"), ...(r.audience ? [make("p", { textContent: `Only for ${those(r.audience)}.` })] : []), ...(p ? [make("p", { textContent: `Planned by ${p.by}. It ends on ${when(p.until)}. ` }, ...(user.release ? [make("button", { type: "button", className: "link", textContent: "Keep it after that", onclick: run(async () => { const version = data.version; if (await confirm("Keep this version?", "It no longer ends by itself.", "Keep it")) await change("plan/cancel", { version }, "Done"); }) })] : []))] : []), ...(test ? results(test) : [bar]),
+        make("p", { className: "facts" }, test ? "" : `${people(r.served)} opened it. `, make("span", { className: r.failing ? "bad" : "soft", textContent: r.failing ? `${people(r.failing)} had a problem${test ? " with the new version" : ""}.` : "No problems reported." })),
+        ...(user.release ? [test ? "" : make("div", { className: "ramp" }, share.row, make("button", { type: "button", textContent: "Change share", onclick: run(async () => { const p = read(share.input), version = data.version; if (p !== null) await change("percent", { percent: p, version }, "Changed"); }) })),
+          make("div", { className: "row pair" },
             make("button", { type: "button", className: "primary", textContent: "Give to everyone", onclick: run(async () => { const version = data.version; if (await confirm("Give the new version to everyone?", `It replaces the old version for all users${r.audience ? `, not only for ${those(r.audience)}` : ""}, and the rollout ends.`, "Give to everyone")) await change("finish", { version }, "Released to everyone"); }) }),
             make("button", { type: "button", className: "danger", textContent: "Take back", onclick: run(async () => { if (await confirm("Take the new version back?", "Everyone gets the old version again, also in apps that are open now.", "Take back", true)) await change("rollback", { version: data.version }, "Taken back"); }) }))] : []));
     }
 
+    standing(changed);
     const box = [make("h2", { textContent: "Draft" })];
-    if (!changed) box.push(make("p", { className: "soft", textContent: user.edit ? "No changes. Edit the screen and they are saved here, where users do not see them." : "No changes." }));
+    if (!changed) box.push(make("p", { className: "blank soft", textContent: user.edit ? "No changes yet. Edit the screen and they are saved here, where users do not see them." : "No changes." }));
     else {
-      box.push(make("p", {}, unsaved !== null ? "You are changing this screen. " : `Saved by ${data.draft.by}, ${ago(data.draft.at)}. `, make("span", { className: "soft", textContent: "Users do not see it yet." })));
+      box.push(callout("", "draft", unsaved !== null ? "You are changing this screen. " : `Saved by ${data.draft.by}, ${ago(data.draft.at)}. `, make("span", { className: "soft", textContent: "Users do not see it yet." })));
       if (user.release && data.needsApproval && !approved()) box.push(make("p", { className: "soft", textContent: "It can be released once someone who did not work on it has approved it." }));
       else if (user.release) {
         const share = shareField(5), some = data.published != null;
@@ -1054,14 +1133,14 @@
           const all = n === 100 && !r?.audience, version = data.version;
           if (await confirm(all ? "Release to everyone?" : `Release to ${percent(n)} of ${those(r?.audience)}?`, (all ? "All users get this version now, also in apps that are open." : r ? "It replaces the new version that is out now, and counting problems starts over." : "The others keep the version they have. You can take it back at any time.") + untranslated() + warnings(), "Release")) { await save(); await change("release", { percent: n, audience: r?.audience, draft, version }, "Released"); }
         });
-        if (some && !p && !test) box.push(make("div", { className: "row" }, r ? null : share.row, r ? make("button", { type: "button", className: "primary", textContent: `Release to the same ${r.audience ? "people" : percent(r.percent)}`, onclick: go(r.percent), disabled: r.percent === 100 && !r.audience || r.percent === 0 }) : make("button", { type: "button", className: "primary", textContent: "Release", onclick: go() })), make("p"));
+        if (some && !p && !test) box.push(make("div", { className: "ramp" }, r ? null : share.row, r ? make("button", { type: "button", className: "primary", textContent: `Release to the same ${r.audience ? "people" : percent(r.percent)}`, onclick: go(r.percent), disabled: r.percent === 100 && !r.audience || r.percent === 0 }) : make("button", { type: "button", className: "primary", textContent: "Release", onclick: go() })));
         if (r) box.push(make("p", { className: "soft", textContent: "To release this to everyone, first give the version above to everyone or take it back." }));
-        else box.push(make("p", {}, make("button", { type: "button", className: some ? "" : "primary", textContent: "Release to everyone", onclick: go(100) })));
-        const later = [!p && data.facts.length > 0 && make("button", { type: "button", className: "link", textContent: "Release to some people", onclick: openSome }), !p?.running && make("button", { type: "button", className: "link", textContent: "Release at a set time", onclick: openPlan }), !p && data.goals.length > 0 && make("button", { type: "button", className: "link", textContent: "Run an A/B test", onclick: openTest })].filter(Boolean);
-        if (some && !r && later.length) box.push(make("p", { className: "row" }, ...later));
+        else box.push(make("button", { type: "button", className: some ? "wide" : "primary wide", textContent: "Release to everyone", onclick: go(100) }));
+        const later = [!p && data.facts.length > 0 && option("Release to some people", "people", "By platform, version and more", openSome), !p?.running && option("Release at a set time", "clock", "And end by itself, if you like", openPlan), !p && data.goals.length > 0 && option("Run an A/B test", "test", "Compare it with the version from before", openTest)].filter(Boolean);
+        if (some && !r && later.length) box.push(make("div", { className: "options" }, ...later));
         if (p?.running) box.push(make("p", { className: "soft", textContent: `If you release this now, it still ends on ${when(p.until)}.` }));
       } else box.push(make("p", { className: "soft", textContent: "Someone who may release can show it to users." }));
-      if (user.edit) box.push(make("button", { type: "button", className: "link", textContent: "Discard draft", onclick: run(async () => {
+      if (user.edit) box.push(make("button", { type: "button", className: "quiet danger", textContent: "Discard draft", onclick: run(async () => {
         if (!await confirm("Discard this draft?", "The changes, and the comments about them, are gone for everyone. This cannot be undone.", "Discard", true)) return;
         clearTimeout(timer); while (saving) await saving.catch(() => {});
         unsaved = null; if (draft) await change("draft", { version: draft }, "Draft discarded"); else $("saved").textContent = "Draft discarded";
@@ -1070,13 +1149,13 @@
       }) }));
     }
     $("draft").replaceChildren(...box);
-    if (data.offline) $("draft").prepend(make("p", { className: "bad", textContent: "This screen is offline. Nobody gets it until you bring it back or release it to everyone." }));
+    if (data.offline) $("draft").prepend(callout("bad", "off", "This screen is offline. Nobody gets it until you bring it back or release it to everyone."));
 
-    const acts = [user.release && data.published != null && (data.offline ? make("button", { type: "button", className: "link", textContent: "Bring it back", onclick: run(() => change("offline", { offline: false, version: data.version }, "Brought back")) })
-        : !r && !p && make("button", { type: "button", className: "link", textContent: "Take it offline", onclick: run(async () => { if (await confirm("Take this screen offline?", "Nobody can load it any more. Apps that have it open or saved keep it until then, and links to it stop working. Nothing is deleted, and you can bring it back.", "Take offline", true)) await change("offline", { offline: true, version: data.version }, "Taken offline"); }) }))].filter(Boolean);
+    const acts = [user.release && data.published != null && (data.offline ? option("Bring it back", "back", "Everyone gets this screen again", run(() => change("offline", { offline: false, version: data.version }, "Brought back")))
+        : !r && !p && option("Take it offline", "off", "Nobody can load it until you bring it back", run(async () => { if (await confirm("Take this screen offline?", "Nobody can load it any more. Apps that have it open or saved keep it until then, and links to it stop working. Nothing is deleted, and you can bring it back.", "Take offline", true)) await change("offline", { offline: true, version: data.version }, "Taken offline"); }), "danger"))].filter(Boolean);
     $("manage").replaceChildren(...acts); $("manage").hidden = !acts.length;
 
-    $("history").replaceChildren(...(data.history.length ? data.history.map((h) => make("li", {}, make("div", { textContent: happened(h) }),
+    $("history").replaceChildren(...(data.history.length ? data.history.map((h) => make("li", { className: MARKS[h.action]?.[1] ?? "" }, make("span", { className: "dot" }, icon(SHAPE[MARKS[h.action]?.[0] ?? "live"])), make("div", { className: "what", textContent: happened(h) }),
       make("div", { className: "soft" }, `${h.by}, ${ago(h.at)}`),
       user.release && !r && !p && !data.offline && h.revision != null && h.revision !== data.published && ["publish","finish","restore"].includes(h.action) ?
         actionButton("Restore release", run(async () => {
@@ -1090,7 +1169,7 @@
       user.edit && h.revision != null ? make("button", { type: "button", className: "link", textContent: "Edit this version", onclick: run(async () => {
         if (changed && !await confirm("Replace the draft?", "The current draft is replaced by this older version. You can undo this in the builder.", "Replace")) return;
         toBuilder({ weft: "replace", text: (await ask("GET", `screens${at(id)}/versions/${h.revision}`)).text });
-      }) }) : null)) : [make("li", { className: "soft", textContent: "Not released yet." })]));
+      }) }) : null)) : [make("li", { className: "blank soft", textContent: "Not released yet. Every release shows up here, and you can go back to it." })]));
     if (key) [...document.querySelectorAll("aside button, aside input")].find((e) => (e.id || e.textContent) === key)?.focus({ preventScroll: true });
   }
 

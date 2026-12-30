@@ -37,11 +37,33 @@ Android apps need `compileSdk` 37.1, because of Compose 1.13. The libraries work
 - **Portal website:** public pages with templates, all components and this documentation, open sign-up, sign-in with Google, first steps for a
   new account, an overview of each project, charts you can point at, and light and dark colors. See
   [Who can make an account](docs/guide.md#who-can-make-an-account).
+- **Calmer project pages:** the portal and the dashboard share one look, with a menu with icons, a title and a purpose on every page, and your
+  account in one place. **Releases** shows what is running, planned and live, and who released what lately. **Screens** reads like a table.
 - **Pictures on the website:** every component has a picture drawn by Weft, and 33 of them play when you point at them. The component search
   understands other names, such as "carousel" for `pager`. The features page shows each feature in a picture or recording. The
-  platforms page shows one sale arriving on Android, iPhone, desktop and web, and the nine templates move when you point at them.
+  platforms page shows one sale arriving on Android, iPhone, desktop and web, and the templates move when you point at them.
 - **First steps in the portal:** a phone follows along while a new person names a project, tries a screen, puts their own words in it, releases it
   and connects an app.
+- **Projects at a glance:** the list of projects shows each one's first screen on a small phone, how often it was opened, and what waits for you.
+  Pin, sort, search, or see them as a list, and begin a new project with a first screen.
+- **AI and coding tools:** connect Claude, ChatGPT, Gemini or another service to a project, and describe a screen or a change to one. The portal
+  is an MCP server for Claude Code, Codex, Gemini CLI, Cursor and VS Code. See [AI and coding tools](docs/guide.md#ai-and-coding-tools).
+- **Design systems:** colors, corners and spacing for all screens of a project, from Figma, a tokens file or one color, and the colors of the
+  wallpaper on Android. See [Design system](docs/guide.md#design-system).
+- **Purchases:** Google Play, RevenueCat and Stripe payment pages, with `purchase`, `loadProducts` and `restorePurchases`. See
+  [Purchases](docs/guide.md#purchases).
+- **Reminders and background work:** `remind` and `scheduleWork`. See
+  [Reminders and background work](docs/guide.md#reminders-and-background-work).
+- **Paging, caching and protected storage:** `loadPage`, `cacheMs` and `secure`. See
+  [Keep things on the device](docs/guide.md#keep-things-on-the-device).
+- **Tests that write themselves:** `toTests()` and **Tests** in the dashboard make a test file for a screen, and `tapEverything()` finds buttons
+  that fail. See [Testing](docs/guide.md#testing).
+- **More components:** `loader`, `splash`, `storyRow`, `post`, `likeButton`, `actionRail`, `chatRow`, `chatInput`, `photoGrid`,
+  `profileHeader`, `voiceNote` and `reactions`, fuller `topBar` and `bottomBar`, and snackbars with a kind and a place. Six new templates.
+- **Drawing links:** drag an arrow from one screen to another on **Flows**.
+- **Platforms:** a project can have several, and a part can look different on each. See
+  [Different on each platform](docs/guide.md#different-on-each-platform).
+- **Your profile:** a photo, what you do, and the devices where you are signed in.
 - **Portal tools:** a page that says why screens failed and in which versions of the app, tokens to release screens from a script, a copy of a
   project for trying things out, search with Cmd+K, and signing out on all other devices. See
   [Release from a script](docs/guide.md#release-from-a-script).
@@ -90,6 +112,11 @@ Android apps need `compileSdk` 37.1, because of Compose 1.13. The libraries work
   [Old app versions](docs/guide.md#old-app-versions).
 - **`weft-test`:** test a screen the way a user meets it. Tap, type, fake the server, go offline, move the clock, and compare pictures on
   the desktop.
+- **Icons in the builder:** adding one opens a searchable list of about 2,100 icons in four styles, a window with categories and favorites,
+  and a way to use your own SVG or picture. An entry of a document's `icons` can now also be the address of a picture. See
+  [Choose icons, pictures and colors](docs/guide.md#choose-icons-pictures-and-colors).
+- **Pickers for everything else:** pictures, colors, values, emoji and numbers have their own controls in the builder, and lists have a row
+  for each item. `listImages` tells the dashboard which pictures there are.
 - **Themes:** a `radius` named `small`, `medium` or `large` also shapes cards and other built-in parts.
 - The DSL can set `meta`, sources with a method, headers or a body, and `persist`, `undoable` and `sensitive` for a path inside a value.
 

@@ -8,7 +8,7 @@ import java.security.MessageDigest
 import java.util.Base64
 
 /** What the page can ask for. Every change names the version the person was looking at, so nobody acts on something they have not seen. */
-internal class DashboardApi(private val rollouts: SavedRollouts, private val store: ScreenStore, private val linter: Linter, private val limits: Limits, private val saveImage: (suspend (String, ByteArray) -> String)?, private val loadsImages: Boolean = false, private val goals: List<String> = emptyList(), private val facts: Map<String, List<String>> = emptyMap(), private val needsApproval: Boolean = false, private val translate: Translate? = null, internal val workspace: DashboardWorkspace = DashboardWorkspace("Workspace")) {
+internal class DashboardApi(private val rollouts: SavedRollouts, private val store: ScreenStore, private val linter: Linter, private val limits: Limits, private val saveImage: (suspend (String, ByteArray) -> String)?, private val loadsImages: Boolean = false, private val goals: List<String> = emptyList(), private val facts: Map<String, List<String>> = emptyMap(), private val needsApproval: Boolean = false, private val translate: Translate? = null, internal val workspace: DashboardWorkspace = DashboardWorkspace("Workspace"), private val listImages: (suspend () -> List<String>)? = null) {
     /** The team's own components, or its own idea of a built-in one, for the builder. */
     private val components = buildJsonArray {
         linter.catalog.components.values.filter { it != Catalog.Default.components[it.name] }.forEach { c ->
@@ -38,6 +38,12 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
                 }
             }
         }
+    }
+
+    /** A Kotlin test file for the text in the editor. */
+    fun tests(id: String, body: JsonObject): JsonObject {
+        val document = try { Document.decode((body["text"] as? JsonPrimitive)?.contentOrNull ?: refuse(400, "The screen is missing."), limits) } catch (e: WeftException) { refuse(422, e.message ?: "This is not a screen.") }
+        val text = document.copy(id = id).toTests(); return buildJsonObject { put("text", text); put("name", Regex("class (\\w+)").find(text)!!.groupValues[1] + ".kt") }
     }
 
     suspend fun screen(id: String): JsonObject {
@@ -138,6 +144,23 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
         return buildJsonObject { put("changed", true); put("released", release) }
     }
 
+    /** Asks the [writer] for a screen, or for a change to the one in `text`. It gets one chance to repair what the checks find. */
+    suspend fun write(writer: ScreenWriter, prompt: String, body: JsonObject): JsonObject {
+        val now = (body["text"] as? JsonPrimitive)?.contentOrNull?.let { text(decoded(it)) }; val instructions = Proposal.instructions(linter.catalog)
+        val ask = if (now == null) prompt else "This is the screen now:\n$now\n\nChange it like this: $prompt"
+        var problem = ""; var issues = emptyList<Finding>()
+        repeat(2) { turn ->
+            val raw = writer.write(instructions, if (turn == 0) ask else "$ask\n\nYour last answer could not be used: $problem\nAnswer with the whole corrected screen.")
+            if (raw.length > limits.maxPayloadChars) refuse(413, "The screen became too large. Describe a smaller one.")
+            val document = try { Document.decode(Proposal.clean(Json.parseToJsonElement(raw.substring(raw.indexOf('{').coerceAtLeast(0), raw.lastIndexOf('}') + 1)).jsonObject).toString(), limits) }
+            catch (e: WeftException) { problem = e.message.orEmpty().take(500); return@repeat } catch (_: IllegalArgumentException) { problem = "It was not valid JSON."; return@repeat }
+            issues = linter.lint(document).filter { it.severity == Severity.Error }
+            if (issues.isEmpty()) return buildJsonObject { put("text", text(document)) }
+            problem = issues.take(20).joinToString("; ") { "${it.message} at ${it.at}" }
+        }
+        refuse(422, "The model could not write a working screen. Describe it in more detail, or try a larger model.", issues)
+    }
+
     fun generated(raw: String): JsonObject {
         if (raw.length > limits.maxPayloadChars) refuse(413, "Generated screen is too large.")
         val generated = decoded(raw.trim().removePrefix("```json").removeSuffix("```").trim())
@@ -155,6 +178,13 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
         if (errors.isNotEmpty()) refuse(422, "Generated screen needs changes. Try a simpler prompt.", errors)
         return buildJsonObject { put("text", text(document)) }
     }
+
+    /** For tools that write screens. */
+    fun guide(name: String): String = if (name.isEmpty()) linter.catalog.prompt() else linter.catalog.components[name]?.let { c -> buildJsonObject {
+        put("name", c.name); put("description", c.description); putJsonArray("events") { c.events.forEach { add(it) } }; putJsonArray("slots") { c.slots.forEach { add(it) } }
+        putJsonArray("props") { c.props.forEach { p -> addJsonObject { put("name", p.name); put("type", p.type); put("required", p.required); if (p.options.isNotEmpty()) putJsonArray("options") { p.options.forEach { add(it) } } } } }
+    }.toString() } ?: refuse(404, "There is no component named \"$name\".")
+    fun neat(text: String): String = text(decoded(text))
 
     private fun decoded(text: String) = try { Document.decode(text, limits) } catch (e: WeftException) { refuse(422, "Fix the JSON first: ${e.message}") }
     private fun screen(body: JsonObject) = Json.parseToJsonElement(decoded(body["text"]?.let { (it as? JsonPrimitive)?.contentOrNull } ?: refuse(400, "There is no screen to change.")).encode()).jsonObject
@@ -343,6 +373,8 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
             }
         }
     }
+    /** Pictures that were used before, newest first. */
+    suspend fun pictures(): JsonObject = buildJsonObject { putJsonArray("pictures") { listImages?.invoke().orEmpty().take(500).forEach { add(it) } } }
     /** Keeps a picture someone chose in the builder, and tells its address. */
     suspend fun picture(body: JsonObject): JsonObject {
         val save = saveImage ?: refuse(404, "This server has no place to keep pictures.")

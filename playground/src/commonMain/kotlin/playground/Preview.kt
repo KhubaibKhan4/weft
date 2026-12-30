@@ -64,12 +64,18 @@ class Playground(
         private set
     private var selected by mutableStateOf<String?>(null)
     private var drop by mutableStateOf<Drop?>(null)
+    /** The part under the pointer, and the one being dragged. */
+    private var hover by mutableStateOf<String?>(null)
+    private var lifted by mutableStateOf<String?>(null)
+    /** Says in words where a part would land, for the label beside the pointer. */
+    private fun aim(to: Drop?) { drop = to; val now = if (to == null) "" else json?.node(to.parent)?.get("type")?.jsonPrimitive?.content.orEmpty(); if (now != aimed) { aimed = now; log("aim", now) } }
+    private var aimed = ""
     private val spots = mutableStateMapOf<Any, Spot>()
     private var density = 1f
     /** A part that was just added, until it has been scrolled into view. */
     private var fresh by mutableStateOf<String?>(null)
 
-    fun build(on: Boolean) { building = on; drop = null; if (!on) spots.clear(); select(null) }
+    fun build(on: Boolean) { building = on; aim(null); hover = null; if (!on) spots.clear(); select(null) }
 
     fun select(place: String?) {
         val form = place?.let { p -> json?.let { describe(it, p) } }
@@ -98,11 +104,12 @@ class Playground(
         }
     }
 
-    /** [value] is JSON. An empty one removes the entry. */
-    fun change(group: String, name: String, value: String): Boolean {
+    /** [value] is JSON. An empty one removes the entry. [icons] has the drawings of icons that [value] mentions, or is empty if this is not about icons. */
+    fun change(group: String, name: String, value: String, icons: String = ""): Boolean {
         val at = selected ?: return false
         val parsed = if (value.isEmpty()) null else try { Json.parseToJsonElement(value) } catch (_: IllegalArgumentException) { return false }
-        return commit { change(it, at, group, name, parsed) }
+        val added = if (icons.isEmpty()) null else try { Json.parseToJsonElement(icons).jsonObject } catch (_: IllegalArgumentException) { return false }
+        return commit { d -> change(d, at, group, name, parsed)?.let { e -> if (added == null) e else Edited(withIcons(e.json, d, added), e.selected) } }
     }
 
     fun fill(slot: String): Boolean { val at = selected ?: return false; return commit { insertSlot(it, at, slot) } }
@@ -115,22 +122,22 @@ class Playground(
     }
 
     /** Shows where a part from the list would land. [x] and [y] are CSS pixels in the preview, or negative when it is elsewhere. */
-    fun over(x: Double, y: Double): Boolean { drop = if (x < 0 || y < 0) null else target(Offset(x.toFloat(), y.toFloat()) * density, null); return drop != null }
+    fun over(x: Double, y: Double): Boolean { aim(if (x < 0 || y < 0) null else target(Offset(x.toFloat(), y.toFloat()) * density, null)); return drop != null }
 
     fun drop(starter: String): Boolean {
-        val part = part(starter); val at = drop; drop = null
+        val part = part(starter); val at = drop; aim(null)
         return part != null && at != null && commit { insert(it, at.parent, at.index, part) }
     }
 
     /** An animation file someone chose, or let go over the screen after [over]. [lottie] is its JSON. */
     fun animate(name: String, lottie: String): Boolean {
-        val at = drop; drop = null
+        val at = drop; aim(null)
         return commit { animate(it, selected, at?.let { d -> d.parent to d.index }, name, lottie) }.also { if (it) fresh = selected }
     }
 
     /** A picture that now has an address: for the part at [place], or where it was let go. Uploading takes a while, so both may be gone. */
     fun picture(place: String, name: String, url: String): Boolean {
-        val at = drop; drop = null
+        val at = drop; aim(null)
         return commit { d -> picture(d, place.takeIf { it.isNotEmpty() && d.node(it) != null }, at?.takeIf { d.node(it.parent) != null }?.let { it.parent to it.index }, name, url) }.also { if (it) fresh = selected }
     }
 
@@ -159,19 +166,21 @@ class Playground(
                 val touch = change.type == PointerType.Touch
                 when (event.type) {
                     PointerEventType.Press -> { from = change.position; held = pick(spots.values, change.position); dragging = false; if (!touch) change.consume() }
-                    PointerEventType.Move -> from?.let { start ->
+                    PointerEventType.Exit -> hover = null
+                    PointerEventType.Move -> if (from == null && !touch) hover = pick(spots.values, change.position) else from?.let { start ->
+                        hover = null
                         // A press that comes without a hover first can arrive before its place is known.
                         if (held == null) { held = pick(spots.values, change.position); from = change.position }
                         val far = (change.position - start).getDistance() > 6 * density
                         if (touch) { if (far) from = null } else {
                             if (far && held?.let(::parentOf) != null) dragging = true
-                            if (dragging) drop = target(change.position, held)
+                            if (dragging) { lifted = held; aim(target(change.position, held)) }
                             change.consume()
                         }
                     }
                     PointerEventType.Release -> {
-                        val to = drop; val part = held
-                        if (dragging) { drop = null; if (to != null && part != null) commit { move(it, part, to.parent, to.index) } } else if (from != null) select(part ?: pick(spots.values, change.position))
+                        val to = drop; val part = held; lifted = null
+                        if (dragging) { aim(null); if (to != null && part != null) commit { move(it, part, to.parent, to.index) } } else if (from != null) select(part ?: pick(spots.values, change.position))
                         if (from != null) change.consume()
                         from = null; held = null; dragging = false
                     }
@@ -182,6 +191,11 @@ class Playground(
     }.drawWithContent { drawContent(); outlines() }
 
     private fun DrawScope.outlines() {
+        val round = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx())
+        lifted?.let { at -> spots.values.filter { it.place == at }.forEach { s -> drawRect(Color.White.copy(alpha = .55f), s.area.topLeft, s.area.size) } }
+        hover?.takeIf { it != selected }?.let { at -> spots.values.filter { it.place == at }.forEach { s -> drawRoundRect(MARK.copy(alpha = .55f), s.area.topLeft, s.area.size, round, Stroke(1.dp.toPx())) } }
+        // The layout that would take the part.
+        drop?.takeIf { !it.empty }?.let { d -> spots.values.firstOrNull { it.place == d.parent }?.let { s -> drawRoundRect(MARK.copy(alpha = .07f), s.area.topLeft, s.area.size, round); drawRoundRect(MARK.copy(alpha = .6f), s.area.topLeft, s.area.size, round, Stroke(1.5.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())))) } }
         selected?.let { at -> spots.values.filter { it.place == at }.forEach { s -> drawRect(MARK, s.area.topLeft, s.area.size, style = Stroke(2.dp.toPx())) } }
         drop?.let { d ->
             if (d.empty) { drawRect(MARK.copy(alpha = 0.18f), d.line.topLeft, d.line.size); drawRect(MARK, d.line.topLeft, d.line.size, style = Stroke(2.dp.toPx())) }

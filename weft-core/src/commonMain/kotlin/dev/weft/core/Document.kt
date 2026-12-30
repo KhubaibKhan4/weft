@@ -42,6 +42,8 @@ public data class Document(
     val undoable: List<String> = emptyList(),
     /** State paths that are never persisted, logged or sent to analytics. */
     val sensitive: List<String> = emptyList(),
+    /** State paths kept across launches in encrypted storage, such as a sign-in token. They are [sensitive] too. */
+    val secure: List<String> = emptyList(),
     val onLoad: List<Action> = emptyList(),
     val meta: JsonObject = Empty,
 ) {
@@ -164,6 +166,8 @@ public data class DataSource(
     @SerialName("if") val condition: String? = null,
     val refreshMs: Long? = null,
     val auto: Boolean = true,
+    /** Shows the last answer at once, also without a network, and asks the server again when it is older than this. */
+    val cacheMs: Long? = null,
 )
 
 @Serializable
@@ -208,6 +212,8 @@ public data class ThemeSpec(
     val spacing: Map<String, Float> = emptyMap(),
     val radius: Map<String, Float> = emptyMap(),
     val fontScale: Float = 1f,
+    /** Follows the colors of the phone's wallpaper, on Android 12 and later. Colors with your own names stay. Elsewhere [light] and [dark] apply. */
+    val dynamic: Boolean = false,
 )
 
 public val WeftJson: Json = Json {

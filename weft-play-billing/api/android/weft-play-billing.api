@@ -1,0 +1,8 @@
+public final class dev/weft/billing/PlayPurchases : dev/weft/core/Purchases {
+	public fun <init> (Landroid/content/Context;Lkotlin/jvm/functions/Function0;Ljava/util/Set;Lkotlin/jvm/functions/Function2;)V
+	public synthetic fun <init> (Landroid/content/Context;Lkotlin/jvm/functions/Function0;Ljava/util/Set;Lkotlin/jvm/functions/Function2;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun buy (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun owned (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun products (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+

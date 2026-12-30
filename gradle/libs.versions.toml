@@ -49,6 +49,9 @@ androidx-test-runner = { module = "androidx.test:runner", version = "1.7.0" }
 androidx-test-espresso = { module = "androidx.test.espresso:espresso-core", version = "3.7.0" }
 compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest", version = "1.13.1" }
 activity-compose = { module = "androidx.activity:activity-compose", version = "1.13.1" }
+play-billing = { module = "com.android.billingclient:billing", version = "9.2.1" }
+revenuecat = { module = "com.revenuecat.purchases:purchases-kmp-core", version = "4.7.0" }
+androidx-work = { module = "androidx.work:work-runtime", version = "2.12.0" }
 
 [plugins]
 kotlinMultiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }

@@ -28,6 +28,7 @@ public class DocumentBuilder internal constructor(private val id: String, privat
     private val animations = linkedMapOf<String, String>()
     private val persist = mutableListOf<String>()
     private val undoable = mutableListOf<String>()
+    private val secure = mutableListOf<String>()
     private val sensitive = mutableListOf<String>()
     private val meta = linkedMapOf<String, Any?>()
     private var load = emptyList<Action>()
@@ -36,11 +37,12 @@ public class DocumentBuilder internal constructor(private val id: String, privat
     public var expiresAt: Long? = null
     public var requires: Requirements = Requirements()
 
-    public fun state(path: String, value: Any?, persist: Boolean = false, undoable: Boolean = false, sensitive: Boolean = false) {
+    public fun state(path: String, value: Any?, persist: Boolean = false, undoable: Boolean = false, sensitive: Boolean = false, secure: Boolean = false) {
         state = state.withPath(StatePath.parse(path), normalize(value))
         if (persist) this.persist += path
         if (undoable) this.undoable += path
         if (sensitive) this.sensitive += path
+        if (secure) this.secure += path
     }
     /** Keeps state at these [paths] across launches. The same as `persist = true` on [state], for a path inside a value. */
     public fun persist(vararg paths: String) { persist += paths }
@@ -48,11 +50,13 @@ public class DocumentBuilder internal constructor(private val id: String, privat
     public fun undoable(vararg paths: String) { undoable += paths }
     /** Keeps these [paths] out of storage, logs and analytics. */
     public fun sensitive(vararg paths: String) { sensitive += paths }
+    /** Keeps state at these [paths] across launches in encrypted storage, such as a sign-in token. */
+    public fun secure(vararg paths: String) { secure += paths }
     /** Data for your own tools. Weft does not read it. */
     public fun meta(vararg values: Pair<String, Any?>) { meta += values }
     public fun computed(name: String, expression: String) { computed[name] = expression }
     public fun watch(expression: String, actions: ActionsBuilder.() -> Unit) { watch += Watcher(expression, actionsOf(actions)) }
-    public fun source(name: String, url: String, into: String? = null, refreshMs: Long? = null, condition: String? = null) { sources[name] = DataSource(url, into = into, refreshMs = refreshMs, condition = condition) }
+    public fun source(name: String, url: String, into: String? = null, refreshMs: Long? = null, condition: String? = null, cacheMs: Long? = null) { sources[name] = DataSource(url, into = into, refreshMs = refreshMs, condition = condition, cacheMs = cacheMs) }
     /** A source with a method, headers or a body. */
     public fun source(name: String, source: DataSource) { sources[name] = source }
     public fun timer(name: String, everyMs: Long, times: Int? = null, autoStart: Boolean = true, actions: ActionsBuilder.() -> Unit) { timers[name] = TimerSpec(everyMs, times, autoStart, actionsOf(actions)) }
@@ -70,7 +74,7 @@ public class DocumentBuilder internal constructor(private val id: String, privat
     internal fun build() = Document(
         id, root ?: error("Document '$id' has no content { }"), revision = revision, expiresAt = expiresAt, requires = requires, state = state.toJson() as JsonObject,
         computed = computed, watch = watch, sources = sources, timers = timers, machines = machines, experiments = experiments, templates = templates,
-        strings = strings, theme = theme, icons = icons, animations = animations, persist = persist, undoable = undoable, sensitive = sensitive, onLoad = load, meta = json(meta),
+        strings = strings, theme = theme, icons = icons, animations = animations, persist = persist, undoable = undoable, sensitive = sensitive, secure = secure, onLoad = load, meta = json(meta),
     )
 }
 
@@ -128,12 +132,36 @@ public class ActionsBuilder internal constructor() {
     public fun confirm(title: String, text: String? = null, ok: String? = null, cancel: String? = null, danger: Boolean? = null, otherwise: (ActionsBuilder.() -> Unit)? = null, yes: ActionsBuilder.() -> Unit) { action("confirm", "title" to title, "text" to text, "ok" to ok, "cancel" to cancel, "danger" to danger, "do" to nested(yes), "else" to otherwise?.let(::nested)) }
     public fun retry(times: Int = 3, delayMs: Long = 500, actions: ActionsBuilder.() -> Unit) { action("retry", "times" to times, "delayMs" to delayMs, "do" to nested(actions)) }
     public fun openUrl(url: String) { action("openUrl", "url" to url) }
-    public fun toast(text: String, actionLabel: String? = null, onAction: (ActionsBuilder.() -> Unit)? = null) { action("toast", "text" to text, "actionLabel" to actionLabel, "onAction" to onAction?.let(::nested)) }
+    /** A snackbar. [kind] is `info`, `success`, `warning` or `error`. It stays until closed when [durationMs] is 0, and [position] can be `top`. */
+    public fun toast(text: String, actionLabel: String? = null, kind: String? = null, durationMs: Long? = null, position: String? = null, onAction: (ActionsBuilder.() -> Unit)? = null) { action("toast", "text" to text, "actionLabel" to actionLabel, "kind" to kind, "durationMs" to durationMs, "position" to position, "onAction" to onAction?.let(::nested)) }
     public fun sheet(template: String, vararg with: Pair<String, Any?>) { action("sheet", "template" to template, "with" to with.toMap()) }
     public fun dialog(template: String, vararg with: Pair<String, Any?>) { action("dialog", "template" to template, "with" to with.toMap()) }
     public fun dismiss() { action("dismiss") }
     public fun delay(ms: Long) { action("delay", "ms" to ms) }
     public fun load(source: String) { action("load", "source" to source) }
+    /**
+     * Loads the next page into [into], which then has `items`, `loading`, `refreshing`, `error` and `end`. Call it in `onLoad` and from `endReached` of
+     * a list. [url] can use `next`, what the server named last, and `page`, which starts at 1. [items] and [next] say where they are in the answer.
+     */
+    public fun loadPage(url: String, into: String, items: String? = null, next: String? = null, size: Int? = null, key: String? = null, reset: Boolean = false) {
+        action("loadPage", "url" to url, "into" to into, "items" to items, "next" to next, "size" to size, "key" to key, "reset" to if (reset) true else null)
+    }
+    /** Forgets what sources with `cacheMs` kept, for example when someone signs out. */
+    public fun clearCache(source: String? = null) { action("clearCache", "source" to source) }
+    /** Buys [product] in the store the app uses. `result.status` is `bought`, `pending` or `cancelled`. */
+    public fun purchase(product: String, into: String? = null, then: (ActionsBuilder.() -> Unit)? = null, catch: (ActionsBuilder.() -> Unit)? = null) { action("purchase", "product" to product, "into" to into, then = then, catch = catch) }
+    public fun restorePurchases(into: String) { action("restorePurchases", "into" to into) }
+    /** Names and prices of [products], in the person's own currency. */
+    public fun loadProducts(into: String, vararg products: String) { action("loadProducts", "products" to products.toList(), "into" to into) }
+    /** Shows a notification later, also when the app is closed. Give [inMs], or [at] in epoch milliseconds or as an expression. */
+    public fun remind(id: String, title: String, text: String? = null, inMs: Long? = null, at: Any? = null, everyMs: Long? = null, route: String? = null, exact: Boolean = false) {
+        action("schedule", "id" to id, "title" to title, "text" to text, "inMs" to inMs, "at" to at, "everyMs" to everyMs, "route" to route, "exact" to if (exact) true else null)
+    }
+    /** Runs a job the app registered under the name [work]. */
+    public fun scheduleWork(id: String, work: String, inMs: Long, everyMs: Long? = null, network: Boolean = false, charging: Boolean = false) {
+        action("schedule", "id" to id, "work" to work, "inMs" to inMs, "everyMs" to everyMs, "network" to if (network) true else null, "charging" to if (charging) true else null)
+    }
+    public fun cancelSchedule(id: String) { action("cancelSchedule", "id" to id) }
     public fun track(event: String, vararg params: Pair<String, Any?>) { action("track", "event" to event, "params" to params.toMap()) }
     public fun emit(name: String, vararg payload: Pair<String, Any?>) { action("emit", "name" to name, "payload" to payload.toMap()) }
     public fun validate(form: String? = null, invalid: (ActionsBuilder.() -> Unit)? = null, valid: ActionsBuilder.() -> Unit) { action("validate", "form" to form, then = valid, catch = invalid) }

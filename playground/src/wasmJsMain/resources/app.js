@@ -192,6 +192,7 @@
   }
 
   // ---- Builder: the page draws the list and the form; Kotlin finds the places and makes the edits ----
+  let rest = 0, rolling = 0, pointer = null;
   let builder = null, building = false, form = null, drag = null;
   function setBuilding(on) {
     if (on) { stopLive(); flush(); }
@@ -208,7 +209,7 @@
 
   function setUpBuilder() {
     builder = globalThis.playgroundBuilder; $("build").disabled = false;
-    $("icons").replaceChildren(...builder.icons.map((name) => new Option(name, name)));
+    pick = weftPick({ make, status, screen, icons: builder.icons, thumbnail, addresses, upload: keepPicture, busy: { can: () => keeps } });
     const hint = document.createElement("p"); hint.textContent = "Drag onto the screen, or press to add.";
     const filter = document.createElement("input");
     filter.type = "search"; filter.placeholder = "Find a part"; filter.setAttribute("aria-label", "Find a component");
@@ -231,15 +232,19 @@
       const h = document.createElement("h2"); h.textContent = group; all.push(h);
       for (const { id, label } of parts.filter((p) => p.group === group)) {
         const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.dataset.part = id;
-        b.onpointerdown = (e) => { if (e.button === 0 && e.pointerType !== "touch") { drag = { id, label, x: e.clientX, y: e.clientY, ghost: null }; b.setPointerCapture(e.pointerId); } };
-        b.onpointermove = (e) => { if (drag) dragTo(e); };
+        // A finger scrolls the list, so it has to rest on a part for a moment before it lifts it.
+        b.ontouchmove = (e) => { if (drag?.ghost) e.preventDefault(); };
+        b.oncontextmenu = (e) => { if (drag) e.preventDefault(); };
+        b.onpointerdown = (e) => { if (e.pointerType === "touch") { const { clientX: x, clientY: y, pointerId } = e; clearTimeout(rest); rest = setTimeout(() => { drag = { id, label, x: x - 9, y, ghost: null }; try { b.setPointerCapture(pointerId); } catch { drag = null; return; } dragTo({ clientX: x, clientY: y }); navigator.vibrate?.(10); }, 280); b.dataset.at = `${x},${y}`; } else if (e.button === 0) { drag = { id, label, x: e.clientX, y: e.clientY, ghost: null }; b.setPointerCapture(e.pointerId); } };
+        b.onpointermove = (e) => { if (drag) dragTo(e); else if (e.pointerType === "touch" && b.dataset.at) { const [x, y] = b.dataset.at.split(","); if (Math.hypot(e.clientX - x, e.clientY - y) > 8) clearTimeout(rest); } };
         b.onpointerup = () => {
+          clearTimeout(rest);
           if (!drag?.ghost) { drag = null; return; }
           const { id } = drag; endDrag(); b.dataset.dragged = "1"; setTimeout(() => delete b.dataset.dragged);
-          forget(); builder.drop(id);
+          forget(); wanting = id; if (!builder.drop(id)) wanting = "";
         };
-        b.onpointercancel = () => { endDrag(); builder.over(-1, -1); };
-        b.onclick = () => { if (!b.dataset.dragged) { flush(); forget(); builder.add(id); } };
+        b.onpointercancel = () => { clearTimeout(rest); endDrag(); builder.over(-1, -1); };
+        b.onclick = () => { if (!b.dataset.dragged) { flush(); forget(); wanting = id; if (!builder.add(id)) wanting = ""; } };
         all.push(b);
       }
     }
@@ -269,17 +274,48 @@
     const box = $("preview").getBoundingClientRect(), x = e.clientX - box.left, y = e.clientY - box.top;
     const inside = x >= 0 && y >= 0 && x < box.width && y < box.height;
     drag.ghost.classList.toggle("ok", builder.over(inside ? x : -1, inside ? y : -1));
-    drag.ghost.style.transform = `translate(${e.clientX + 12}px, ${e.clientY + 12}px)`;
+    drag.ghost.style.transform = `translate(${Math.min(e.clientX + 12, innerWidth - drag.ghost.offsetWidth - 4)}px, ${e.clientY + 12}px)`;
+    pointer = { clientX: e.clientX, clientY: e.clientY }; roll();
   }
-  function endDrag() { drag?.ghost?.remove(); drag = null; }
+  /** While something is dragged close to the top or bottom of the screen, the screen scrolls along. */
+  function roll() {
+    if (rolling || !pointer) return;
+    rolling = setTimeout(() => {
+      rolling = 0; if (!pointer) return;
+      const box = $("preview").getBoundingClientRect(), { clientX, clientY } = pointer, canvas = $("preview").querySelector("canvas") ?? $("preview").shadowRoot?.querySelector("canvas") ?? $("preview");
+      if (clientX < box.left || clientX > box.right || clientY < box.top || clientY > box.bottom) return;
+      const by = clientY < box.top + 48 ? -18 : clientY > box.bottom - 48 ? 18 : 0; if (!by) return;
+      canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: by, clientX, clientY, bubbles: true, cancelable: true }));
+      if (drag?.ghost) builder.over(clientX - box.left, clientY - box.top); roll();
+    }, 30);
+  }
+  // Parts of the screen itself are dragged inside it, and need the same.
+  $("preview").addEventListener("pointermove", (e) => { if (building && !drag && e.buttons === 1 && e.pointerType !== "touch") { pointer = { clientX: e.clientX, clientY: e.clientY }; label(); roll(); } }, true);
+  addEventListener("pointerup", () => { pointer = null; label(); }, true);
+  let aimed = "";
+  /** The name of the layout that would take the part, beside the pointer. */
+  function label() {
+    let tip = document.querySelector(".aim"); const into = aimed && pointer;
+    if (drag?.ghost) { drag.ghost.dataset.into = aimed ? `into ${aimed}` : ""; tip?.remove(); return; }
+    if (!into) { tip?.remove(); return; }
+    if (!tip) { tip = make("div", { className: "aim" }); document.body.append(tip); }
+    tip.textContent = `into ${aimed}`; tip.style.transform = `translate(${pointer.clientX + 14}px, ${pointer.clientY + 14}px)`;
+  }
+  function endDrag() { drag?.ghost?.remove(); drag = null; pointer = null; aimed = ""; label(); }
 
   const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+  /** The screen as it is now, for the pickers. */
+  let pick = null, wanting = "", parsed = { text: null, json: {} };
+  function screen() { if (parsed.text !== source.value) { let json = {}; try { json = JSON.parse(source.value) ?? {}; } catch { /* half typed */ } parsed = { text: source.value, json }; } return parsed.json; }
+  /** What someone chooses first for a part they just added. */
+  const FIRST = { icon: "name", iconButton: "icon", fab: "icon", image: "url", avatar: "url" };
   /** Draws the form, and keeps the cursor when the same part is drawn again after an edit. */
   function drawForm(next) {
     const box = $("form"), active = box.contains(document.activeElement) ? document.activeElement : null, key = active?.dataset.key, same = next && form && next.place === form.place;
     const focus = same && key ? { key, start: active.selectionStart, end: active.selectionEnd, value: active.value } : null, top = same ? box.scrollTop : 0;
     const open = same && box.querySelector("details")?.open;
-    form = next;
+    form = next; const first = next && wanting === next.type && FIRST[next.type]; if (next) wanting = "";
+    if (!next) pick?.close();
     if (!next) return box.replaceChildren(make("p", { className: "hint", textContent: "Click a part of the screen to change it. Drag it to move it." }));
     const path = make("div", { className: "path" }, ...next.path.map(({ place, type }) => { const b = make("button", { type: "button", textContent: type, onclick: () => builder.select(place) }); b.setAttribute("aria-current", place === next.place); return b; }));
     const tool = (name, label, on) => make("button", { type: "button", className: "quiet", textContent: label, disabled: !on, onclick: () => act(name) });
@@ -288,7 +324,6 @@
     if (next.repeats) parts.push(make("p", { className: "hint", textContent: "This part repeats for every item in a list. A change shows in all of them." }));
     else if (next.template) parts.push(make("p", { className: "hint", textContent: "This part belongs to a template. A change shows wherever the template is used." }));
     if (next.type === "lottie") parts.push(make("div", { className: "tools" }, make("button", { type: "button", textContent: "Choose a Lottie file", onclick: () => $("lottie-file").click() })));
-    if (keeps && (next.type === "image" || next.type === "avatar")) parts.push(make("div", { className: "tools" }, make("button", { type: "button", textContent: "Choose a picture", onclick: () => { target = next.place; $("picture-file").click(); } })));
     parts.push(...next.fields.map(field));
     const slots = next.slots.filter((s) => !s.filled);
     if (slots.length) parts.push(make("div", { className: "tools" }, ...slots.map(({ name }) => make("button", { type: "button", textContent: `Add ${name}`, onclick: () => { flush(); forget(); builder.fill(name); } }))));
@@ -298,14 +333,58 @@
       const again = [...box.querySelectorAll("[data-key]")].find((e) => e.dataset.key === focus.key);
       if (again) { if (again.tagName !== "SELECT" && again.type !== "color") again.value = focus.value; again.focus({ preventScroll: true }); try { again.setSelectionRange(focus.start, focus.end); } catch { /* not a text field */ } }
     }
+    pick.drawn(same); if (first) pick.begin(`f-props-${first}`);
+  }
+  /** The pages of a bar, one row each, instead of a list in JSON. */
+  function destinations(id, items, set) {
+    const all = items.map((i) => (i && typeof i === "object" ? { ...i } : { label: String(i) }));
+    const save = () => set(all);
+    const box = (i, key, label) => { const e = make("input", { type: "text", value: all[i][key] ?? "", placeholder: label, title: label }); e.setAttribute("aria-label", `${label} of page ${i + 1}`); e.dataset.key = `${id}-${i}-${key}`; e.oninput = () => { const v = e.value; if (v === "") delete all[i][key]; else all[i][key] = v; if (key === "label" && all[i].value === undefined) all[i].value = v.toLowerCase(); save(); }; return e; };
+    const symbol = (i, key, label) => { const e = pick.iconField(all[i][key], `${id}-${i}-${key}`, (v, added) => { if (v === undefined) delete all[i][key]; else all[i][key] = v; set(all, added); }, `${label} of page ${i + 1}`); e.classList.add("cell"); return e; };
+    const tool = small;
+    const rows = all.map((_, i) => make("div", { className: "page" }, box(i, "label", "Name"), symbol(i, "icon", "Icon"), box(i, "value", "Value"), box(i, "badge", "Badge"),
+      tool("↑", `Move page ${i + 1} up`, i === 0, () => { all.splice(i - 1, 0, ...all.splice(i, 1)); save(); }), tool("↓", `Move page ${i + 1} down`, i === all.length - 1, () => { all.splice(i + 1, 0, ...all.splice(i, 1)); save(); }), tool("✕", `Remove page ${i + 1}`, all.length < 2, () => { all.splice(i, 1); save(); })));
+    const names = new Set(all.map((p) => p.value ?? p.label)); let n = all.length + 1; while (names.has("page" + n)) n++;
+    return make("fieldset", { className: "pages" }, make("legend", { textContent: "Pages" }), ...rows, tool("+ Add a page", "Add a page", all.length >= 7, () => { all.push({ label: `Page ${all.length + 1}`, icon: "star", value: "page" + n }); save(); }));
+  }
+  function small(text, label, off, on) { const b = make("button", { type: "button", className: "quiet", textContent: text, title: label, disabled: off, onclick: on }); b.setAttribute("aria-label", label); return b; }
+
+  /** Lists that someone would rather see as JSON, by field. */
+  const raw = new Set();
+  const flat = (v) => v === null || typeof v !== "object";
+  /** The names of what each item can have, from the component's own description, such as "items of {label, icon}". */
+  function columns(name, items) {
+    const said = [...(form?.description ?? "").matchAll(/([a-zA-Z`]*)[^{}.]*\{([a-zA-Z, ]+)\}/g)].map((m) => m[2].split(",").map((s) => s.trim())), known = said[0] ?? [];
+    return [...new Set([...(items.some((i) => i && typeof i === "object") || !items.length ? known : []), ...items.flatMap((i) => (i && typeof i === "object" ? Object.keys(i) : []))])].filter((k) => k !== "children" && k !== "divider" && items.every((i) => flat(i?.[k] ?? null)));
+  }
+  /** A list as one row for each item. Null if its items are more than that. */
+  function itemRows(id, name, items, set) {
+    if (raw.has(id) || items.length > 40 || !items.every((i) => flat(i) || !Array.isArray(i) && Object.values(i).every(flat))) return null;
+    const plain = items.every(flat), keys = plain && items.length ? [] : columns(name, items); if (!plain && items.some(flat)) return null; if (!items.length && !keys.length && !/^(options|labels|items|steps|values|colors|rules)$/.test(name) || name === "rules") return null;
+    const simple = plain && items.length > 0 || !keys.length, all = items.map((i) => (flat(i) ? i : { ...i })), numbers = simple && all.length > 0 && all.every((v) => typeof v === "number") || name === "values" || name === "levels", save = (added) => set(all, added);
+    const read = (text, old, k) => typeof old === "number" || k === "votes" || k === "count" ? (text.trim() !== "" && Number.isFinite(+text) ? +text : text) : text;
+    function cell(i, k) {
+      const old = k === null ? all[i] : all[i][k], key = `${id}-${i}-${k ?? "v"}`, label = `${k ?? "Item"} ${i + 1}`, put = (v, added) => { if (k === null) all[i] = v ?? ""; else if (v === undefined || v === "") delete all[i][k]; else all[i][k] = v; save(added); };
+      if (k && /^(icon|selectedIcon)$/.test(k)) { const e = pick.iconField(old, key, put, label); e.classList.add("cell"); return e; }
+      if (typeof old === "boolean" || /^(done|danger|enabled|seen|live|bold|italic|underline|strike|code|sortable)$/.test(k ?? "")) { const c = make("input", { type: "checkbox", checked: old ?? k === "enabled", onchange: () => put(c.checked) }); c.dataset.key = key; return make("label", { className: "cell tick" }, c, k); }
+      const e = make("input", { type: "text", value: old ?? "", placeholder: k ?? (numbers ? "0" : "Text") }); e.setAttribute("aria-label", label); e.title = label; e.dataset.key = key; if (numbers) e.inputMode = "decimal"; e.oninput = () => put(read(e.value, numbers ? 0 : old, k));
+      const wrap = k === "color" || name === "colors" && k === null ? pick.colorField(e, key, old, put, () => put(undefined), label) : /^(url|avatar|image)$/.test(k ?? "") ? pick.pictureField(e, key, old, put, label) : null; if (wrap) { wrap.classList.add("cell"); return wrap; } e.classList.add("cell"); return e;
+    }
+    const fresh = () => { if (numbers) return 0; const n = all.length + 1; if (simple) return name === "colors" ? "#1E88E5" : `${name === "steps" ? "Step" : name === "options" ? "Option" : "Item"} ${n}`; const o = {}; for (const k of keys) if (/^(label|title|name|text)$/.test(k) && !Object.keys(o).length) o[k] = `Item ${n}`; if (keys.includes("value") && typeof all[0]?.value !== "number") { const taken = new Set(all.map((x) => x.value)); let j = n; while (taken.has("item" + j)) j++; o.value = "item" + j; } if (!Object.keys(o).length && all.length) Object.assign(o, all.at(-1)); return o; };
+    const title = name[0].toUpperCase() + name.slice(1);
+    return make("fieldset", { className: "pages items" + (simple ? " simple" : "") }, make("legend", { textContent: title }), ...all.map((_, i) => make("div", { className: "page" }, ...(simple ? [cell(i, null)] : keys.map((k) => cell(i, k))),
+      small("↑", `Move ${name} ${i + 1} up`, i === 0, () => { all.splice(i - 1, 0, ...all.splice(i, 1)); save(); }), small("↓", `Move ${name} ${i + 1} down`, i === all.length - 1, () => { all.splice(i + 1, 0, ...all.splice(i, 1)); save(); }), small("✕", `Remove ${name} ${i + 1}`, false, () => { all.splice(i, 1); save(); }))),
+      make("div", { className: "tools" }, small("+ Add", `Add to ${name}`, all.length >= 40, () => { all.push(fresh()); save(); }), small("Edit as JSON", `Edit ${name} as JSON`, false, () => { raw.add(id); drawForm(form); })));
   }
   function act(name) { flush(); forget(); kind = ""; return builder.act(name); }
   /** One property. An empty field removes it, so the component's own default applies. */
   function field({ group, name, type, required, options, value }) {
     const id = `f-${group}-${name}`, plain = value === undefined || typeof value !== "object" || value === null;
     const expression = typeof value === "string" && value.includes("{{");
-    const set = (v) => { flush(); forget(); kind = id; if (!builder.change(group, name, v === undefined ? "" : JSON.stringify(v))) kind = ""; };
+    const set = (v, added = "") => { flush(); forget(); kind = id; if (!builder.change(group, name, v === undefined ? "" : JSON.stringify(v), added)) kind = ""; };
     let input;
+    if (group === "props" && name === "items" && ["bottomBar", "navigationRail", "drawer"].includes(form?.type) && (Array.isArray(value) || value === undefined)) return destinations(id, value ?? [], set);
+    if (group === "props" && type === "list" && (value === undefined || Array.isArray(value))) { const rows = itemRows(id, name, value ?? [], set); if (rows) return rows; }
     if (type === "enum" && !expression || type === "bool" && plain && !expression) {
       const all = type === "bool" ? [["Yes", true], ["No", false]] : options.map((o) => [o, o]);
       input = make("select", {}, new Option("Default", ""), ...all.map(([label], i) => new Option(label, String(i + 1))));
@@ -317,7 +396,6 @@
     } else {
       input = make("input", { type: "text", value: value ?? "" });
       if (type === "number") input.inputMode = "decimal";
-      if (type === "icon") input.setAttribute("list", "icons");
       input.oninput = () => {
         const text = input.value;
         // A number may also be an expression, or the name of a size in the theme.
@@ -325,32 +403,53 @@
       };
     }
     input.id = id; input.dataset.key = id;
-    const row = make("div", { className: "field" }, make("label", { htmlFor: id, textContent: name + (required ? " *" : "") }), input);
-    if (type === "color") {
-      const well = make("input", { type: "color", value: /^#[0-9a-f]{6}$/i.test(value ?? "") ? value : "#888888", oninput: () => set(well.value) });
-      well.setAttribute("aria-label", `Pick ${name}`); well.dataset.key = id + "-well"; row.append(well);
-    }
+    const title = make("label", { htmlFor: id, textContent: name + (required ? " *" : "") }), row = make("div", { className: "field" }, title), typed = input.tagName === "INPUT";
+    if (type === "icon" && typed) { const e = pick.iconField(value, id, set, name); e.querySelector("input").id = id; row.append(e); }
+    else if (type === "color" && typed) row.append(pick.colorField(input, id, value, set, () => set(undefined), name));
+    else if (typed && isPicture(group, name)) row.append(pick.pictureField(input, id, value, (url) => { if (["image", "avatar"].includes(form.type) && name === "url") { flush(); forget(); builder.picture(form.place, "picture", url); } else set(url); }, name));
+    else if (type === "bind" && typed) row.append(pick.nameField(input, id, set));
+    else if (type === "text" && typed && group === "props") row.append(pick.textField(input, id, set, name));
+    else if (type === "number" && typed) {
+      const step = (by) => { const n = Number(input.value === "" ? 0 : input.value), size = Math.abs(n) < 1 && n !== 0 ? 0.1 : group === "modifier" || n >= 40 ? 4 : 1; if (Number.isFinite(n)) set(Math.max(0, Math.round((n + by * size) * 100) / 100)); };
+      row.append(make("span", { className: "pick" }, small("−", `Less ${name}`, false, () => step(-1)), input, small("+", `More ${name}`, false, () => step(1))));
+    } else row.append(input);
+    if (raw.has(id)) row.append(small("Rows", `Edit ${name} as rows`, false, () => { raw.delete(id); drawForm(form); }));
     return row;
   }
 
+  const isPicture = (group, name) => group === "props" && (/^(avatar|cover|poster|image|picture|photo|logo)$/.test(name) || name === "url" && ["image", "avatar"].includes(form?.type));
+
   // ---- Your own pictures: the dashboard's server keeps them, and the screen gets the address ----
-  let keeps = false, target = "";
-  $("picture-file").onchange = () => { const file = $("picture-file").files[0]; $("picture-file").value = ""; if (file) uploadPicture(file, target); };
-  async function uploadPicture(file, place) {
+  const seen = new Map();
+  /** A picture this page may show, or null. */
+  function thumbnail(url) {
+    if (!embedded || !served) return Promise.resolve(null);
+    if (!seen.has(url)) seen.set(url, fetch("../api/image?url=" + encodeURIComponent(url), { headers: { "Weft-Dashboard": "1" } }).then(async (r) => r.ok ? URL.createObjectURL(await r.blob()) : null).catch(() => null));
+    return seen.get(url);
+  }
+  async function addresses() { if (!keeps) return []; try { const r = await fetch("../api/pictures"); return r.ok ? (await r.json()).pictures ?? [] : []; } catch { return []; } }
+  /** Sends a picture to the server, and returns its address. */
+  async function keepPicture(file, widest) {
+    if (!keeps) throw new Error("pictures can only be uploaded in the portal. Use an SVG drawing here");
     status(`Uploading ${file.name}…`);
+    const bytes = new Uint8Array(await (await lighter(file, widest)).arrayBuffer());
+    let binary = ""; for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+    const response = await fetch("../api/picture", { method: "POST", headers: { "Weft-Dashboard": "1" }, body: JSON.stringify({ data: btoa(binary) }) }), answer = await response.json().catch(() => ({}));
+    if (!response.ok || !answer.url) throw new Error(answer.error ?? "The server did not keep the picture.");
+    status(`${file.name} is uploaded.`); return answer.url;
+  }
+  let keeps = false;
+  async function uploadPicture(file, place) {
     try {
-      const bytes = new Uint8Array(await (await lighter(file)).arrayBuffer());
-      let binary = ""; for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
-      const response = await fetch("../api/picture", { method: "POST", headers: { "Weft-Dashboard": "1" }, body: JSON.stringify({ data: btoa(binary) }) }), answer = await response.json().catch(() => ({}));
-      if (!response.ok || !answer.url) throw new Error(answer.error ?? "The server did not keep the picture.");
-      flush(); forget(); status(builder.picture(place, fileTitle(file, "picture"), answer.url) ? "Picture added. Check its alt text." : "Fix the JSON first.");
+      const url = await keepPicture(file);
+      flush(); forget(); status(builder.picture(place, fileTitle(file, "picture"), url) ? "Picture added. Check its alt text." : "Fix the JSON first.");
     } catch (e) { builder.over(-1, -1); status(`Could not add ${file.name}: ${e.message}`); }
   }
   /** Photos from a camera are far larger than a phone shows, and say where they were taken. Drawing them again solves both. */
-  async function lighter(file) {
+  async function lighter(file, widest = WIDEST_UPLOAD) {
     if (file.type === "image/gif") return file;
     let picture; try { picture = await createImageBitmap(file); } catch { throw new Error("The browser cannot open it. Save it as a JPEG or PNG first."); }
-    const scale = Math.min(1, WIDEST_UPLOAD / Math.max(picture.width, picture.height)), canvas = new OffscreenCanvas(Math.max(1, Math.round(picture.width * scale)), Math.max(1, Math.round(picture.height * scale)));
+    const scale = Math.min(1, widest / Math.max(picture.width, picture.height)), canvas = new OffscreenCanvas(Math.max(1, Math.round(picture.width * scale)), Math.max(1, Math.round(picture.height * scale)));
     canvas.getContext("2d").drawImage(picture, 0, 0, canvas.width, canvas.height); picture.close();
     return canvas.convertToBlob({ type: file.type === "image/jpeg" ? "image/jpeg" : "image/png", quality: 0.88 });
   }
@@ -425,9 +524,11 @@
 
   addEventListener("keydown", (e) => {
     if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "z") { e.preventDefault(); e.stopPropagation(); return travel(e.shiftKey ? 1 : -1); }
-    if (!building || document.querySelector("dialog[open]")) return;
+    if (!building || document.querySelector("dialog[open], .pop")) return;
     if (e.key === "Escape") { if (drag) { endDrag(); builder.over(-1, -1); } else builder.select(""); return; }
     if (e.target.closest?.("input, textarea, select")) return;
+    if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) { e.preventDefault(); e.stopPropagation(); return act(e.key === "ArrowUp" ? "up" : "down"); }
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "d") { e.preventDefault(); e.stopPropagation(); return act("duplicate"); }
     if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); e.stopPropagation(); act("remove"); }
   }, true);
 
@@ -454,7 +555,7 @@
     if (building) setBuilding(false);
     forget(); mark(weft.samples[0].name); picked = null;
     $("live-text").textContent = "Stop"; $("live").classList.add("running"); step(0);
-    if (matchMedia("(max-width: 800px)").matches) $("stage").scrollIntoView({ behavior: calm.matches ? "auto" : "smooth", block: "center" });
+    if (matchMedia("(max-width: 640px)").matches) $("stage").scrollIntoView({ behavior: calm.matches ? "auto" : "smooth", block: "center" });
   };
 
   // ---- Panels: closed until someone asks, or something breaks ----
@@ -474,6 +575,7 @@
     if (kind === "state") { $("state").textContent = text; return; }
     if (kind === "selected") return drawForm(text ? JSON.parse(text) : null);
     if (kind === "edited") return update(text);
+    if (kind === "aim") { aimed = text; return label(); }
     if (kind === "status") return status(text);
     const panel = $("activity"), end = panel.scrollHeight - panel.scrollTop - panel.clientHeight < 30;
     panel.append(line(text.slice(0, 2000), kind));

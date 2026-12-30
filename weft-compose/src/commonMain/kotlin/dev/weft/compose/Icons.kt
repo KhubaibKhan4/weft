@@ -20,6 +20,9 @@ import androidx.compose.ui.unit.dp
 /** The names of the built-in icons, for editors and pickers. A document can add its own in `icons`. */
 public val WeftIconNames: Set<String> get() = BuiltInIcons.keys
 
+/** The drawing of a built-in icon as path data on a 24x24 canvas, for editors and pickers. Null if there is none with this [name]. */
+public fun weftIconPath(name: String): String? = BuiltInIcons[name]
+
 /** Path data for the built-in icons on a 24x24 canvas, from Google's Material Icons (Apache 2.0). */
 internal val BuiltInIcons: Map<String, String> = mapOf(
     "add" to "M19,13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z",
@@ -36,6 +39,7 @@ internal val BuiltInIcons: Map<String, String> = mapOf(
     "more" to "M12,8c1.1,0 2,-0.9 2,-2s-0.9,-2 -2,-2 -2,0.9 -2,2 0.9,2 2,2zM12,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2zM12,16c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2z",
     "search" to "M15.5,14h-0.79l-0.28,-0.27C15.41,12.59 16,11.11 16,9.5 16,5.91 13.09,3 9.5,3S3,5.91 3,9.5 5.91,16 9.5,16c1.61,0 3.09,-0.59 4.23,-1.57l0.27,0.28v0.79l5,4.99L20.49,19l-4.99,-5zM9.5,14C7.01,14 5,11.99 5,9.5S7.01,5 9.5,5 14,7.01 14,9.5 11.99,14 9.5,14z",
     "star" to "M12,17.27L18.18,21l-1.64,-7.03L22,9.24l-7.19,-0.61L12,2 9.19,8.63 2,9.24l5.46,4.73L5.82,21z",
+    "heartOutline" to "M16.5 3c-1.74 0-3.41.81-4.5 2.09C10.91 3.81 9.24 3 7.5 3 4.42 3 2 5.42 2 8.5c0 3.78 3.4 6.86 8.55 11.54L12 21.35l1.45-1.32C18.6 15.36 22 12.28 22 8.5 22 5.42 19.58 3 16.5 3zm-4.4 15.55l-.1.1-.1-.1C7.14 14.24 4 11.39 4 8.5 4 6.5 5.5 5 7.5 5c1.54 0 3.04.99 3.57 2.36h1.87C13.46 5.99 14.96 5 16.5 5c2 0 3.5 1.5 3.5 3.5 0 2.89-3.14 5.74-7.9 10.05z",
     "heart" to "M12,21.35l-1.45,-1.32C5.4,15.36 2,12.28 2,8.5 2,5.42 4.42,3 7.5,3c1.74,0 3.41,0.81 4.5,2.09C13.09,3.81 14.76,3 16.5,3 19.58,3 22,5.42 22,8.5c0,3.78 -3.4,6.86 -8.55,11.54L12,21.35z",
     "home" to "M10,20v-6h4v6h5v-8h3L12,3 2,12h3v8z",
     "person" to "M12,12c2.21,0 4,-1.79 4,-4s-1.79,-4 -4,-4 -4,1.79 -4,4 1.79,4 4,4zM12,14c-2.67,0 -8,1.34 -8,4v2h16v-2c0,-2.66 -5.33,-4 -8,-4z",
@@ -120,11 +124,14 @@ internal val BuiltInIcons: Map<String, String> = mapOf(
 
 private val MIRRORED = setOf("back", "forward", "chevron", "undo", "redo", "arrowBack", "arrowForward", "help", "send", "starHalf", "volumeDown", "volumeMute", "volumeOff", "volumeUp", "sort", "logout", "list", "chat")
 
-/** Draws an icon from the document's `icons` or the built-in set. An unknown name shows a neutral dot. */
+/** Draws an icon from the document's `icons` or the built-in set. An entry of `icons` is path data or the address of a picture. An unknown name shows a neutral dot. */
 @Composable
 public fun WeftIcon(name: String, description: String?, modifier: Modifier = Modifier, tint: Color = LocalContentColor.current) {
     val weft = LocalWeft.current
     val data = weft.current.icons[name] ?: BuiltInIcons[name]
+    val images = weft.images
+    // An icon can also be a picture with its own colors, such as a logo. Then `icons` has its address.
+    if (data != null && images != null && (data.startsWith("https://") || data.startsWith("http://"))) return images(data, description, androidx.compose.ui.layout.ContentScale.Fit, modifier.size(24.dp))
     val path = remember(data) { data?.let { runCatching { PathParser().parsePathString(it).toPath() }.getOrNull() } }
     if (path == null) LaunchedEffect(name) { weft.session.report("Unknown or invalid icon '$name'") }
     val flip = name in MIRRORED && name in BuiltInIcons && LocalLayoutDirection.current == LayoutDirection.Rtl

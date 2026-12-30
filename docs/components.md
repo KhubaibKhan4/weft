@@ -1,11 +1,12 @@
 # Components
 
-Generated from `Catalog.Default`: 115 components. `*` marks a required prop.
+Generated from `Catalog.Default`: 127 components. `*` marks a required prop.
 Every component also accepts the events `click`, `longPress`, `doubleClick`, `hoverStart`, `hoverEnd`, `appear` and `disappear`.
 
 | Component | What it does | Props | Events | Slots |
 |---|---|---|---|---|
 | `accordion` | Expandable section. | `title*` `subtitle` `bind` `open` | `change` |  |
+| `actionRail` | Column of icons with a count under each, for the edge of a video: items of {icon, label, text, value, color}. | `items*` `size` `color` | `select` |  |
 | `animatedNumber` | Number that counts to its new value. | `value*` `format` `decimals` `currency` `durationMs` `style` `color` |  |  |
 | `audio` | Audio in the app's player, or a button that opens the link. | `url*` `title` |  |  |
 | `autocomplete` | Text input with suggestions. With `remote`, the server supplies matching options. | `bind*` `label` `rules` `enabled` `options*` `placeholder` `helper` `remote` `debounceMs` | `change` `select` |  |
@@ -14,7 +15,7 @@ Every component also accepts the events `click`, `longPress`, `doubleClick`, `ho
 | `badge` | Small count or status. | `text` `color` `contentColor` |  |  |
 | `banner` | Inline notice. | `text*` `title` `kind` `dismissible` | `dismiss` `click` |  |
 | `beforeAfter` | Two images with a draggable divider. | `before*` `after*` `alt` `ratio` `start` |  |  |
-| `bottomBar` | Navigation destinations: items of {label, icon, value, badge}. | `items*` `bind*` | `change` |  |
+| `bottomBar` | Navigation destinations: items of {label, icon, selectedIcon, value, badge}. A `badge` of true is a dot. | `items*` `bind*` `style` `labels` `color` `contentColor` `selectedColor` `indicatorColor` `elevation` `divider` | `change` |  |
 | `box` | Overlapping layers. | `align` |  |  |
 | `bulletList` | Bulleted, numbered or icon list. | `items*` `ordered` `icon` `color` |  |  |
 | `button` | Button. | `text*` `icon` `style` `enabled` `loading` `color` `contentColor` | `click` |  |
@@ -24,6 +25,8 @@ Every component also accepts the events `click`, `longPress`, `doubleClick`, `ho
 | `card` | Grouped surface, optionally tappable. | `style` `color` `spacing` | `click` `longPress` |  |
 | `chart` | Line, area, bar, pie or donut chart. Series are {name, values, color}; pie uses `values` and `labels`. | `kind*` `series` `values` `labels` `height` `legend` `colors` |  |  |
 | `chatBubble` | Chat message. | `text` `mine` `name` `caption` |  |  |
+| `chatInput` | Message field with a send button, and a microphone while it is empty. | `bind*` `placeholder` `attach` `voice` `enabled` | `send` `attach` `voice` `change` |  |
+| `chatRow` | A conversation in a list. | `name*` `avatar` `message` `time` `unread` `online` `muted` `pinned` `receipt` | `click` `longPress` |  |
 | `checkbox` | Checkbox. | `bind*` `label` `rules` `enabled` | `change` |  |
 | `checklist` | Tasks with a completion meter. Binds a list of checked values. | `bind*` `label` `rules` `enabled` `options*` | `change` `complete` |  |
 | `chips` | Selectable chips. Binds a value, or a list when `multiple`. | `bind*` `label` `rules` `enabled` `options*` `multiple` | `change` |  |
@@ -61,8 +64,10 @@ Every component also accepts the events `click`, `longPress`, `doubleClick`, `ho
 | `keyValues` | Label and value rows of {label, value, bold}. | `items*` |  |  |
 | `lazyColumn` | Virtualized vertical list. Fires endReached near the end. | `spacing` `padding` `reverse` | `endReached` |  |
 | `lazyRow` | Virtualized horizontal list. | `spacing` `padding` | `endReached` |  |
+| `likeButton` | Heart that pops when tapped. `count` is without this person's own like. | `bind*` `count` `alt` `vertical` `size` `color` | `change` |  |
 | `listDetail` | Two panes on wide screens, one at a time on narrow ones. `bind` is true while the detail shows. | `bind*` `breakpoint` `listWidth` | `change` | `list` `detail` `empty` |
 | `listItem` | Standard list row. | `title*` `subtitle` `overline` | `click` `longPress` | `leading` `trailing` |
+| `loader` | Animated sign that something is loading, with an optional `text`. `speed` 2 is twice as fast. | `style` `text` `color` `size` `speed` |  |  |
 | `lottie` | Lottie animation, by its name in the document's `animations` or from a URL. Needs `weft-lottie` in the app. `progress`, from 0 to 1, shows one moment instead of playing. | `name` `url` `alt` `loop` `playing` `speed` `progress` `fit` `ratio` | `finish` |  |
 | `markdown` | Markdown: headings, lists, quotes, code, emphasis and links. | `text*` | `link` |  |
 | `marquee` | One line that scrolls sideways when it does not fit. | `text*` `speed` `style` `color` |  |  |
@@ -73,9 +78,12 @@ Every component also accepts the events `click`, `longPress`, `doubleClick`, `ho
 | `messageList` | Inbox that binds the IDs of read messages. | `bind*` `items*` `unreadOnly` `emptyText` `badge` | `change` `open` |  |
 | `navigationRail` | Side navigation for wide screens: items of {label, icon, value, badge}. | `items*` `bind*` | `change` | `header` |
 | `otp` | One-time code input. | `bind*` `label` `rules` `enabled` `length` | `complete` |  |
-| `pager` | Swipeable pages with dots. | `bind` `indicator` `autoMs` `spacing` `peek` | `change` |  |
+| `pager` | Swipeable pages with dots. `vertical` pages fill the screen one at a time, as short videos do. | `bind` `vertical` `indicator` `autoMs` `spacing` `peek` | `change` |  |
 | `passwordStrength` | Strength meter for the password at `bind`. | `bind*` |  |  |
+| `photoGrid` | Square pictures side by side: items of {url, alt, value, icon, text}. | `items*` `columns` `spacing` `radius` `ratio` | `open` |  |
 | `poll` | Poll that shows results after a vote. Options are {label, value, votes}. | `bind*` `label` `rules` `enabled` `options*` `changeable` | `change` |  |
+| `post` | A post with its author, words, picture and buttons. `bind` is whether this person likes it; `likes` counts the others. | `name*` `avatar` `time` `text` `image` `alt` `ratio` `bind` `likes` `comments` `shares` | `change` `comment` `share` `open` `more` `author` |  |
+| `profileHeader` | Picture, name, numbers and words about a person. `stats` are {label, value}. | `name*` `handle` `avatar` `cover` `about` `verified` `centered` `stats` | `stat` |  |
 | `progress` | Progress. Indeterminate without a value. | `value` `style` `color` `size` |  |  |
 | `pullToRefresh` | Pull down to refresh. | `refreshing` | `refresh` |  |
 | `qrCode` | QR code drawn on the device. | `text*` `alt` `size` `color` |  |  |
@@ -85,6 +93,7 @@ Every component also accepts the events `click`, `longPress`, `doubleClick`, `ho
 | `radioGroup` | One of several options: strings or {label, value, description}. | `bind*` `label` `rules` `enabled` `options*` | `change` |  |
 | `rangeSlider` | Slider bound to [low, high]. | `bind*` `label` `rules` `enabled` `min` `max` `steps` | `change` |  |
 | `rating` | Star rating. Interactive when bound. | `value` `bind` `max` `size` `color` | `change` |  |
+| `reactions` | Small counters of {emoji, count, value}. Binds the chosen one. | `bind` `items*` `add` | `change` `add` |  |
 | `releaseNotes` | Expandable release highlights. | `title*` `version` `items*` `preview` `more` `less` |  |  |
 | `reorderable` | Long-press to drag rows into a new order. Bind the list the children repeat over. | `bind*` `spacing` | `change` |  |
 | `richText` | Styled spans of {text, bold, italic, color, size, underline, strike, code, event}. A span with an event is tappable. | `spans*` `style` `align` | `span` |  |
@@ -101,9 +110,11 @@ Every component also accepts the events `click`, `longPress`, `doubleClick`, `ho
 | `slider` | Slider. | `bind*` `label` `rules` `enabled` `min` `max` `steps` `showValue` | `change` |  |
 | `spacer` | Empty space. | `size` |  |  |
 | `sparkline` | Tiny trend line. | `values*` `color` `height` |  |  |
+| `splash` | Full-screen opening with a logo, for the first screen. `finish` fires after `durationMs`; 0 waits for a tap or your own action. | `title` `subtitle` `icon` `image` `imageSize` `color` `endColor` `contentColor` `animation` `loader` `durationMs` | `finish` `click` |  |
 | `stat` | Headline figure with a trend. | `label*` `value*` `delta` `caption` |  |  |
 | `status` | Colored dot with a label. | `text*` `kind` `color` |  |  |
 | `stepper` | Progress through named steps. | `steps*` `current*` | `change` |  |
+| `storyRow` | Round pictures in a row, with a ring around new ones: items of {name, url, value, seen, live}. | `items*` `size` `color` | `open` |  |
 | `swipe` | Swipe a row to reveal and trigger actions. | `startLabel` `endLabel` `startColor` `endColor` `startIcon` `endIcon` | `swipeStart` `swipeEnd` |  |
 | `table` | Data table. Columns are {key, label, align, width, sortable}. | `columns*` `rows*` `striped` `sortBind` | `rowClick` |  |
 | `tabs` | Tab bar that shows the selected child. | `bind*` `labels*` `scrollable` | `change` |  |
@@ -114,9 +125,10 @@ Every component also accepts the events `click`, `longPress`, `doubleClick`, `ho
 | `timeline` | Vertical events of {title, text, time, done, color}. | `items*` |  |  |
 | `toggle` | On/off switch. | `bind*` `label` `rules` `enabled` | `change` |  |
 | `tooltip` | Hint on hover or long press. | `text*` |  |  |
-| `topBar` | Screen title bar. | `title*` `subtitle` `color` `centered` |  | `leading` `actions` |
+| `topBar` | Screen title bar. | `title*` `subtitle` `size` `centered` `color` `contentColor` `elevation` `divider` |  | `leading` `actions` |
 | `tree` | Expandable tree of {label, value, icon, children}. | `items*` `bind` `expanded` | `select` |  |
 | `typewriter` | Text that types itself. Growing text continues where it was. | `text*` `charMs` `style` `color` | `finish` |  |
 | `updateCard` | An update callout with an optional later action. | `title*` `message*` `action` `dismiss` `required` | `update` `later` |  |
 | `video` | Video in the app's player, or a poster that opens the link. | `url*` `poster` `title` `ratio` |  |  |
+| `voiceNote` | Sound message as a wave. `progress`, from 0 to 1, is how far it has played. | `bind` `levels` `progress` `time` `mine` | `change` |  |
 | `zoomable` | Pinch or double-tap to zoom. | `max` |  |  |

@@ -22,11 +22,14 @@ Components are listed in [components.md](components.md).
 ## Document fields
 
 `id`, `root` (required), `revision`, `expiresAt`, `requires`, `state`, `computed`, `watch`, `sources`, `timers`, `machines`,
-`experiments`, `templates`, `strings`, `theme`, `icons`, `animations`, `persist`, `undoable`, `sensitive`, `onLoad`, `meta`.
+`experiments`, `templates`, `strings`, `theme`, `icons`, `animations`, `persist`, `undoable`, `sensitive`, `secure`, `onLoad`, `meta`.
 Unknown fields are ignored. `Document.kt` documents each one.
 
 `theme` holds `light` and `dark` colors, `spacing` and `radius` sizes you can use by name, and `fontScale`. A `radius` named `small`,
 `medium` or `large` also shapes the built-in parts, such as cards.
+
+`icons` holds the drawings that a screen uses besides the built-in ones: a name and its path on a canvas of 24 by 24, which takes the
+color of the text. The address of a picture, beginning with `https://`, works too and keeps its own colors.
 
 ## Node fields
 
@@ -36,7 +39,7 @@ Unknown fields are ignored. `Document.kt` documents each one.
 | `on` | Event name to actions |
 | `if` | Condition |
 | `repeat` | `{ "items": "cart", "as": "line", "key": "line.id" }` |
-| `adaptive` | `{ "medium": { "props": {}, "modifier": {} } }`; `medium` also covers `expanded` |
+| `adaptive` | `{ "medium": { "props": {}, "modifier": {} } }`; `medium` also covers `expanded`. `android`, `ios`, `desktop` and `web` win over sizes |
 | `fallback` | Shown when the client cannot render this node |
 | `animate`, `a11y`, `track` | Motion, accessibility, visibility analytics |
 
@@ -51,7 +54,7 @@ Structural types: `use` (a template, with `with` params), `slot`, `fragment`, `s
 `{{ }}` in any string. A string that is only an expression keeps its type. `if`, `repeat`, `where`, `test`, `computed` and `watch`
 take a bare expression.
 
-Names in scope: your state and computed values, `state`, `env` (`width`, `dark`, `reducedMotion`, `locale`, `params`), `machine`, `errors`, `source`,
+Names in scope: your state and computed values, `state`, `env` (`width`, `platform`, `dark`, `reducedMotion`, `locale`, `params`), `machine`, `errors`, `source`,
 `uploads`, `exp`, `now`, `canUndo`, `canRedo`; `it` and `index` in lambdas; `value`, `result`, `error`, `event` in actions.
 `error` has `message`, `status`, `offline` and `body`, the server's answer.
 
@@ -63,9 +66,10 @@ Operators: `|>  ? :  ??  ||  &&  == !=  < > <= >=  + -  * / %  !`. Missing value
 
 - State: `set` `toggle` `increment` `append` `insert` `remove` `move` `toggleItem` `merge` `reset` `undo` `redo`
 - Flow: `sequence` `parallel` `when` `forEach` `delay` `debounce` `throttle` `retry` (`times`, `delayMs`, `do`) `fail`
-- Network: `request` `optimistic` `load` `flushQueue`
+- Network: `request` `optimistic` `load` `loadPage` (`url`, `into`, `items`, `next`, `size`, `key`, `reset`) `clearCache` (`source`) `flushQueue`
 - Logic: `send` `validate` `setErrors` (`errors`: path to message) `clearErrors` `startTimer` `stopTimer`
-- UI: `toast` `dialog` `sheet` `confirm` (`do`, `else`) `dismiss` `scrollTo` `focus` `announce` `setTheme` (`light`, `dark`, `system`) `setLocale`
+- UI: `toast` (a snackbar: `text`, `actionLabel`, `onAction`, `kind`, `durationMs`, `position`) `dialog` `sheet` `confirm` (`do`, `else`) `dismiss` `scrollTo` `focus` `announce` `setTheme` (`light`, `dark`, `system`) `setLocale`
+- Device: `purchase` (`product`) `restorePurchases` `loadProducts` (`products`), all with `into`; `schedule` (`id`, `at` or `inMs`, `title`, `text`, `route`, `everyMs`, `exact`, or `work` with `network` and `charging`) `cancelSchedule` (`id`)
 - Host: `navigate` `back` `popTo` `reload` `prefetch` `openUrl` `copy` `share` `haptic` `emit` `track` `log`
 
 ## Functions

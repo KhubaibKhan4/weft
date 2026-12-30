@@ -27,6 +27,12 @@ import kotlin.math.sin
 
 internal val LocalPalette = staticCompositionLocalOf<Map<String, Color>> { emptyMap() }
 
+/** The colors the system made from the wallpaper, or null where there are none. */
+/** `android`, `ios`, `desktop` or `web`. */
+internal expect val PLATFORM: String
+@Composable
+internal expect fun dynamicScheme(dark: Boolean): ColorScheme?
+
 /** Applies a document's colors on top of the app's own theme, so a payload without a theme looks native. */
 @Composable
 internal fun WeftTheme(spec: ThemeSpec?, dark: Boolean, chosen: Boolean, content: @Composable () -> Unit) {
@@ -36,9 +42,10 @@ internal fun WeftTheme(spec: ThemeSpec?, dark: Boolean, chosen: Boolean, content
     val base = MaterialTheme.colorScheme
     val hasDark = !dark || spec.dark.isNotEmpty()
     val scheme = remember(custom, base) { if (custom.isEmpty()) base else (if (dark && hasDark) darkColorScheme() else if (dark) base else lightColorScheme()).override(custom) }
+    val own = if (spec.dynamic) dynamicScheme(dark) else null
     val density = LocalDensity.current
     val scaled = remember(density, spec.fontScale) { Density(density.density, density.fontScale * spec.fontScale.coerceIn(0.5f, 3f)) }
-    CompositionLocalProvider(LocalPalette provides custom, LocalDensity provides scaled) { MaterialTheme(scheme, corners(spec.radius, MaterialTheme.shapes), content = content) }
+    CompositionLocalProvider(LocalPalette provides if (own == null) custom else custom.filterKeys { it !in ROLES }, LocalDensity provides scaled) { MaterialTheme(own ?: scheme, corners(spec.radius, MaterialTheme.shapes), content = content) }
 }
 
 /** `small`, `medium` and `large` in the theme's `radius` also shape cards, menus and the other built-in parts. */
@@ -47,6 +54,8 @@ private fun corners(radius: Map<String, Float>, base: Shapes): Shapes = remember
     fun of(name: String) = radius[name]?.takeIf { it.isFinite() }?.let { RoundedCornerShape(it.coerceIn(0f, MAX_DP.toFloat()).dp) }
     base.copy(small = of("small") ?: base.small, medium = of("medium") ?: base.medium, large = of("large") ?: base.large)
 }
+
+private val ROLES = listOf("primary", "primaryContainer", "secondary", "secondaryContainer", "tertiary", "tertiaryContainer", "background", "surface", "surfaceVariant", "error", "outline", "surfaceContainer", "surfaceContainerHigh", "surfaceContainerHighest", "surfaceContainerLow").flatMapTo(mutableSetOf()) { listOf(it, "on" + it.replaceFirstChar(Char::uppercase)) }
 
 private fun ColorScheme.override(c: Map<String, Color>): ColorScheme {
     /** A brand color without its `on` partner gets readable black or white text. */
@@ -89,6 +98,13 @@ public fun weftColor(value: Any?): Color? {
         "error" -> s.error; "onError" -> s.onError; "outline" -> s.outline; "outlineVariant" -> s.outlineVariant; "transparent" -> Color.Transparent
         else -> null
     }
+}
+
+/** Something readable on [color]: the theme's own pair where that can be read, and otherwise black or white. */
+@Composable
+internal fun onColor(color: Color): Color {
+    val own = contentColorFor(color); val a = color.luminance() + .05f; val b = own.luminance() + .05f
+    return if (own != Color.Unspecified && maxOf(a, b) / minOf(a, b) >= 4.5f) own else if (a > .23f) Color(0xFF17201C) else Color.White
 }
 
 @Composable

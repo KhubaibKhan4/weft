@@ -37,6 +37,7 @@ final class dev.weft.ktor/PortalClient { // dev.weft.ktor/PortalClient|null[0]
     final fun services(kotlin/String, kotlin/Int, kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ...): dev.weft.ktor/WeftAppClient // dev.weft.ktor/PortalClient.services|services(kotlin.String;kotlin.Int;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String){}[0]
     final fun track(dev.weft.core/AnalyticsEvent) // dev.weft.ktor/PortalClient.track|track(dev.weft.core.AnalyticsEvent){}[0]
     final fun track(kotlin/String) // dev.weft.ktor/PortalClient.track|track(kotlin.String){}[0]
+    final suspend fun payments(): dev.weft.core/PaymentSettings? // dev.weft.ktor/PortalClient.payments|payments(){}[0]
     final suspend fun send() // dev.weft.ktor/PortalClient.send|send(){}[0]
 }
 

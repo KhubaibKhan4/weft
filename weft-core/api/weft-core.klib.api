@@ -74,6 +74,17 @@ abstract interface dev.weft.core/Connectivity { // dev.weft.core/Connectivity|nu
         abstract fun <get-online>(): kotlinx.coroutines.flow/Flow<kotlin/Boolean> // dev.weft.core/Connectivity.online.<get-online>|<get-online>(){}[0]
 }
 
+abstract interface dev.weft.core/Purchases { // dev.weft.core/Purchases|null[0]
+    abstract suspend fun buy(kotlin/String): dev.weft.core/Purchase // dev.weft.core/Purchases.buy|buy(kotlin.String){}[0]
+    abstract suspend fun owned(): kotlin.collections/List<dev.weft.core/Purchase> // dev.weft.core/Purchases.owned|owned(){}[0]
+    abstract suspend fun products(kotlin.collections/List<kotlin/String>): kotlin.collections/List<dev.weft.core/Product> // dev.weft.core/Purchases.products|products(kotlin.collections.List<kotlin.String>){}[0]
+}
+
+abstract interface dev.weft.core/Scheduler { // dev.weft.core/Scheduler|null[0]
+    abstract suspend fun cancel(kotlin/String) // dev.weft.core/Scheduler.cancel|cancel(kotlin.String){}[0]
+    abstract suspend fun schedule(dev.weft.core/ScheduledTask) // dev.weft.core/Scheduler.schedule|schedule(dev.weft.core.ScheduledTask){}[0]
+}
+
 abstract interface dev.weft.core/Scope { // dev.weft.core/Scope|null[0]
     abstract val budget // dev.weft.core/Scope.budget|{}budget[0]
         abstract fun <get-budget>(): dev.weft.core/Budget // dev.weft.core/Scope.budget.<get-budget>|<get-budget>(){}[0]
@@ -933,12 +944,14 @@ final class dev.weft.core/ComponentSpec { // dev.weft.core/ComponentSpec|null[0]
 }
 
 final class dev.weft.core/DataSource { // dev.weft.core/DataSource|null[0]
-    constructor <init>(kotlin/String, kotlin/String = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlinx.serialization.json/JsonElement? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Long? = ..., kotlin/Boolean = ...) // dev.weft.core/DataSource.<init>|<init>(kotlin.String;kotlin.String;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlinx.serialization.json.JsonElement?;kotlin.String?;kotlin.String?;kotlin.Long?;kotlin.Boolean){}[0]
+    constructor <init>(kotlin/String, kotlin/String = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlinx.serialization.json/JsonElement? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Long? = ..., kotlin/Boolean = ..., kotlin/Long? = ...) // dev.weft.core/DataSource.<init>|<init>(kotlin.String;kotlin.String;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlinx.serialization.json.JsonElement?;kotlin.String?;kotlin.String?;kotlin.Long?;kotlin.Boolean;kotlin.Long?){}[0]
 
     final val auto // dev.weft.core/DataSource.auto|{}auto[0]
         final fun <get-auto>(): kotlin/Boolean // dev.weft.core/DataSource.auto.<get-auto>|<get-auto>(){}[0]
     final val body // dev.weft.core/DataSource.body|{}body[0]
         final fun <get-body>(): kotlinx.serialization.json/JsonElement? // dev.weft.core/DataSource.body.<get-body>|<get-body>(){}[0]
+    final val cacheMs // dev.weft.core/DataSource.cacheMs|{}cacheMs[0]
+        final fun <get-cacheMs>(): kotlin/Long? // dev.weft.core/DataSource.cacheMs.<get-cacheMs>|<get-cacheMs>(){}[0]
     final val condition // dev.weft.core/DataSource.condition|{}condition[0]
         final fun <get-condition>(): kotlin/String? // dev.weft.core/DataSource.condition.<get-condition>|<get-condition>(){}[0]
     final val headers // dev.weft.core/DataSource.headers|{}headers[0]
@@ -960,7 +973,8 @@ final class dev.weft.core/DataSource { // dev.weft.core/DataSource|null[0]
     final fun component6(): kotlin/String? // dev.weft.core/DataSource.component6|component6(){}[0]
     final fun component7(): kotlin/Long? // dev.weft.core/DataSource.component7|component7(){}[0]
     final fun component8(): kotlin/Boolean // dev.weft.core/DataSource.component8|component8(){}[0]
-    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlinx.serialization.json/JsonElement? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Long? = ..., kotlin/Boolean = ...): dev.weft.core/DataSource // dev.weft.core/DataSource.copy|copy(kotlin.String;kotlin.String;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlinx.serialization.json.JsonElement?;kotlin.String?;kotlin.String?;kotlin.Long?;kotlin.Boolean){}[0]
+    final fun component9(): kotlin/Long? // dev.weft.core/DataSource.component9|component9(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlinx.serialization.json/JsonElement? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Long? = ..., kotlin/Boolean = ..., kotlin/Long? = ...): dev.weft.core/DataSource // dev.weft.core/DataSource.copy|copy(kotlin.String;kotlin.String;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlinx.serialization.json.JsonElement?;kotlin.String?;kotlin.String?;kotlin.Long?;kotlin.Boolean;kotlin.Long?){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // dev.weft.core/DataSource.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // dev.weft.core/DataSource.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // dev.weft.core/DataSource.toString|toString(){}[0]
@@ -987,8 +1001,19 @@ final class dev.weft.core/DeepLinks { // dev.weft.core/DeepLinks|null[0]
     final fun match(kotlin/String): kotlin/Pair<kotlin/String, kotlin.collections/Map<kotlin/String, kotlin/Any?>>? // dev.weft.core/DeepLinks.match|match(kotlin.String){}[0]
 }
 
+final class dev.weft.core/DeviceServices { // dev.weft.core/DeviceServices|null[0]
+    constructor <init>(dev.weft.core/Purchases? = ..., dev.weft.core/Scheduler? = ..., dev.weft.core/Storage? = ...) // dev.weft.core/DeviceServices.<init>|<init>(dev.weft.core.Purchases?;dev.weft.core.Scheduler?;dev.weft.core.Storage?){}[0]
+
+    final val purchases // dev.weft.core/DeviceServices.purchases|{}purchases[0]
+        final fun <get-purchases>(): dev.weft.core/Purchases? // dev.weft.core/DeviceServices.purchases.<get-purchases>|<get-purchases>(){}[0]
+    final val scheduler // dev.weft.core/DeviceServices.scheduler|{}scheduler[0]
+        final fun <get-scheduler>(): dev.weft.core/Scheduler? // dev.weft.core/DeviceServices.scheduler.<get-scheduler>|<get-scheduler>(){}[0]
+    final val secureStorage // dev.weft.core/DeviceServices.secureStorage|{}secureStorage[0]
+        final fun <get-secureStorage>(): dev.weft.core/Storage? // dev.weft.core/DeviceServices.secureStorage.<get-secureStorage>|<get-secureStorage>(){}[0]
+}
+
 final class dev.weft.core/Document { // dev.weft.core/Document|null[0]
-    constructor <init>(kotlin/String, dev.weft.core/Node, kotlin/Int = ..., kotlin/Long = ..., kotlin/Long? = ..., dev.weft.core/Requirements = ..., kotlinx.serialization.json/JsonObject = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin.collections/List<dev.weft.core/Watcher> = ..., kotlin.collections/Map<kotlin/String, dev.weft.core/DataSource> = ..., kotlin.collections/Map<kotlin/String, dev.weft.core/TimerSpec> = ..., kotlin.collections/Map<kotlin/String, dev.weft.core/MachineSpec> = ..., kotlin.collections/Map<kotlin/String, dev.weft.core/Experiment> = ..., kotlin.collections/Map<kotlin/String, dev.weft.core/Node> = ..., kotlin.collections/Map<kotlin/String, kotlin.collections/Map<kotlin/String, kotlin/String>> = ..., dev.weft.core/ThemeSpec? = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin.collections/List<kotlin/String> = ..., kotlin.collections/List<kotlin/String> = ..., kotlin.collections/List<kotlin/String> = ..., kotlin.collections/List<dev.weft.core/Action> = ..., kotlinx.serialization.json/JsonObject = ...) // dev.weft.core/Document.<init>|<init>(kotlin.String;dev.weft.core.Node;kotlin.Int;kotlin.Long;kotlin.Long?;dev.weft.core.Requirements;kotlinx.serialization.json.JsonObject;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.collections.List<dev.weft.core.Watcher>;kotlin.collections.Map<kotlin.String,dev.weft.core.DataSource>;kotlin.collections.Map<kotlin.String,dev.weft.core.TimerSpec>;kotlin.collections.Map<kotlin.String,dev.weft.core.MachineSpec>;kotlin.collections.Map<kotlin.String,dev.weft.core.Experiment>;kotlin.collections.Map<kotlin.String,dev.weft.core.Node>;kotlin.collections.Map<kotlin.String,kotlin.collections.Map<kotlin.String,kotlin.String>>;dev.weft.core.ThemeSpec?;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.collections.List<kotlin.String>;kotlin.collections.List<kotlin.String>;kotlin.collections.List<kotlin.String>;kotlin.collections.List<dev.weft.core.Action>;kotlinx.serialization.json.JsonObject){}[0]
+    constructor <init>(kotlin/String, dev.weft.core/Node, kotlin/Int = ..., kotlin/Long = ..., kotlin/Long? = ..., dev.weft.core/Requirements = ..., kotlinx.serialization.json/JsonObject = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin.collections/List<dev.weft.core/Watcher> = ..., kotlin.collections/Map<kotlin/String, dev.weft.core/DataSource> = ..., kotlin.collections/Map<kotlin/String, dev.weft.core/TimerSpec> = ..., kotlin.collections/Map<kotlin/String, dev.weft.core/MachineSpec> = ..., kotlin.collections/Map<kotlin/String, dev.weft.core/Experiment> = ..., kotlin.collections/Map<kotlin/String, dev.weft.core/Node> = ..., kotlin.collections/Map<kotlin/String, kotlin.collections/Map<kotlin/String, kotlin/String>> = ..., dev.weft.core/ThemeSpec? = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin.collections/List<kotlin/String> = ..., kotlin.collections/List<kotlin/String> = ..., kotlin.collections/List<kotlin/String> = ..., kotlin.collections/List<kotlin/String> = ..., kotlin.collections/List<dev.weft.core/Action> = ..., kotlinx.serialization.json/JsonObject = ...) // dev.weft.core/Document.<init>|<init>(kotlin.String;dev.weft.core.Node;kotlin.Int;kotlin.Long;kotlin.Long?;dev.weft.core.Requirements;kotlinx.serialization.json.JsonObject;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.collections.List<dev.weft.core.Watcher>;kotlin.collections.Map<kotlin.String,dev.weft.core.DataSource>;kotlin.collections.Map<kotlin.String,dev.weft.core.TimerSpec>;kotlin.collections.Map<kotlin.String,dev.weft.core.MachineSpec>;kotlin.collections.Map<kotlin.String,dev.weft.core.Experiment>;kotlin.collections.Map<kotlin.String,dev.weft.core.Node>;kotlin.collections.Map<kotlin.String,kotlin.collections.Map<kotlin.String,kotlin.String>>;dev.weft.core.ThemeSpec?;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.collections.List<kotlin.String>;kotlin.collections.List<kotlin.String>;kotlin.collections.List<kotlin.String>;kotlin.collections.List<kotlin.String>;kotlin.collections.List<dev.weft.core.Action>;kotlinx.serialization.json.JsonObject){}[0]
 
     final val animations // dev.weft.core/Document.animations|{}animations[0]
         final fun <get-animations>(): kotlin.collections/Map<kotlin/String, kotlin/String> // dev.weft.core/Document.animations.<get-animations>|<get-animations>(){}[0]
@@ -1018,6 +1043,8 @@ final class dev.weft.core/Document { // dev.weft.core/Document|null[0]
         final fun <get-revision>(): kotlin/Long // dev.weft.core/Document.revision.<get-revision>|<get-revision>(){}[0]
     final val root // dev.weft.core/Document.root|{}root[0]
         final fun <get-root>(): dev.weft.core/Node // dev.weft.core/Document.root.<get-root>|<get-root>(){}[0]
+    final val secure // dev.weft.core/Document.secure|{}secure[0]
+        final fun <get-secure>(): kotlin.collections/List<kotlin/String> // dev.weft.core/Document.secure.<get-secure>|<get-secure>(){}[0]
     final val sensitive // dev.weft.core/Document.sensitive|{}sensitive[0]
         final fun <get-sensitive>(): kotlin.collections/List<kotlin/String> // dev.weft.core/Document.sensitive.<get-sensitive>|<get-sensitive>(){}[0]
     final val sources // dev.weft.core/Document.sources|{}sources[0]
@@ -1051,8 +1078,9 @@ final class dev.weft.core/Document { // dev.weft.core/Document|null[0]
     final fun component2(): dev.weft.core/Node // dev.weft.core/Document.component2|component2(){}[0]
     final fun component20(): kotlin.collections/List<kotlin/String> // dev.weft.core/Document.component20|component20(){}[0]
     final fun component21(): kotlin.collections/List<kotlin/String> // dev.weft.core/Document.component21|component21(){}[0]
-    final fun component22(): kotlin.collections/List<dev.weft.core/Action> // dev.weft.core/Document.component22|component22(){}[0]
-    final fun component23(): kotlinx.serialization.json/JsonObject // dev.weft.core/Document.component23|component23(){}[0]
+    final fun component22(): kotlin.collections/List<kotlin/String> // dev.weft.core/Document.component22|component22(){}[0]
+    final fun component23(): kotlin.collections/List<dev.weft.core/Action> // dev.weft.core/Document.component23|component23(){}[0]
+    final fun component24(): kotlinx.serialization.json/JsonObject // dev.weft.core/Document.component24|component24(){}[0]
     final fun component3(): kotlin/Int // dev.weft.core/Document.component3|component3(){}[0]
     final fun component4(): kotlin/Long // dev.weft.core/Document.component4|component4(){}[0]
     final fun component5(): kotlin/Long? // dev.weft.core/Document.component5|component5(){}[0]
@@ -1060,7 +1088,7 @@ final class dev.weft.core/Document { // dev.weft.core/Document|null[0]
     final fun component7(): kotlinx.serialization.json/JsonObject // dev.weft.core/Document.component7|component7(){}[0]
     final fun component8(): kotlin.collections/Map<kotlin/String, kotlin/String> // dev.weft.core/Document.component8|component8(){}[0]
     final fun component9(): kotlin.collections/List<dev.weft.core/Watcher> // dev.weft.core/Document.component9|component9(){}[0]
-    final fun copy(kotlin/String = ..., dev.weft.core/Node = ..., kotlin/Int = ..., kotlin/Long = ..., kotlin/Long? = ..., dev.weft.core/Requirements = ..., kotlinx.serialization.json/JsonObject = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin.collections/List<dev.weft.core/Watcher> = ..., kotlin.collections/Map<kotlin/String, dev.weft.core/DataSource> = ..., kotlin.collections/Map<kotlin/String, dev.weft.core/TimerSpec> = ..., kotlin.collections/Map<kotlin/String, dev.weft.core/MachineSpec> = ..., kotlin.collections/Map<kotlin/String, dev.weft.core/Experiment> = ..., kotlin.collections/Map<kotlin/String, dev.weft.core/Node> = ..., kotlin.collections/Map<kotlin/String, kotlin.collections/Map<kotlin/String, kotlin/String>> = ..., dev.weft.core/ThemeSpec? = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin.collections/List<kotlin/String> = ..., kotlin.collections/List<kotlin/String> = ..., kotlin.collections/List<kotlin/String> = ..., kotlin.collections/List<dev.weft.core/Action> = ..., kotlinx.serialization.json/JsonObject = ...): dev.weft.core/Document // dev.weft.core/Document.copy|copy(kotlin.String;dev.weft.core.Node;kotlin.Int;kotlin.Long;kotlin.Long?;dev.weft.core.Requirements;kotlinx.serialization.json.JsonObject;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.collections.List<dev.weft.core.Watcher>;kotlin.collections.Map<kotlin.String,dev.weft.core.DataSource>;kotlin.collections.Map<kotlin.String,dev.weft.core.TimerSpec>;kotlin.collections.Map<kotlin.String,dev.weft.core.MachineSpec>;kotlin.collections.Map<kotlin.String,dev.weft.core.Experiment>;kotlin.collections.Map<kotlin.String,dev.weft.core.Node>;kotlin.collections.Map<kotlin.String,kotlin.collections.Map<kotlin.String,kotlin.String>>;dev.weft.core.ThemeSpec?;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.collections.List<kotlin.String>;kotlin.collections.List<kotlin.String>;kotlin.collections.List<kotlin.String>;kotlin.collections.List<dev.weft.core.Action>;kotlinx.serialization.json.JsonObject){}[0]
+    final fun copy(kotlin/String = ..., dev.weft.core/Node = ..., kotlin/Int = ..., kotlin/Long = ..., kotlin/Long? = ..., dev.weft.core/Requirements = ..., kotlinx.serialization.json/JsonObject = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin.collections/List<dev.weft.core/Watcher> = ..., kotlin.collections/Map<kotlin/String, dev.weft.core/DataSource> = ..., kotlin.collections/Map<kotlin/String, dev.weft.core/TimerSpec> = ..., kotlin.collections/Map<kotlin/String, dev.weft.core/MachineSpec> = ..., kotlin.collections/Map<kotlin/String, dev.weft.core/Experiment> = ..., kotlin.collections/Map<kotlin/String, dev.weft.core/Node> = ..., kotlin.collections/Map<kotlin/String, kotlin.collections/Map<kotlin/String, kotlin/String>> = ..., dev.weft.core/ThemeSpec? = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin.collections/List<kotlin/String> = ..., kotlin.collections/List<kotlin/String> = ..., kotlin.collections/List<kotlin/String> = ..., kotlin.collections/List<kotlin/String> = ..., kotlin.collections/List<dev.weft.core/Action> = ..., kotlinx.serialization.json/JsonObject = ...): dev.weft.core/Document // dev.weft.core/Document.copy|copy(kotlin.String;dev.weft.core.Node;kotlin.Int;kotlin.Long;kotlin.Long?;dev.weft.core.Requirements;kotlinx.serialization.json.JsonObject;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.collections.List<dev.weft.core.Watcher>;kotlin.collections.Map<kotlin.String,dev.weft.core.DataSource>;kotlin.collections.Map<kotlin.String,dev.weft.core.TimerSpec>;kotlin.collections.Map<kotlin.String,dev.weft.core.MachineSpec>;kotlin.collections.Map<kotlin.String,dev.weft.core.Experiment>;kotlin.collections.Map<kotlin.String,dev.weft.core.Node>;kotlin.collections.Map<kotlin.String,kotlin.collections.Map<kotlin.String,kotlin.String>>;dev.weft.core.ThemeSpec?;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.collections.List<kotlin.String>;kotlin.collections.List<kotlin.String>;kotlin.collections.List<kotlin.String>;kotlin.collections.List<kotlin.String>;kotlin.collections.List<dev.weft.core.Action>;kotlinx.serialization.json.JsonObject){}[0]
     final fun encode(kotlinx.serialization.json/Json = ...): kotlin/String // dev.weft.core/Document.encode|encode(kotlinx.serialization.json.Json){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // dev.weft.core/Document.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // dev.weft.core/Document.hashCode|hashCode(){}[0]
@@ -1415,25 +1443,34 @@ final class dev.weft.core/MemoryStorage : dev.weft.core/Storage { // dev.weft.co
 }
 
 final class dev.weft.core/Message { // dev.weft.core/Message|null[0]
-    constructor <init>(kotlin/Long, kotlin/String, kotlin/String?, kotlin.collections/List<dev.weft.core/Action>, kotlin.collections/Map<kotlin/String, kotlin/Any?>) // dev.weft.core/Message.<init>|<init>(kotlin.Long;kotlin.String;kotlin.String?;kotlin.collections.List<dev.weft.core.Action>;kotlin.collections.Map<kotlin.String,kotlin.Any?>){}[0]
+    constructor <init>(kotlin/Long, kotlin/String, kotlin/String?, kotlin.collections/List<dev.weft.core/Action>, kotlin.collections/Map<kotlin/String, kotlin/Any?>, kotlin/String? = ..., kotlin/Long? = ..., kotlin/Boolean = ...) // dev.weft.core/Message.<init>|<init>(kotlin.Long;kotlin.String;kotlin.String?;kotlin.collections.List<dev.weft.core.Action>;kotlin.collections.Map<kotlin.String,kotlin.Any?>;kotlin.String?;kotlin.Long?;kotlin.Boolean){}[0]
 
     final val actionLabel // dev.weft.core/Message.actionLabel|{}actionLabel[0]
         final fun <get-actionLabel>(): kotlin/String? // dev.weft.core/Message.actionLabel.<get-actionLabel>|<get-actionLabel>(){}[0]
+    final val durationMs // dev.weft.core/Message.durationMs|{}durationMs[0]
+        final fun <get-durationMs>(): kotlin/Long? // dev.weft.core/Message.durationMs.<get-durationMs>|<get-durationMs>(){}[0]
     final val id // dev.weft.core/Message.id|{}id[0]
         final fun <get-id>(): kotlin/Long // dev.weft.core/Message.id.<get-id>|<get-id>(){}[0]
+    final val kind // dev.weft.core/Message.kind|{}kind[0]
+        final fun <get-kind>(): kotlin/String? // dev.weft.core/Message.kind.<get-kind>|<get-kind>(){}[0]
     final val locals // dev.weft.core/Message.locals|{}locals[0]
         final fun <get-locals>(): kotlin.collections/Map<kotlin/String, kotlin/Any?> // dev.weft.core/Message.locals.<get-locals>|<get-locals>(){}[0]
     final val onAction // dev.weft.core/Message.onAction|{}onAction[0]
         final fun <get-onAction>(): kotlin.collections/List<dev.weft.core/Action> // dev.weft.core/Message.onAction.<get-onAction>|<get-onAction>(){}[0]
     final val text // dev.weft.core/Message.text|{}text[0]
         final fun <get-text>(): kotlin/String // dev.weft.core/Message.text.<get-text>|<get-text>(){}[0]
+    final val top // dev.weft.core/Message.top|{}top[0]
+        final fun <get-top>(): kotlin/Boolean // dev.weft.core/Message.top.<get-top>|<get-top>(){}[0]
 
     final fun component1(): kotlin/Long // dev.weft.core/Message.component1|component1(){}[0]
     final fun component2(): kotlin/String // dev.weft.core/Message.component2|component2(){}[0]
     final fun component3(): kotlin/String? // dev.weft.core/Message.component3|component3(){}[0]
     final fun component4(): kotlin.collections/List<dev.weft.core/Action> // dev.weft.core/Message.component4|component4(){}[0]
     final fun component5(): kotlin.collections/Map<kotlin/String, kotlin/Any?> // dev.weft.core/Message.component5|component5(){}[0]
-    final fun copy(kotlin/Long = ..., kotlin/String = ..., kotlin/String? = ..., kotlin.collections/List<dev.weft.core/Action> = ..., kotlin.collections/Map<kotlin/String, kotlin/Any?> = ...): dev.weft.core/Message // dev.weft.core/Message.copy|copy(kotlin.Long;kotlin.String;kotlin.String?;kotlin.collections.List<dev.weft.core.Action>;kotlin.collections.Map<kotlin.String,kotlin.Any?>){}[0]
+    final fun component6(): kotlin/String? // dev.weft.core/Message.component6|component6(){}[0]
+    final fun component7(): kotlin/Long? // dev.weft.core/Message.component7|component7(){}[0]
+    final fun component8(): kotlin/Boolean // dev.weft.core/Message.component8|component8(){}[0]
+    final fun copy(kotlin/Long = ..., kotlin/String = ..., kotlin/String? = ..., kotlin.collections/List<dev.weft.core/Action> = ..., kotlin.collections/Map<kotlin/String, kotlin/Any?> = ..., kotlin/String? = ..., kotlin/Long? = ..., kotlin/Boolean = ...): dev.weft.core/Message // dev.weft.core/Message.copy|copy(kotlin.Long;kotlin.String;kotlin.String?;kotlin.collections.List<dev.weft.core.Action>;kotlin.collections.Map<kotlin.String,kotlin.Any?>;kotlin.String?;kotlin.Long?;kotlin.Boolean){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // dev.weft.core/Message.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // dev.weft.core/Message.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // dev.weft.core/Message.toString|toString(){}[0]
@@ -1566,6 +1603,13 @@ final class dev.weft.core/OfflineQueue { // dev.weft.core/OfflineQueue|null[0]
     }
 }
 
+final class dev.weft.core/OpenAppScheduler : dev.weft.core/Scheduler { // dev.weft.core/OpenAppScheduler|null[0]
+    constructor <init>(kotlinx.coroutines/CoroutineScope, kotlin/Function0<kotlin/Long> = ..., kotlin.coroutines/SuspendFunction1<dev.weft.core/ScheduledTask, kotlin/Unit>) // dev.weft.core/OpenAppScheduler.<init>|<init>(kotlinx.coroutines.CoroutineScope;kotlin.Function0<kotlin.Long>;kotlin.coroutines.SuspendFunction1<dev.weft.core.ScheduledTask,kotlin.Unit>){}[0]
+
+    final suspend fun cancel(kotlin/String) // dev.weft.core/OpenAppScheduler.cancel|cancel(kotlin.String){}[0]
+    final suspend fun schedule(dev.weft.core/ScheduledTask) // dev.weft.core/OpenAppScheduler.schedule|schedule(dev.weft.core.ScheduledTask){}[0]
+}
+
 final class dev.weft.core/Overlay { // dev.weft.core/Overlay|null[0]
     constructor <init>(kotlin/String, dev.weft.core/Node, kotlin.collections/Map<kotlin/String, kotlin/Any?>, kotlin/Boolean) // dev.weft.core/Overlay.<init>|<init>(kotlin.String;dev.weft.core.Node;kotlin.collections.Map<kotlin.String,kotlin.Any?>;kotlin.Boolean){}[0]
 
@@ -1682,6 +1726,80 @@ final class dev.weft.core/Patch { // dev.weft.core/Patch|null[0]
 
 final class dev.weft.core/PatchException : dev.weft.core/WeftException { // dev.weft.core/PatchException|null[0]
     constructor <init>(kotlin/String) // dev.weft.core/PatchException.<init>|<init>(kotlin.String){}[0]
+}
+
+final class dev.weft.core/PaymentLink { // dev.weft.core/PaymentLink|null[0]
+    constructor <init>(dev.weft.core/Product, kotlin/String) // dev.weft.core/PaymentLink.<init>|<init>(dev.weft.core.Product;kotlin.String){}[0]
+
+    final val product // dev.weft.core/PaymentLink.product|{}product[0]
+        final fun <get-product>(): dev.weft.core/Product // dev.weft.core/PaymentLink.product.<get-product>|<get-product>(){}[0]
+    final val url // dev.weft.core/PaymentLink.url|{}url[0]
+        final fun <get-url>(): kotlin/String // dev.weft.core/PaymentLink.url.<get-url>|<get-url>(){}[0]
+
+    final fun component1(): dev.weft.core/Product // dev.weft.core/PaymentLink.component1|component1(){}[0]
+    final fun component2(): kotlin/String // dev.weft.core/PaymentLink.component2|component2(){}[0]
+    final fun copy(dev.weft.core/Product = ..., kotlin/String = ...): dev.weft.core/PaymentLink // dev.weft.core/PaymentLink.copy|copy(dev.weft.core.Product;kotlin.String){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // dev.weft.core/PaymentLink.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // dev.weft.core/PaymentLink.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // dev.weft.core/PaymentLink.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<dev.weft.core/PaymentLink> { // dev.weft.core/PaymentLink.$serializer|null[0]
+        final val descriptor // dev.weft.core/PaymentLink.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // dev.weft.core/PaymentLink.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // dev.weft.core/PaymentLink.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): dev.weft.core/PaymentLink // dev.weft.core/PaymentLink.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, dev.weft.core/PaymentLink) // dev.weft.core/PaymentLink.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;dev.weft.core.PaymentLink){}[0]
+    }
+
+    final object Companion { // dev.weft.core/PaymentLink.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<dev.weft.core/PaymentLink> // dev.weft.core/PaymentLink.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class dev.weft.core/PaymentLinks : dev.weft.core/Purchases { // dev.weft.core/PaymentLinks|null[0]
+    constructor <init>(kotlin.collections/List<dev.weft.core/PaymentLink>, kotlin/Function1<kotlin/String, kotlin/String> = ..., kotlin.coroutines/SuspendFunction0<kotlin.collections/List<dev.weft.core/Purchase>> = ..., kotlin.coroutines/SuspendFunction1<kotlin/String, kotlin/Unit>) // dev.weft.core/PaymentLinks.<init>|<init>(kotlin.collections.List<dev.weft.core.PaymentLink>;kotlin.Function1<kotlin.String,kotlin.String>;kotlin.coroutines.SuspendFunction0<kotlin.collections.List<dev.weft.core.Purchase>>;kotlin.coroutines.SuspendFunction1<kotlin.String,kotlin.Unit>){}[0]
+
+    final suspend fun buy(kotlin/String): dev.weft.core/Purchase // dev.weft.core/PaymentLinks.buy|buy(kotlin.String){}[0]
+    final suspend fun owned(): kotlin.collections/List<dev.weft.core/Purchase> // dev.weft.core/PaymentLinks.owned|owned(){}[0]
+    final suspend fun products(kotlin.collections/List<kotlin/String>): kotlin.collections/List<dev.weft.core/Product> // dev.weft.core/PaymentLinks.products|products(kotlin.collections.List<kotlin.String>){}[0]
+}
+
+final class dev.weft.core/PaymentSettings { // dev.weft.core/PaymentSettings|null[0]
+    constructor <init>(kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin.collections/List<kotlin/String> = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin.collections/List<dev.weft.core/PaymentLink> = ...) // dev.weft.core/PaymentSettings.<init>|<init>(kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.collections.List<kotlin.String>;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.collections.List<dev.weft.core.PaymentLink>){}[0]
+
+    final val products // dev.weft.core/PaymentSettings.products|{}products[0]
+        final fun <get-products>(): kotlin.collections/List<kotlin/String> // dev.weft.core/PaymentSettings.products.<get-products>|<get-products>(){}[0]
+    final val revenueCat // dev.weft.core/PaymentSettings.revenueCat|{}revenueCat[0]
+        final fun <get-revenueCat>(): kotlin.collections/Map<kotlin/String, kotlin/String> // dev.weft.core/PaymentSettings.revenueCat.<get-revenueCat>|<get-revenueCat>(){}[0]
+    final val stripe // dev.weft.core/PaymentSettings.stripe|{}stripe[0]
+        final fun <get-stripe>(): kotlin.collections/List<dev.weft.core/PaymentLink> // dev.weft.core/PaymentSettings.stripe.<get-stripe>|<get-stripe>(){}[0]
+    final val use // dev.weft.core/PaymentSettings.use|{}use[0]
+        final fun <get-use>(): kotlin.collections/Map<kotlin/String, kotlin/String> // dev.weft.core/PaymentSettings.use.<get-use>|<get-use>(){}[0]
+
+    final fun component1(): kotlin.collections/Map<kotlin/String, kotlin/String> // dev.weft.core/PaymentSettings.component1|component1(){}[0]
+    final fun component2(): kotlin.collections/List<kotlin/String> // dev.weft.core/PaymentSettings.component2|component2(){}[0]
+    final fun component3(): kotlin.collections/Map<kotlin/String, kotlin/String> // dev.weft.core/PaymentSettings.component3|component3(){}[0]
+    final fun component4(): kotlin.collections/List<dev.weft.core/PaymentLink> // dev.weft.core/PaymentSettings.component4|component4(){}[0]
+    final fun copy(kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin.collections/List<kotlin/String> = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin.collections/List<dev.weft.core/PaymentLink> = ...): dev.weft.core/PaymentSettings // dev.weft.core/PaymentSettings.copy|copy(kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.collections.List<kotlin.String>;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.collections.List<dev.weft.core.PaymentLink>){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // dev.weft.core/PaymentSettings.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // dev.weft.core/PaymentSettings.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // dev.weft.core/PaymentSettings.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<dev.weft.core/PaymentSettings> { // dev.weft.core/PaymentSettings.$serializer|null[0]
+        final val descriptor // dev.weft.core/PaymentSettings.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // dev.weft.core/PaymentSettings.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // dev.weft.core/PaymentSettings.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): dev.weft.core/PaymentSettings // dev.weft.core/PaymentSettings.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, dev.weft.core/PaymentSettings) // dev.weft.core/PaymentSettings.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;dev.weft.core.PaymentSettings){}[0]
+    }
+
+    final object Companion { // dev.weft.core/PaymentSettings.Companion|null[0]
+        final val $childSerializers // dev.weft.core/PaymentSettings.Companion.$childSerializers|{}$childSerializers[0]
+
+        final fun serializer(): kotlinx.serialization/KSerializer<dev.weft.core/PaymentSettings> // dev.weft.core/PaymentSettings.Companion.serializer|serializer(){}[0]
+    }
 }
 
 final class dev.weft.core/PendingFile { // dev.weft.core/PendingFile|null[0]
@@ -1880,6 +1998,44 @@ final class dev.weft.core/ProblemReporter { // dev.weft.core/ProblemReporter|nul
     final fun report(dev.weft.core/Problem) // dev.weft.core/ProblemReporter.report|report(dev.weft.core.Problem){}[0]
 }
 
+final class dev.weft.core/Product { // dev.weft.core/Product|null[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin/String, kotlin/String = ..., kotlin/Boolean = ...) // dev.weft.core/Product.<init>|<init>(kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.Boolean){}[0]
+
+    final val description // dev.weft.core/Product.description|{}description[0]
+        final fun <get-description>(): kotlin/String // dev.weft.core/Product.description.<get-description>|<get-description>(){}[0]
+    final val id // dev.weft.core/Product.id|{}id[0]
+        final fun <get-id>(): kotlin/String // dev.weft.core/Product.id.<get-id>|<get-id>(){}[0]
+    final val price // dev.weft.core/Product.price|{}price[0]
+        final fun <get-price>(): kotlin/String // dev.weft.core/Product.price.<get-price>|<get-price>(){}[0]
+    final val subscription // dev.weft.core/Product.subscription|{}subscription[0]
+        final fun <get-subscription>(): kotlin/Boolean // dev.weft.core/Product.subscription.<get-subscription>|<get-subscription>(){}[0]
+    final val title // dev.weft.core/Product.title|{}title[0]
+        final fun <get-title>(): kotlin/String // dev.weft.core/Product.title.<get-title>|<get-title>(){}[0]
+
+    final fun component1(): kotlin/String // dev.weft.core/Product.component1|component1(){}[0]
+    final fun component2(): kotlin/String // dev.weft.core/Product.component2|component2(){}[0]
+    final fun component3(): kotlin/String // dev.weft.core/Product.component3|component3(){}[0]
+    final fun component4(): kotlin/String // dev.weft.core/Product.component4|component4(){}[0]
+    final fun component5(): kotlin/Boolean // dev.weft.core/Product.component5|component5(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/Boolean = ...): dev.weft.core/Product // dev.weft.core/Product.copy|copy(kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.Boolean){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // dev.weft.core/Product.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // dev.weft.core/Product.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // dev.weft.core/Product.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<dev.weft.core/Product> { // dev.weft.core/Product.$serializer|null[0]
+        final val descriptor // dev.weft.core/Product.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // dev.weft.core/Product.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // dev.weft.core/Product.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): dev.weft.core/Product // dev.weft.core/Product.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, dev.weft.core/Product) // dev.weft.core/Product.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;dev.weft.core.Product){}[0]
+    }
+
+    final object Companion { // dev.weft.core/Product.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<dev.weft.core/Product> // dev.weft.core/Product.Companion.serializer|serializer(){}[0]
+    }
+}
+
 final class dev.weft.core/PropSpec { // dev.weft.core/PropSpec|null[0]
     constructor <init>(kotlin/String, kotlin/String, kotlin/Boolean, kotlin.collections/List<kotlin/String> = ...) // dev.weft.core/PropSpec.<init>|<init>(kotlin.String;kotlin.String;kotlin.Boolean;kotlin.collections.List<kotlin.String>){}[0]
 
@@ -1900,6 +2056,37 @@ final class dev.weft.core/PropSpec { // dev.weft.core/PropSpec|null[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // dev.weft.core/PropSpec.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // dev.weft.core/PropSpec.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // dev.weft.core/PropSpec.toString|toString(){}[0]
+}
+
+final class dev.weft.core/Purchase { // dev.weft.core/Purchase|null[0]
+    constructor <init>(kotlin/String, dev.weft.core/Purchase.Status, kotlin/String = ...) // dev.weft.core/Purchase.<init>|<init>(kotlin.String;dev.weft.core.Purchase.Status;kotlin.String){}[0]
+
+    final val product // dev.weft.core/Purchase.product|{}product[0]
+        final fun <get-product>(): kotlin/String // dev.weft.core/Purchase.product.<get-product>|<get-product>(){}[0]
+    final val status // dev.weft.core/Purchase.status|{}status[0]
+        final fun <get-status>(): dev.weft.core/Purchase.Status // dev.weft.core/Purchase.status.<get-status>|<get-status>(){}[0]
+    final val token // dev.weft.core/Purchase.token|{}token[0]
+        final fun <get-token>(): kotlin/String // dev.weft.core/Purchase.token.<get-token>|<get-token>(){}[0]
+
+    final fun component1(): kotlin/String // dev.weft.core/Purchase.component1|component1(){}[0]
+    final fun component2(): dev.weft.core/Purchase.Status // dev.weft.core/Purchase.component2|component2(){}[0]
+    final fun component3(): kotlin/String // dev.weft.core/Purchase.component3|component3(){}[0]
+    final fun copy(kotlin/String = ..., dev.weft.core/Purchase.Status = ..., kotlin/String = ...): dev.weft.core/Purchase // dev.weft.core/Purchase.copy|copy(kotlin.String;dev.weft.core.Purchase.Status;kotlin.String){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // dev.weft.core/Purchase.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // dev.weft.core/Purchase.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // dev.weft.core/Purchase.toString|toString(){}[0]
+
+    final enum class Status : kotlin/Enum<dev.weft.core/Purchase.Status> { // dev.weft.core/Purchase.Status|null[0]
+        enum entry Bought // dev.weft.core/Purchase.Status.Bought|null[0]
+        enum entry Cancelled // dev.weft.core/Purchase.Status.Cancelled|null[0]
+        enum entry Pending // dev.weft.core/Purchase.Status.Pending|null[0]
+
+        final val entries // dev.weft.core/Purchase.Status.entries|#static{}entries[0]
+            final fun <get-entries>(): kotlin.enums/EnumEntries<dev.weft.core/Purchase.Status> // dev.weft.core/Purchase.Status.entries.<get-entries>|<get-entries>#static(){}[0]
+
+        final fun valueOf(kotlin/String): dev.weft.core/Purchase.Status // dev.weft.core/Purchase.Status.valueOf|valueOf#static(kotlin.String){}[0]
+        final fun values(): kotlin/Array<dev.weft.core/Purchase.Status> // dev.weft.core/Purchase.Status.values|values#static(){}[0]
+    }
 }
 
 final class dev.weft.core/QrCode { // dev.weft.core/QrCode|null[0]
@@ -2038,6 +2225,59 @@ final class dev.weft.core/SafePattern { // dev.weft.core/SafePattern|null[0]
             final fun <get-MAX_TEXT>(): kotlin/Int // dev.weft.core/SafePattern.Companion.MAX_TEXT.<get-MAX_TEXT>|<get-MAX_TEXT>(){}[0]
 
         final fun of(kotlin/String): dev.weft.core/SafePattern // dev.weft.core/SafePattern.Companion.of|of(kotlin.String){}[0]
+    }
+}
+
+final class dev.weft.core/ScheduledTask { // dev.weft.core/ScheduledTask|null[0]
+    constructor <init>(kotlin/String, kotlin/Long, kotlin/String = ..., kotlin/String = ..., kotlin/Long? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ...) // dev.weft.core/ScheduledTask.<init>|<init>(kotlin.String;kotlin.Long;kotlin.String;kotlin.String;kotlin.Long?;kotlin.String?;kotlin.String?;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean){}[0]
+
+    final val at // dev.weft.core/ScheduledTask.at|{}at[0]
+        final fun <get-at>(): kotlin/Long // dev.weft.core/ScheduledTask.at.<get-at>|<get-at>(){}[0]
+    final val charging // dev.weft.core/ScheduledTask.charging|{}charging[0]
+        final fun <get-charging>(): kotlin/Boolean // dev.weft.core/ScheduledTask.charging.<get-charging>|<get-charging>(){}[0]
+    final val everyMs // dev.weft.core/ScheduledTask.everyMs|{}everyMs[0]
+        final fun <get-everyMs>(): kotlin/Long? // dev.weft.core/ScheduledTask.everyMs.<get-everyMs>|<get-everyMs>(){}[0]
+    final val exact // dev.weft.core/ScheduledTask.exact|{}exact[0]
+        final fun <get-exact>(): kotlin/Boolean // dev.weft.core/ScheduledTask.exact.<get-exact>|<get-exact>(){}[0]
+    final val id // dev.weft.core/ScheduledTask.id|{}id[0]
+        final fun <get-id>(): kotlin/String // dev.weft.core/ScheduledTask.id.<get-id>|<get-id>(){}[0]
+    final val network // dev.weft.core/ScheduledTask.network|{}network[0]
+        final fun <get-network>(): kotlin/Boolean // dev.weft.core/ScheduledTask.network.<get-network>|<get-network>(){}[0]
+    final val route // dev.weft.core/ScheduledTask.route|{}route[0]
+        final fun <get-route>(): kotlin/String? // dev.weft.core/ScheduledTask.route.<get-route>|<get-route>(){}[0]
+    final val text // dev.weft.core/ScheduledTask.text|{}text[0]
+        final fun <get-text>(): kotlin/String // dev.weft.core/ScheduledTask.text.<get-text>|<get-text>(){}[0]
+    final val title // dev.weft.core/ScheduledTask.title|{}title[0]
+        final fun <get-title>(): kotlin/String // dev.weft.core/ScheduledTask.title.<get-title>|<get-title>(){}[0]
+    final val work // dev.weft.core/ScheduledTask.work|{}work[0]
+        final fun <get-work>(): kotlin/String? // dev.weft.core/ScheduledTask.work.<get-work>|<get-work>(){}[0]
+
+    final fun component1(): kotlin/String // dev.weft.core/ScheduledTask.component1|component1(){}[0]
+    final fun component10(): kotlin/Boolean // dev.weft.core/ScheduledTask.component10|component10(){}[0]
+    final fun component2(): kotlin/Long // dev.weft.core/ScheduledTask.component2|component2(){}[0]
+    final fun component3(): kotlin/String // dev.weft.core/ScheduledTask.component3|component3(){}[0]
+    final fun component4(): kotlin/String // dev.weft.core/ScheduledTask.component4|component4(){}[0]
+    final fun component5(): kotlin/Long? // dev.weft.core/ScheduledTask.component5|component5(){}[0]
+    final fun component6(): kotlin/String? // dev.weft.core/ScheduledTask.component6|component6(){}[0]
+    final fun component7(): kotlin/String? // dev.weft.core/ScheduledTask.component7|component7(){}[0]
+    final fun component8(): kotlin/Boolean // dev.weft.core/ScheduledTask.component8|component8(){}[0]
+    final fun component9(): kotlin/Boolean // dev.weft.core/ScheduledTask.component9|component9(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/Long = ..., kotlin/String = ..., kotlin/String = ..., kotlin/Long? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ...): dev.weft.core/ScheduledTask // dev.weft.core/ScheduledTask.copy|copy(kotlin.String;kotlin.Long;kotlin.String;kotlin.String;kotlin.Long?;kotlin.String?;kotlin.String?;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // dev.weft.core/ScheduledTask.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // dev.weft.core/ScheduledTask.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // dev.weft.core/ScheduledTask.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<dev.weft.core/ScheduledTask> { // dev.weft.core/ScheduledTask.$serializer|null[0]
+        final val descriptor // dev.weft.core/ScheduledTask.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // dev.weft.core/ScheduledTask.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // dev.weft.core/ScheduledTask.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): dev.weft.core/ScheduledTask // dev.weft.core/ScheduledTask.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, dev.weft.core/ScheduledTask) // dev.weft.core/ScheduledTask.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;dev.weft.core.ScheduledTask){}[0]
+    }
+
+    final object Companion { // dev.weft.core/ScheduledTask.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<dev.weft.core/ScheduledTask> // dev.weft.core/ScheduledTask.Companion.serializer|serializer(){}[0]
     }
 }
 
@@ -2203,10 +2443,12 @@ final class dev.weft.core/TemplatePart { // dev.weft.core/TemplatePart|null[0]
 }
 
 final class dev.weft.core/ThemeSpec { // dev.weft.core/ThemeSpec|null[0]
-    constructor <init>(kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin.collections/Map<kotlin/String, kotlin/Float> = ..., kotlin.collections/Map<kotlin/String, kotlin/Float> = ..., kotlin/Float = ...) // dev.weft.core/ThemeSpec.<init>|<init>(kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.collections.Map<kotlin.String,kotlin.Float>;kotlin.collections.Map<kotlin.String,kotlin.Float>;kotlin.Float){}[0]
+    constructor <init>(kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin.collections/Map<kotlin/String, kotlin/Float> = ..., kotlin.collections/Map<kotlin/String, kotlin/Float> = ..., kotlin/Float = ..., kotlin/Boolean = ...) // dev.weft.core/ThemeSpec.<init>|<init>(kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.collections.Map<kotlin.String,kotlin.Float>;kotlin.collections.Map<kotlin.String,kotlin.Float>;kotlin.Float;kotlin.Boolean){}[0]
 
     final val dark // dev.weft.core/ThemeSpec.dark|{}dark[0]
         final fun <get-dark>(): kotlin.collections/Map<kotlin/String, kotlin/String> // dev.weft.core/ThemeSpec.dark.<get-dark>|<get-dark>(){}[0]
+    final val dynamic // dev.weft.core/ThemeSpec.dynamic|{}dynamic[0]
+        final fun <get-dynamic>(): kotlin/Boolean // dev.weft.core/ThemeSpec.dynamic.<get-dynamic>|<get-dynamic>(){}[0]
     final val fontScale // dev.weft.core/ThemeSpec.fontScale|{}fontScale[0]
         final fun <get-fontScale>(): kotlin/Float // dev.weft.core/ThemeSpec.fontScale.<get-fontScale>|<get-fontScale>(){}[0]
     final val light // dev.weft.core/ThemeSpec.light|{}light[0]
@@ -2221,7 +2463,8 @@ final class dev.weft.core/ThemeSpec { // dev.weft.core/ThemeSpec|null[0]
     final fun component3(): kotlin.collections/Map<kotlin/String, kotlin/Float> // dev.weft.core/ThemeSpec.component3|component3(){}[0]
     final fun component4(): kotlin.collections/Map<kotlin/String, kotlin/Float> // dev.weft.core/ThemeSpec.component4|component4(){}[0]
     final fun component5(): kotlin/Float // dev.weft.core/ThemeSpec.component5|component5(){}[0]
-    final fun copy(kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin.collections/Map<kotlin/String, kotlin/Float> = ..., kotlin.collections/Map<kotlin/String, kotlin/Float> = ..., kotlin/Float = ...): dev.weft.core/ThemeSpec // dev.weft.core/ThemeSpec.copy|copy(kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.collections.Map<kotlin.String,kotlin.Float>;kotlin.collections.Map<kotlin.String,kotlin.Float>;kotlin.Float){}[0]
+    final fun component6(): kotlin/Boolean // dev.weft.core/ThemeSpec.component6|component6(){}[0]
+    final fun copy(kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin.collections/Map<kotlin/String, kotlin/Float> = ..., kotlin.collections/Map<kotlin/String, kotlin/Float> = ..., kotlin/Float = ..., kotlin/Boolean = ...): dev.weft.core/ThemeSpec // dev.weft.core/ThemeSpec.copy|copy(kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.collections.Map<kotlin.String,kotlin.Float>;kotlin.collections.Map<kotlin.String,kotlin.Float>;kotlin.Float;kotlin.Boolean){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // dev.weft.core/ThemeSpec.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // dev.weft.core/ThemeSpec.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // dev.weft.core/ThemeSpec.toString|toString(){}[0]
@@ -2492,7 +2735,7 @@ final class dev.weft.core/Watcher { // dev.weft.core/Watcher|null[0]
 }
 
 final class dev.weft.core/WeftConfig { // dev.weft.core/WeftConfig|null[0]
-    constructor <init>(dev.weft.core/Transport = ..., dev.weft.core/Storage = ..., dev.weft.core/HostBridge = ..., kotlin/String? = ..., dev.weft.core/Policy = ..., dev.weft.core/Limits = ..., dev.weft.core/FunctionRegistry = ..., kotlin.collections/Map<kotlin/String, dev.weft.core/ActionHandler> = ..., kotlin/String = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin.collections/Map<kotlin/String, kotlin/Any?> = ..., kotlin/String = ..., kotlin/Function1<dev.weft.core/AnalyticsEvent, kotlin/Unit> = ..., kotlin/Function1<dev.weft.core/Problem, kotlin/Unit> = ..., dev.weft.core/Recorder? = ..., kotlin/Function0<kotlin/Long> = ..., kotlin/Function1<dev.weft.core/ShownScreen?, kotlin/Unit> = ...) // dev.weft.core/WeftConfig.<init>|<init>(dev.weft.core.Transport;dev.weft.core.Storage;dev.weft.core.HostBridge;kotlin.String?;dev.weft.core.Policy;dev.weft.core.Limits;dev.weft.core.FunctionRegistry;kotlin.collections.Map<kotlin.String,dev.weft.core.ActionHandler>;kotlin.String;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.collections.Map<kotlin.String,kotlin.Any?>;kotlin.String;kotlin.Function1<dev.weft.core.AnalyticsEvent,kotlin.Unit>;kotlin.Function1<dev.weft.core.Problem,kotlin.Unit>;dev.weft.core.Recorder?;kotlin.Function0<kotlin.Long>;kotlin.Function1<dev.weft.core.ShownScreen?,kotlin.Unit>){}[0]
+    constructor <init>(dev.weft.core/Transport = ..., dev.weft.core/Storage = ..., dev.weft.core/HostBridge = ..., kotlin/String? = ..., dev.weft.core/Policy = ..., dev.weft.core/Limits = ..., dev.weft.core/FunctionRegistry = ..., kotlin.collections/Map<kotlin/String, dev.weft.core/ActionHandler> = ..., kotlin/String = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin.collections/Map<kotlin/String, kotlin/Any?> = ..., kotlin/String = ..., kotlin/Function1<dev.weft.core/AnalyticsEvent, kotlin/Unit> = ..., kotlin/Function1<dev.weft.core/Problem, kotlin/Unit> = ..., dev.weft.core/Recorder? = ..., kotlin/Function0<kotlin/Long> = ..., kotlin/Function1<dev.weft.core/ShownScreen?, kotlin/Unit> = ..., dev.weft.core/DeviceServices = ...) // dev.weft.core/WeftConfig.<init>|<init>(dev.weft.core.Transport;dev.weft.core.Storage;dev.weft.core.HostBridge;kotlin.String?;dev.weft.core.Policy;dev.weft.core.Limits;dev.weft.core.FunctionRegistry;kotlin.collections.Map<kotlin.String,dev.weft.core.ActionHandler>;kotlin.String;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.collections.Map<kotlin.String,kotlin.Any?>;kotlin.String;kotlin.Function1<dev.weft.core.AnalyticsEvent,kotlin.Unit>;kotlin.Function1<dev.weft.core.Problem,kotlin.Unit>;dev.weft.core.Recorder?;kotlin.Function0<kotlin.Long>;kotlin.Function1<dev.weft.core.ShownScreen?,kotlin.Unit>;dev.weft.core.DeviceServices){}[0]
 
     final val actions // dev.weft.core/WeftConfig.actions|{}actions[0]
         final fun <get-actions>(): kotlin.collections/Map<kotlin/String, dev.weft.core/ActionHandler> // dev.weft.core/WeftConfig.actions.<get-actions>|<get-actions>(){}[0]
@@ -2506,6 +2749,8 @@ final class dev.weft.core/WeftConfig { // dev.weft.core/WeftConfig|null[0]
         final fun <get-clock>(): kotlin/Function0<kotlin/Long> // dev.weft.core/WeftConfig.clock.<get-clock>|<get-clock>(){}[0]
     final val currentLocale // dev.weft.core/WeftConfig.currentLocale|{}currentLocale[0]
         final fun <get-currentLocale>(): kotlinx.coroutines.flow/StateFlow<kotlin/String> // dev.weft.core/WeftConfig.currentLocale.<get-currentLocale>|<get-currentLocale>(){}[0]
+    final val device // dev.weft.core/WeftConfig.device|{}device[0]
+        final fun <get-device>(): dev.weft.core/DeviceServices // dev.weft.core/WeftConfig.device.<get-device>|<get-device>(){}[0]
     final val env // dev.weft.core/WeftConfig.env|{}env[0]
         final fun <get-env>(): kotlin.collections/Map<kotlin/String, kotlin/Any?> // dev.weft.core/WeftConfig.env.<get-env>|<get-env>(){}[0]
     final val experimentOverrides // dev.weft.core/WeftConfig.experimentOverrides|{}experimentOverrides[0]
@@ -2671,6 +2916,14 @@ final class dev.weft.core/AppleStorage : dev.weft.core/Storage { // dev.weft.cor
 
     final suspend fun read(kotlin/String): kotlin/String? // dev.weft.core/AppleStorage.read|read(kotlin.String){}[0]
     final suspend fun write(kotlin/String, kotlin/String?) // dev.weft.core/AppleStorage.write|write(kotlin.String;kotlin.String?){}[0]
+}
+
+// Targets: [ios]
+final class dev.weft.core/KeychainStorage : dev.weft.core/Storage { // dev.weft.core/KeychainStorage|null[0]
+    constructor <init>(kotlin/String = ...) // dev.weft.core/KeychainStorage.<init>|<init>(kotlin.String){}[0]
+
+    final suspend fun read(kotlin/String): kotlin/String? // dev.weft.core/KeychainStorage.read|read(kotlin.String){}[0]
+    final suspend fun write(kotlin/String, kotlin/String?) // dev.weft.core/KeychainStorage.write|write(kotlin.String;kotlin.String?){}[0]
 }
 
 // Targets: [js, wasmJs]
