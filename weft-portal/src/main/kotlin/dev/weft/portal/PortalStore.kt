@@ -5,6 +5,7 @@ import dev.weft.postgres.PostgresScreenStore
 import dev.weft.server.*
 import kotlinx.coroutines.*
 import java.sql.*
+import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import javax.sql.DataSource
 
@@ -35,6 +36,8 @@ public interface PortalStore {
 
     public suspend fun savePicture(app: String, name: String, bytes: ByteArray)
     public suspend fun picture(app: String, name: String): ByteArray?
+    /** The names of all pictures of [app], newest first. */
+    public suspend fun pictures(app: String): List<String>
 }
 
 /** Forgets everything when the server stops. */
@@ -42,7 +45,7 @@ public class MemoryPortalStore : PortalStore {
     override val screens: ScreenStore = MemoryScreenStore()
     private val records = ConcurrentHashMap<Pair<String, String>, PortalStore.Record>()
     private val counts = ConcurrentHashMap<List<String>, Long>()
-    private val pictures = ConcurrentHashMap<Pair<String, String>, ByteArray>()
+    private val pictures = Collections.synchronizedMap(LinkedHashMap<Pair<String, String>, ByteArray>())
 
     override suspend fun get(kind: String, id: String): PortalStore.Record? = records[kind to id]
     override suspend fun all(kind: String): List<PortalStore.Record> = records.filterKeys { it.first == kind }.values.sortedBy { it.id }
@@ -62,6 +65,7 @@ public class MemoryPortalStore : PortalStore {
     override suspend fun entries(app: String, after: Long, since: Long): List<WorkspaceStore.Entry> = synchronized(added) { added[app].orEmpty().filter { it.entry.id > after && it.at >= since }.map { it.entry } }
     override suspend fun savePicture(app: String, name: String, bytes: ByteArray) { pictures[app to name] = bytes }
     override suspend fun picture(app: String, name: String): ByteArray? = pictures[app to name]
+    override suspend fun pictures(app: String): List<String> = synchronized(pictures) { pictures.keys.filter { it.first == app }.map { it.second } }.asReversed()
 }
 
 /** Keeps everything in PostgreSQL. [source] should be a connection pool. Call [createTables] once, or run [SCHEMA] with your own migration tool. */
@@ -98,8 +102,9 @@ public class PostgresPortalStore(private val source: DataSource, private val dis
     }
     override suspend fun entries(app: String, after: Long, since: Long): List<WorkspaceStore.Entry> =
         run { select("SELECT id, source, data FROM weft_entries WHERE app = ? AND id > ? AND at >= ? ORDER BY id", app, after, since) { WorkspaceStore.Entry(getLong(1), getString(2), getString(3)) } }
-    override suspend fun savePicture(app: String, name: String, bytes: ByteArray) { run { update("INSERT INTO weft_pictures (app, name, bytes) VALUES (?, ?, ?) ON CONFLICT DO NOTHING", app, name, bytes) } }
+    override suspend fun savePicture(app: String, name: String, bytes: ByteArray) { run { update("INSERT INTO weft_pictures (app, name, bytes, at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING", app, name, bytes, System.currentTimeMillis()) } }
     override suspend fun picture(app: String, name: String): ByteArray? = run { select("SELECT bytes FROM weft_pictures WHERE app = ? AND name = ?", app, name) { getBytes(1) }.singleOrNull() }
+    override suspend fun pictures(app: String): List<String> = run { select("SELECT name FROM weft_pictures WHERE app = ? ORDER BY at DESC, name", app) { getString(1) } }
 
     private fun ResultSet.record() = PortalStore.Record(getString(1), getLong(2), getString(3))
     private suspend fun <T> run(work: Connection.() -> T): T = withContext(dispatcher) {
@@ -121,6 +126,7 @@ CREATE TABLE IF NOT EXISTS weft_counts (app text, day text, name text, screen te
 CREATE TABLE IF NOT EXISTS weft_entries (id bigserial PRIMARY KEY, app text NOT NULL, source text NOT NULL, at bigint NOT NULL, events integer NOT NULL, data text NOT NULL);
 CREATE INDEX IF NOT EXISTS weft_entries_app ON weft_entries (app, id);
 CREATE TABLE IF NOT EXISTS weft_pictures (app text, name text, bytes bytea NOT NULL, PRIMARY KEY (app, name));
+ALTER TABLE weft_pictures ADD COLUMN IF NOT EXISTS at bigint NOT NULL DEFAULT 0;
 """
     }
 }

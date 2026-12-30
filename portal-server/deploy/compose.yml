@@ -25,6 +25,7 @@ services:
       AI_URL: ${AI_URL:-}
       AI_MODEL: ${AI_MODEL:-}
       AI_KEY: ${AI_KEY:-}
+      PORTAL_SECRET: ${PORTAL_SECRET:-}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
   web:

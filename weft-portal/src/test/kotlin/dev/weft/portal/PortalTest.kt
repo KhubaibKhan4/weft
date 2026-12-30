@@ -1,5 +1,7 @@
 package dev.weft.portal
 
+import dev.weft.core.PaymentSettings
+import dev.weft.core.WeftJson
 import dev.weft.core.Document
 import dev.weft.core.ProblemReport
 import dev.weft.ktor.PortalClient
@@ -35,8 +37,8 @@ class PortalTest {
         }
         suspend fun version(app: String, id: String) = dash(app, HttpMethod.Get, "screens/$id")["version"]
     }
-    private fun with(store: PortalStore = MemoryPortalStore(), open: Boolean = false, google: GoogleSignIn? = null, test: suspend ApplicationTestBuilder.(Portal, () -> Person) -> Unit) = testApplication {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default); val portal = Portal(store, "http://localhost", scope, "CODE", open, clock = { now }, hashRounds = 1_000, google = google)
+    private fun with(store: PortalStore = MemoryPortalStore(), open: Boolean = false, google: GoogleSignIn? = null, secret: String? = null, url: String = "http://localhost", test: suspend ApplicationTestBuilder.(Portal, () -> Person) -> Unit) = testApplication {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default); val portal = Portal(store, url, scope, "CODE", open, clock = { now }, hashRounds = 1_000, google = google, secret = secret)
         routing { weftPortal(portal) }
         try { test(portal) { Person(createClient { followRedirects = false }) } } finally { scope.cancel() }
     }
@@ -206,6 +208,10 @@ class PortalTest {
         here.post("sign-out-everywhere"); here.get("apps"); phone.get("apps", 401); phone.post("sign-in", """{"email":"ann@example.com","password":"a long password"}""")
     }
 
+    @Test fun picturesAreListedByProjectNewestFirst() = kotlinx.coroutines.runBlocking {
+        val store = MemoryPortalStore(); store.savePicture("tea", "a.png", byteArrayOf(1)); store.savePicture("books", "c.png", byteArrayOf(3)); store.savePicture("tea", "b.png", byteArrayOf(2))
+        assertEquals(listOf("b.png", "a.png"), store.pictures("tea")); assertEquals(listOf("c.png"), store.pictures("books")); assertEquals(emptyList(), store.pictures("none"))
+    }
     @Test fun everyComponentHasPictures() = with { _, _ ->
         val http = createClient { }
         suspend fun get(name: String) = http.get("/pictures/$name")
@@ -218,7 +224,7 @@ class PortalTest {
     @Test fun everyTemplateAndPlatformHasPictures() = with { _, _ ->
         val http = createClient { }
         val page = http.get("/templates.js").bodyAsText(); val templates = Regex("""\{ id: "([a-z-]+)", name:""").findAll(page).map { it.groupValues[1] }.toList()
-        assertEquals(9, templates.size)
+        assertEquals(15, templates.size)
         val names = templates.flatMap { t -> listOf("t-$t.webp", "t-$t-dark.webp", "t-$t.gif", "t-$t-dark.gif") } + listOf("android", "ios", "desktop", "web").flatMap { listOf("p-$it.webp", "p-$it.gif", "p-$it-charts.webp") }
         for (name in names) assertEquals(200, http.get("/pictures/$name").status.value, name)
     }
@@ -373,6 +379,71 @@ class PortalTest {
         ann.dash(app, HttpMethod.Put, "screens/home/draft", buildJsonObject { put("text", text("Newer")); put("version", 1) }.toString()); wait("Newer")
         ann.dash(app, HttpMethod.Delete, "screens/home/draft", """{"version":2}"""); wait("Old"); job.cancel(); scope.cancel()
         ann.post("apps/$app/testers", """{"name":"Phone"}"""); assertEquals(0, ann.get("apps/$app")["testers"]!!.jsonArray.size)
+    }
+
+    @Test fun aDesignSystemReachesScreensAsDrafts() = with { _, new ->
+        val ann = new().first(); val app = ann.app(); val eve = new().join(ann, app, "Viewer", "eve"); val theme = """{"light":{"primary":"#0B6E4F"},"dark":{"primary":"#7FDBB6"},"radius":{"medium":14},"dynamic":true}"""
+        suspend fun save(json: String, status: Int = 200, who: Person = ann) = who.ask(status, HttpMethod.Put, "apps/$app/design", """{"name":"Fern","theme":$json}""")
+        assertNull(ann.get("apps/$app/design")["design"]); ann.post("apps/$app/design/apply", """{"screens":["home"]}""", 409); save(theme, 403, eve); save(theme); assertEquals("Fern", eve.get("apps/$app/design")["design"]!!.jsonObject["name"]!!.jsonPrimitive.content)
+        for (bad in listOf("""{"light":{"primary":"red"}}""", """{"light":{"a b":"#000000"}}""", """{"radius":{"medium":900}}""", """{"fontScale":9}""", """{"light":7}""", "7")) save(bad, 422)
+        ann.release(app, "home", """{"schema":1,"id":"home","theme":{"light":{"primary":"#FF0000","brandTeal":"#008080"}},"root":{"type":"text","props":{"text":"Hi","color":"brandTeal"}}}""")
+        val done = ann.post("apps/$app/design/apply", """{"screens":["home","none"]}"""); assertEquals(listOf("home"), done["changed"]!!.jsonArray.map { it.jsonPrimitive.content })
+        val s = ann.dash(app, HttpMethod.Get, "screens/home"); assertFalse("0B6E4F" in s["liveText"]!!.jsonPrimitive.content, "people see it only after a release")
+        val t = Document.decode(s["draft"]!!.jsonObject["text"]!!.jsonPrimitive.content).theme!!; assertEquals("#0B6E4F", t.light["primary"]); assertEquals("#008080", t.light["brandTeal"]); assertTrue(t.dynamic)
+        assertEquals(0, ann.post("apps/$app/design/apply", """{"screens":["home"]}""")["changed"]!!.jsonArray.size); eve.post("apps/$app/design/apply", """{"screens":["home"]}""", 403)
+    }
+
+    @Test fun keysOfAiServicesStaySecret() {
+        val store = MemoryPortalStore(); val secret = "s".repeat(40); val body = """{"provider":"Claude","model":"claude-opus-5-6","key":"my-very-secret-key"}"""
+        with(store, secret = secret) { portal, new ->
+            val ann = new().first(); val app = ann.app(); val bo = new().join(ann, app, "Releaser", "bo"); bo.ask(403, HttpMethod.Put, "apps/$app/ai", body); ann.ask(422, HttpMethod.Put, "apps/$app/ai", """{"provider":"Claude","model":"m"}"""); ann.ask(200, HttpMethod.Put, "apps/$app/ai", body)
+            assertFalse("very-secret" in store.get("ai", app)!!.data); assertFalse("very-secret" in ann.get("apps/$app/ai").toString()); assertEquals("true", ann.get("apps/$app/ai")["works"].toString()); assertNotNull(portal.writer(app)); assertContains(ann.dash(app, HttpMethod.Get, "workspace").toString(), "\"aiChanges\":true")
+            // The saved key belongs to one service. It must not be sent to an address someone types later.
+            ann.ask(200, HttpMethod.Put, "apps/$app/ai", body); assertEquals("", portal.aiFrom(portal.app(app)!!, Json.parseToJsonElement("""{"provider":"Compatible","model":"m","address":"http://localhost:1/v1"}""").jsonObject, portal.accounts.find("ann@example.com")!!).second)
+            assertNull(Vault("t".repeat(40)).open(Json.parseToJsonElement(store.get("ai", app)!!.data).jsonObject["key"]!!.jsonPrimitive.content, "ai/$app")); assertNull(Vault(secret).open(Json.parseToJsonElement(store.get("ai", app)!!.data).jsonObject["key"]!!.jsonPrimitive.content, "ai/other"))
+            ann.ask(200, HttpMethod.Delete, "apps/$app/ai"); assertNull(portal.writer(app))
+        }
+        with { _, new -> val ann = new().first(); ann.ask(409, HttpMethod.Put, "apps/${ann.app()}/ai", body) }
+        with(url = "https://weft.test", secret = secret) { portal, _ -> for (a in listOf("http://openrouter.ai/v1", "https://localhost/v1", "https://127.0.0.1/v1", "https://10.0.0.1/v1", "https://169.254.169.254/latest", "https://[::1]/v1", "https://[fd00::1]/v1", "https://user@example.com/", "nonsense")) assertFailsWith<Refused>(a) { portal.reachable(a) } }
+    }
+
+    @Test fun aProjectIsSketchedFromWhatPeopleSee() {
+        val d = Document.decode("""{"id":"home","state":{"name":"Ann"},"root":{"type":"column","children":[
+            {"type":"text","props":{"text":"Hello {{name}}","style":"headlineSmall"}},{"type":"text","props":{"text":"{{upper(name)}}"}},{"type":"text","if":"name == 'x'","props":{"text":"Secret"}},
+            {"type":"card","children":[{"type":"listItem","repeat":{"items":"all"},"props":{"title":"{{item.t}}"}}]},{"type":"bottomBar","props":{"bind":"tab","items":[{"label":"A"},{"label":"B"}]}}]}}""")
+        assertEquals("""[{"k":"title","t":"Hello Ann"},{"k":"text"},{"k":"card","c":[{"k":"item"},{"k":"item"}]},{"k":"tabs","c":[{"k":"tab"},{"k":"tab"}]}]""", Sketch(d).draw().toString())
+        val many = Document.decode("""{"id":"home","root":{"type":"column","children":[${List(200) { """{"type":"text","props":{"text":"$it"}}""" }.joinToString()}]}}"""); assertTrue(Sketch(many).draw().size <= 28)
+    }
+
+    @Test fun paymentSettingsReachTheAppAndHoldNoSecrets() = with { _, new ->
+        val ann = new().first(); val app = ann.post("apps", """{"name":"Shop","platforms":["web","android"]}""")["id"]!!.jsonPrimitive.content; val bo = new().join(ann, app, "Releaser", "bo")
+        assertEquals("""["android","web"]""", ann.get("apps/$app")["platforms"].toString()); ann.post("apps", """{"name":"X","platforms":["fridge"]}""", 422)
+        suspend fun save(json: String, status: Int = 422, who: Person = ann) = who.ask(status, HttpMethod.Put, "apps/$app/payments", json)
+        val link = """{"product":{"id":"plus","title":"Plus","price":"5"},"url":"https://buy.stripe.com/a"}"""; val good = """{"use":{"android":"RevenueCat","web":"Stripe"},"products":["plus"],"revenueCat":{"android":"goog_abc"},"stripe":[$link]}"""
+        save(good, 403, bo); save(good, 200); assertEquals("goog_abc", bo.get("apps/$app/payments")["revenueCat"]!!.jsonObject["android"]!!.jsonPrimitive.content)
+        for (bad in listOf("""{"revenueCat":{"android":"sk_live"}}""", """{"products":["sk_test_1"]}""", """{"use":{"ios":"GooglePlay"}}""", """{"use":{"android":"RevenueCat"}}""", """{"use":{"web":"Stripe"}}""", """{"use":{"web":"Cash"}}""", """{"revenueCat":{"ios":"goog_a"}}""", """{"stripe":[$link,$link]}""", """{"stripe":[${link.replace("https", "http")}]}""", """{"stripe":7}""", """{"products":["a b"]}""")) save(bad)
+        val key = ann.get("apps/$app")["key"]!!.jsonPrimitive.content; assertEquals(401, client.get("/v1/$app/payments").status.value)
+        val got = WeftJson.decodeFromString(PaymentSettings.serializer(), client.get("/v1/$app/payments") { header("Weft-Key", key) }.bodyAsText()); assertEquals("https://buy.stripe.com/a", got.stripe.single().url); assertEquals("Stripe", got.use["web"])
+    }
+
+    @Test fun peopleHaveAProfileAndSeeTheirDevices() = with { _, new ->
+        val ann = new().first(); val app = ann.app(); val bo = new().join(ann, app, "Viewer", "bo"); bo.ask(200, HttpMethod.Put, "me", """{"name":"Bo B","title":"Designer"}"""); bo.ask(422, HttpMethod.Put, "me", """{"name":" "}""")
+        fun b64(b: ByteArray): String = java.util.Base64.getEncoder().encodeToString(b)
+        val png = byteArrayOf(0x89.toByte(), 80, 78, 71, 13, 10, 26, 10, 0, 0)
+        for (bad in listOf("<svg onload=alert(1)>".toByteArray(), ByteArray(0))) bo.ask(422, HttpMethod.Put, "me/photo", """{"data":"${b64(bad)}"}"""); bo.ask(413, HttpMethod.Put, "me/photo", """{"data":"${b64(png + ByteArray(100_001))}"}"""); bo.ask(200, HttpMethod.Put, "me/photo", """{"data":"${b64(png)}"}""")
+        val seen = ann.get("apps/$app")["members"]!!.jsonArray.map { it.jsonObject }.first { it["name"]!!.jsonPrimitive.content == "Bo B" }; assertEquals("Designer", seen["title"]!!.jsonPrimitive.content); val photo = seen["photo"]!!.jsonPrimitive.content
+        assertEquals(404, client.get("/$photo").status.value, "not without signing in"); bo.ask(200, HttpMethod.Delete, "me/photo"); assertNull(bo.get("me")["me"]!!.jsonObject["photo"])
+        val mine = ann.get("me/devices")["devices"]!!.jsonArray; assertEquals(1, mine.size); assertEquals("true", mine[0].jsonObject["here"].toString()); val id = bo.get("me/devices")["devices"]!!.jsonArray[0].jsonObject["id"]!!.jsonPrimitive.content
+        ann.post("me/devices/end", """{"id":"$id"}""", 404); bo.get("me/devices"); bo.post("me/devices/end", """{"id":"$id"}"""); bo.ask(401, HttpMethod.Get, "me/devices")
+    }
+
+    @Test fun codingToolsNeedAToken() = with { _, new ->
+        val ann = new().first(); val app = ann.app(); val token = ann.post("apps/$app/tokens", """{"name":"Codex","role":"Editor"}""")["token"]!!.jsonPrimitive.content
+        suspend fun mcp(body: String, vararg headers: Pair<String, String>) = client.post("/mcp") { headers.forEach { (k, v) -> header(k, v) }; setBody(body) }
+        val auth = HttpHeaders.Authorization to "Bearer $token"; val list = """{"jsonrpc":"2.0","id":1,"method":"tools/list"}"""
+        assertEquals(401, mcp(list).status.value); assertEquals(401, mcp(list, HttpHeaders.Authorization to "Bearer nothing").status.value); assertEquals(403, mcp(list, auth, HttpHeaders.Origin to "https://evil.test").status.value); assertEquals(400, mcp(list, auth, "MCP-Protocol-Version" to "1").status.value); assertEquals(400, mcp("[]", auth).status.value)
+        assertEquals(405, client.get("/mcp").status.value); assertEquals(202, mcp("""{"jsonrpc":"2.0","method":"notifications/initialized"}""", auth).status.value)
+        val answer = mcp(list, auth, HttpHeaders.Origin to "http://localhost"); assertEquals(200, answer.status.value); answer.bodyAsText().let { assertContains(it, "save_draft"); assertFalse("release_screen" in it) }
     }
 
     @Test fun anAccountCanBeDeleted() = with { _, new ->

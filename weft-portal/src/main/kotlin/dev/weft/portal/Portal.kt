@@ -22,6 +22,8 @@ internal data class App(
     val testers: Map<String, String> = emptyMap(),
     /** Hears about releases. Whoever has this address can write to the channel, so it never leaves the server. */
     val slack: String? = null,
+    /** Where the app runs. Empty for apps from before one could say so. */
+    val platforms: List<String> = emptyList(),
 )
 
 /**
@@ -49,7 +51,10 @@ public class Portal(
     private val generate: (suspend (String) -> String)? = null,
     /** Adds a button to sign in with Google. */
     internal val google: GoogleSignIn? = null,
+    /** Encrypts the keys that people save for AI services. Keep it the same, and out of the database. Without it, they cannot save any. */
+    secret: String? = null,
 ) {
+    internal val vault = secret?.let { require(it.length >= 32) { "The secret needs at least 32 characters." }; Vault(it) }
     internal val url = url.trimEnd('/')
     internal val accounts = Accounts(store, clock, hashRounds); internal val troubles = Troubles(store, clock)
 
@@ -103,13 +108,13 @@ public class Portal(
         apps.forEach { a -> edit(a.id) { it.copy(members = it.members - email) } }
         val google = accounts.find(email)?.google
         if (!store.delete("account", email)) refuse(404, "There is no such account.")
-        if (google != null) accounts.forget(google)
+        if (google != null) accounts.forget(google); store.all("session").forEach { if (Json.decodeFromString<Session>(it.data).email == email) store.delete("session", it.id) }
     }
-    internal suspend fun create(name: String, owner: Account): App {
+    internal suspend fun create(name: String, owner: Account, platforms: List<String> = emptyList()): App {
         val shown = name.trim(); if (shown.isEmpty() || shown.length > 60) refuse(422, "Give the app a name, with at most 60 characters.")
         val wish = java.text.Normalizer.normalize(shown, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').take(40).trim('-').ifEmpty { "app" }
         for (n in 1..200) {
-            val app = App(if (n == 1) wish else "$wish-$n", shown, Accounts.secret().take(24), mapOf(owner.email to Role.Owner), at = clock())
+            val app = App(if (n == 1) wish else "$wish-$n", shown, Accounts.secret().take(24), mapOf(owner.email to Role.Owner), at = clock(), platforms = platforms)
             if (store.put("app", app.id, 0, Json.encodeToString(app))) return app
         }
         refuse(409, "There are too many apps with this name.")
@@ -120,7 +125,7 @@ public class Portal(
         val texts = (old.versions().keys + drafts.keys).sorted().mapNotNull { id ->
             (drafts[id]?.text ?: old.load(id)?.let { s -> pretty.encodeToString(JsonElement.serializer(), JsonObject(Json.parseToJsonElement((s.next?.document ?: s.published).encode()).jsonObject - "revision")) })?.let { id to it }
         }
-        val made = create(name, owner); val app = edit(made.id) { it.copy(goals = from.goals, facts = from.facts, needsApproval = from.needsApproval, start = from.start) }
+        val made = create(name, owner, from.platforms); val app = edit(made.id) { it.copy(goals = from.goals, facts = from.facts, needsApproval = from.needsApproval, start = from.start) }
         val new = running(app.id).screens; texts.forEach { (id, text) -> new.saveDraft(ScreenDraft(id, text, owner.email, clock(), 1, setOf(owner.email))) }
         return app
     }
@@ -142,11 +147,12 @@ public class Portal(
         }
     }
     /** With what other servers saved until a few seconds ago. If the database does not answer, apps still get what this server knows. */
-    internal suspend fun workspace(app: App): Running = running(app.id).also { r -> r.workspace.slackWebhook = app.slack; quietly { r.workspace.refresh() } }
+    internal suspend fun workspace(app: App): Running = running(app.id).also { r -> r.workspace.slackWebhook = app.slack; r.workspace.writer = writer(app.id); quietly { r.workspace.refresh() } }
     internal suspend fun dashboard(app: App): Dashboard = workspace(app).let { r ->
         val pictures = "$url/pictures/${app.id}/"
         Dashboard(r.rollouts, r.screens, linter, saveImage = { name, bytes -> store.savePicture(app.id, name, bytes); pictures + name },
-            loadImage = { address -> if (address.startsWith(pictures)) store.picture(app.id, address.removePrefix(pictures)) else null }, goals = app.goals, facts = app.facts, needsApproval = app.needsApproval, translate = translate, workspace = r.workspace)
+            loadImage = { address -> if (address.startsWith(pictures)) store.picture(app.id, address.removePrefix(pictures)) else null }, goals = app.goals, facts = app.facts, needsApproval = app.needsApproval, translate = translate, workspace = r.workspace,
+            listImages = { store.pictures(app.id).map { pictures + it } })
     }
 
     // ---- Events ----

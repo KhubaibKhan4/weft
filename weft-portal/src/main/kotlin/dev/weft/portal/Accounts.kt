@@ -14,8 +14,8 @@ import javax.crypto.spec.PBEKeySpec
  * [stamp] changes with the password, which ends every session from before. The first account is [admin]. [google] is the person's id there.
  * Someone who came from Google has no password of their own ([chosen]) until they choose one.
  */
-@Serializable internal data class Account(val email: String, val name: String, val password: String, val stamp: String, val admin: Boolean = false, val at: Long = 0, val google: String? = null, val chosen: Boolean = true)
-@Serializable internal data class Session(val email: String, val stamp: String, val until: Long)
+@Serializable internal data class Account(val email: String, val name: String, val password: String, val stamp: String, val admin: Boolean = false, val at: Long = 0, val google: String? = null, val chosen: Boolean = true, /** What they do, such as Designer. */ val title: String = "", /** Counts up with each photo, and is 0 without one. */ val photo: Long = 0)
+@Serializable internal data class Session(val email: String, val stamp: String, val until: Long, val at: Long = 0, /** What the browser calls itself. */ val browser: String = "")
 /** An invitation to an app, or without one to choose a new password for [email]. */
 @Serializable internal data class Ticket(val until: Long, val by: String, val app: String? = null, val role: Role? = null, val email: String? = null)
 
@@ -110,7 +110,14 @@ internal class Accounts(private val store: PortalStore, private val clock: () ->
     suspend fun forget(id: String) { store.delete("google", digest(id)) }
 
     /** Returns the secret for the cookie. */
-    suspend fun begin(account: Account): String = secret().also { store.put("session", digest(it), 0, Json.encodeToString(Session(account.email, account.stamp, clock() + SESSION))) }
+    suspend fun begin(account: Account, browser: String = ""): String = secret().also { store.put("session", digest(it), 0, Json.encodeToString(Session(account.email, account.stamp, clock() + SESSION, clock(), browser.take(300)))) }
+    /** Where [account] is signed in, the newest first. */
+    suspend fun sessions(account: Account): List<Pair<String, Session>> = store.all("session").map { it.id to Json.decodeFromString<Session>(it.data) }.filter { (_, s) -> s.email == account.email && s.stamp == account.stamp && s.until > clock() }.sortedByDescending { it.second.at }
+    suspend fun endOther(account: Account, id: String) { if (sessions(account).none { it.first == id } || !store.delete("session", id)) refuse(404, "This device is already signed out.") }
+    suspend fun change(email: String, change: (Account) -> Account): Account {
+        repeat(5) { val (old, version) = read("account", key(email), Account.serializer()) ?: refuse(404, "There is no such account."); val next = change(old); if (store.put("account", old.email, version, Json.encodeToString(next))) return next }
+        refuse(409, "This account was changed in the meantime. Try again.")
+    }
     suspend fun of(cookie: String?): Account? {
         val id = digest(cookie?.takeIf { it.length in 20..100 } ?: return null); val session = read("session", id, Session.serializer())?.first ?: return null
         val account = if (session.until > clock()) find(session.email) else null

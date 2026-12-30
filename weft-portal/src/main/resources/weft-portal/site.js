@@ -160,7 +160,7 @@ const weftSite = (make, open, charts, pictures, looks) => {
         ["Testers", "Chosen phones show drafts before anyone else sees them.", "testers", { alt: "Adding a phone as a tester." }],
         ["Slack", "A channel hears about releases and versions that were taken back.", "slack", { alt: "The setting for a Slack channel." }],
         ["Your own server", "Run the portal yourself, with your own database.", "live", { film: true, plain: true, alt: "A command on your own server changes the open app." }]]))),
-    band("tint", h(2, "115 components, ready to use"), p("Weft drew these pictures itself, just as your app would."), make("div", { className: "wall" }, ...wall()), to("#/components", "See all components", "cta")),
+    band("tint", h(2, "127 components, ready to use"), p("Weft drew these pictures itself, just as your app would."), make("div", { className: "wall" }, ...wall()), to("#/components", "See all components", "cta")),
     band("", h(2, "Start with one screen"), p("You can keep the rest of your app as it is. A Weft screen sits next to the native ones."), begin()), foot(),
   ];
 
