@@ -59,6 +59,15 @@ class DashboardTest {
         assertEquals(403, send("vera", data(png)).first); assertEquals(403, send("ed", data(png), header = false).first); assertEquals(422, send("ed", data("<svg onload='x'/>".toByteArray())).first); assertEquals(400, send("ed", """{"data":"%%"}""").first); assertEquals(404, send("ed", data(png), "/none").first)
         assertEquals(413, send("ed", data(png + ByteArray(MAX_PICTURE))).first); assertEquals(1, kept.size)
     }
+    @Test fun thePicturePickerListsWhatWasKept() = testApplication {
+        val store = MemoryScreenStore(); val rollouts = SavedRollouts(store); val vera = DashboardUser("vera")
+        routing {
+            route("/weft") { weftDashboard(rollouts, store, listImages = { listOf("https://cdn.test/b.png", "https://cdn.test/a.png") }) { if (it.request.headers["User"] == "vera") vera else null } }
+            route("/none") { weftDashboard(rollouts, store) { vera } }
+        }
+        suspend fun get(at: String, who: String = "vera") = client.get("$at/api/pictures") { header("User", who) }.let { it.status.value to it.bodyAsText() }
+        assertEquals(200 to """{"pictures":["https://cdn.test/b.png","https://cdn.test/a.png"]}""", get("/weft")); assertEquals(200 to """{"pictures":[]}""", get("/none")); assertNotEquals(200, get("/weft", "stranger").first)
+    }
     @Test fun aChangeGoesFromDraftToEveryone() = test { _, ed, rita ->
         rollouts.publish(shop("one"), push = setOf("n")); val (_, screen) = ed.get("/shop"); val text = screen["text"]!!.jsonPrimitive.content; assertFalse("revision" in text); assertEquals(1, screen["version"]!!.jsonPrimitive.int)
         assertEquals(200, ed.save("shop", text.replace("one", "two"), 0).first); assertEquals("one", title()); assertEquals("ed", rita.get().second["screens"]!!.jsonArray[0].jsonObject["draft"]!!.jsonObject["by"]!!.jsonPrimitive.content)

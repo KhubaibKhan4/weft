@@ -25,6 +25,12 @@ private val scenes = mapOf(
     "settings" to Scene(3_200, listOf(Touch(700, .48 to .482), Touch(1_700, .68 to .372))),
     "help" to Scene(3_600, listOf(Touch(700, .5 to .372), Touch(2_300, .5 to .372))),
     "feedback" to Scene(4_600, listOf(Touch(500, .68 to .415), Touch(3_000, .5 to .664)), typed("words", "Lovely service", 1_300)),
+    "splash" to Scene(2_600, emptyList()),
+    "short-videos" to Scene(4_200, listOf(Touch(900, .4 to .7, .4 to .2, 320), Touch(2_400, .4 to .7, .4 to .2, 320))),
+    "social-feed" to Scene(3_800, listOf(Touch(800, .5 to .75, .5 to .35, 500), Touch(2_500, .5 to .35, .5 to .75, 500))),
+    "photo-profile" to Scene(2_800, listOf(Touch(900, .3 to .43))),
+    "chats" to Scene(3_000, listOf(Touch(1_000, .5 to .945))),
+    "conversation" to Scene(4_200, listOf(Touch(3_000, .91 to .94)), typed("message", "On my way", 900)),
 )
 
 /** Draws the templates of the website on a phone. The first argument is a file with their documents, which `templates.cjs` writes. */

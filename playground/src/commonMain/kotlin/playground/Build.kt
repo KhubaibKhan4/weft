@@ -119,9 +119,18 @@ private fun JsonObject.put(parent: String, index: Int, node: JsonObject): JsonOb
     }
 }
 
+/** Parts with one place on a screen, wherever they are dropped. */
+private val BARS = setOf("topBar", "bottomBar", "fab")
+/** The document with a frame around its root, which holds the [BARS]. */
+private fun JsonObject.framed(): JsonObject = (this["root"] as? JsonObject).let { root ->
+    if (type(root) == "scaffold") this else with("root", JsonObject(mapOf("type" to JsonPrimitive("scaffold"), "children" to JsonArray(listOfNotNull(root)))))
+}
+
 /** Adds a [starter] with its own state, under names the screen does not use yet. */
 fun insert(document: JsonObject, parent: String, index: Int, starter: Starter): Edited {
     val (node, ready) = document.prepare(starter)
+    val type = type(node)
+    if (type in BARS) return ready.framed().edit("root") { n -> n.with("slots", JsonObject((n["slots"] as? JsonObject).orEmpty() + (type to node.with(NEW, YES)))) }.finish()
     return ready.put(parent, index, node).finish()
 }
 
@@ -234,6 +243,18 @@ fun change(document: JsonObject, place: String, group: String, name: String, val
     return Edited(document.edit(place) { n ->
         if (group == "node") n.with(name, value) else n.with(group, JsonObject((n[group] as? JsonObject).orEmpty()).with(name, value).takeIf { it.isNotEmpty() })
     }, place)
+}
+
+/** Adds the drawings in [added] to the document's `icons`, and drops those that only [before] still mentions. */
+fun withIcons(document: JsonObject, before: JsonObject, added: JsonObject): JsonObject {
+    fun mentions(e: JsonElement, name: String): Boolean = when (e) {
+        is JsonObject -> e.values.any { mentions(it, name) }
+        is JsonArray -> e.any { mentions(it, name) }
+        // A name can be part of an expression.
+        is JsonPrimitive -> e.isString && name in e.content
+    }
+    val all = (document["icons"] as? JsonObject).orEmpty() + added; val was = JsonObject(before - "icons"); val now = JsonObject(document - "icons")
+    return document.with("icons", JsonObject(all.filterKeys { it in added || mentions(now, it) || !mentions(was, it) }).takeIf { it.isNotEmpty() })
 }
 
 /** Where a tap in the list puts something: inside the selected layout, after the selected part, or at the end of the screen. */

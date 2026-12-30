@@ -36,6 +36,10 @@ public class DashboardWorkspace(
         set(value) { require(value == null || value.startsWith("https://hooks.slack.com/services/")); field = value }
     init { this.slackWebhook = slackWebhook }
 
+    /** Writes whole screens with all components, and changes them. See [AiWriter]. While it is null, `generate` does it, with only a few parts. */
+    @Volatile
+    public var writer: ScreenWriter? = null
+
     internal val insights = Insights()
     internal val delivery = Delivery()
     internal var demo = false
@@ -175,7 +179,7 @@ public class DashboardWorkspace(
         put("persistent",operations != null || store != null); put("storageError",writeFailed)
         put("name", name); put("demo", demo); put("simulated",simulated)
         putJsonObject("environments") { environments.forEach { (label, path) -> put(label, path) } }
-        put("ai", generate != null)
+        put("ai", generate != null || writer != null); put("aiChanges", writer != null)
         put("slack", slackWebhook != null)
         put("email", email)
         put("events", JsonArray(events.toList()))

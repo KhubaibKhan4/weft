@@ -349,7 +349,7 @@ function appStudio({ $, make, ask, actionButton: button, card, hint, csv, when, 
       const detail = item.kind === "update" ? row(badge("Required below " + item.minimum,"plan"),badge("Latest " + item.latest,"live"),label(item.url)) : null;
       return make("div",{className:"setting-entry"}, row(strong(item.key),badge(item.platform),badge(item.percent + "%","rollout"),badge(item.kind)),
         make("p",{textContent:item.value}), detail, actions);
-    }) : [hint("No entries for this environment.")])) );
+    }) : [make("div",{className:"none"},strong("Nothing here yet"),hint("What you add here reaches your app the next time it asks for its settings."))])) );
     if (type === "update" && subset.length) {
       const p = choose(subset.map(e => [e.platform,e.platform]),subset[0].platform), build = numeric(1,0,2147483647), outcome = hint("");
       const check = () => {
@@ -405,6 +405,7 @@ function appStudio({ $, make, ask, actionButton: button, card, hint, csv, when, 
     $("inbox").hidden = !prefs.alerts;
     $("inbox").textContent = "Inbox" + (unread ? " · " + unread : "");
     $("inbox").classList.toggle("unread",!!unread);
+    if (window.parent !== window) window.parent.postMessage({ weft: "unread", count: prefs.alerts ? unread : 0 }, location.origin);
   }
   $("inbox").onclick = () => {
     document.querySelector('[data-view="messages"]').click();
@@ -468,5 +469,7 @@ function appStudio({ $, make, ask, actionButton: button, card, hint, csv, when, 
     if (!paused || !data) refresh();
     else if (active()) render();
   }
-  return { navigate, preferences, experiments, watchChanges };
+  // The page can come before the answer that says what this person may do.
+  const permissions = () => { if (history.length && deliveryViews.includes(state().view)) deliveryView(); };
+  return { navigate, preferences, experiments, watchChanges, permissions };
 }

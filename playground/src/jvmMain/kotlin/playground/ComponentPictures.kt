@@ -99,6 +99,19 @@ val shots: Map<String, Shot> = buildMap {
     add("animatedNumber", content, mapOf("sold" to 1280), film = 2600, touches = listOf(Touch(500, .5 to .68), Touch(1500, .5 to .68))) { column(14, "center") { wide(); node("animatedNumber", "value" to "{{sold}}", "format" to "currency", "decimals" to 0, "style" to "displaySmall", "durationMs" to 700); button("Sell") { onClick { increment("sold", 250) } } } }
     add("countdown", content, film = 3000) { node("countdown", "until" to System.currentTimeMillis() + 9_257_000, "style" to "displaySmall", "color" to "primary") }
 
+    // ---- Social ----
+    val social = "Social"
+    add("post", social, mapOf("liked" to false), zoom = .62f, full = true, film = 2400, touches = listOf(Touch(700, .1 to .87))) { node("post", "name" to "Ada Lovelace", "time" to "2 hours ago", "text" to "Found this path today.", "image" to "picture:hills", "alt" to "Green hills", "ratio" to 2.4, "bind" to "liked", "likes" to 1284, "comments" to 42, "shares" to 7) { wide(); on("comment") { haptic() }; on("share") { haptic() }; on("more") { haptic() } } }
+    add("storyRow", social) { node("storyRow", "items" to listOf(mapOf("name" to "Ada", "url" to "picture:hills"), mapOf("name" to "Grace", "url" to "picture:tea", "live" to true), mapOf("name" to "Alan", "url" to "picture:mountain"), mapOf("name" to "Edsger", "seen" to true))) { wide() } }
+    add("likeButton", social, mapOf("liked" to false), film = 2400, touches = listOf(Touch(600, .5 to .5), Touch(1700, .5 to .5))) { node("likeButton", "bind" to "liked", "count" to 41, "size" to 44) }
+    add("actionRail", social) { node("actionRail", "size" to 26, "items" to listOf(mapOf("icon" to "favorite", "label" to "Like", "text" to 12400, "color" to "#E5304F"), mapOf("icon" to "chat", "label" to "Comment", "text" to 318), mapOf("icon" to "send", "label" to "Share", "text" to 96))) }
+    add("chatRow", social, zoom = .85f) { column(0) { wide(); node("chatRow", "name" to "Grace Hopper", "message" to "See you at eight", "time" to "9:41", "unread" to 2, "online" to true); node("chatRow", "name" to "Alan Turing", "message" to "Solved it", "time" to "Tue", "receipt" to "read") } }
+    add("chatInput", social, mapOf("m" to "")) { node("chatInput", "bind" to "m", "attach" to true, "voice" to true) { wide() } }
+    add("photoGrid", social, zoom = .8f) { node("photoGrid", "radius" to 10, "spacing" to 6, "items" to listOf(mapOf("url" to "picture:hills", "text" to 12400), mapOf("url" to "picture:tea", "icon" to "play"), mapOf("url" to "picture:mountain"))) { wide() } }
+    add("profileHeader", social, zoom = .8f) { node("profileHeader", "name" to "Ada Lovelace", "handle" to "@ada", "avatar" to "picture:hills", "verified" to true, "about" to "Programs for machines to come.", "stats" to listOf(mapOf("label" to "Posts", "value" to 54), mapOf("label" to "Followers", "value" to 12800), mapOf("label" to "Following", "value" to 96))) { wide() } }
+    add("voiceNote", social, mapOf("on" to true)) { node("voiceNote", "bind" to "on", "progress" to 0.4, "time" to "0:12") }
+    add("reactions", social, mapOf("r" to "🎉"), film = 2200, touches = listOf(Touch(700, .2 to .5))) { node("reactions", "bind" to "r", "add" to true, "items" to listOf(mapOf("emoji" to "👍", "count" to 12), mapOf("emoji" to "🎉", "count" to 4), mapOf("emoji" to "😂", "count" to 9))) }
+
     // ---- Buttons ----
     add("button", buttons) { flowRow(10) { button("Order", icon = "cart") { }; button("Save", "tonal") { }; button("Share", "outlined") { }; button("Later", "text") { } } }
     add("iconButton", buttons) { row(14) { listOf("filled" to "heart", "tonal" to "share", "outlined" to "edit", "standard" to "more").forEach { (s, i) -> node("iconButton", "icon" to i, "alt" to i, "style" to s) } } }
@@ -155,6 +168,8 @@ val shots: Map<String, Shot> = buildMap {
     add("badge", feedback, zoom = 1.8f) { row(16) { node("badge", "text" to "New"); node("badge", "text" to "12"); node("badge", "text" to "Sale", "color" to "error", "contentColor" to "onError") } }
     add("status", feedback) { column(10) { node("status", "text" to "All systems normal", "kind" to "success"); node("status", "text" to "Slow in Asia", "kind" to "warning"); node("status", "text" to "Payments are down", "kind" to "error") } }
     add("progress", feedback, film = 2000) { column(22) { wide(); node("progress", "value" to 0.6) { wide() }; node("progress") { wide() }; node("progress", "style" to "circular", "size" to 40) } }
+    add("loader", feedback, film = 2400) { column(20, "center") { listOf(listOf("spinner", "ring", "dots", "bounce", "bars"), listOf("pulse", "ripple", "orbit", "grid")).forEach { line -> row(22, "center") { line.forEach { node("loader", "style" to it, "size" to 42) } } } } }
+    add("splash", nav, full = true, zoom = .62f, film = 2600) { node("splash", "title" to "Kettle & Leaf", "subtitle" to "Good tea, every day", "icon" to "star", "imageSize" to 72, "color" to "#0B6E4F", "endColor" to "#12324A", "loader" to "dots", "durationMs" to 0) { modifier("fillWidth" to true) } }
     add("skeleton", feedback, film = 1600) { row(14) { wide(); node("skeleton", "width" to 64, "height" to 64, "radius" to 32); column { modifier("weight" to 1); node("skeleton", "lines" to 3) } } }
     add("emptyState", feedback) { node("emptyState", "title" to "Your basket is empty", "text" to "Add something you like", "icon" to "cart") }
     add("tooltip", feedback, before = listOf(Touch(0, .5 to .6, during = -1)), film = 2600, touches = listOf(Touch(500, .5 to .6, during = 1300))) { box("bottomCenter") { modifier("fillWidth" to true, "height" to 90, "padding" to 12); node("tooltip", "text" to "Saved for later") { icon("bookmark", "primary") { prop("size", 40) } } } }

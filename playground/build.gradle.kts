@@ -30,6 +30,21 @@ kotlin {
 
 tasks.matching { it.name.startsWith("checkComposeUiTestConfigurationFor") }.configureEach { enabled = false }
 
+// The icons people can pick in the builder. They are made while building, since the repository should not hold megabytes of them.
+val iconSource = configurations.create("iconSource") { isTransitive = false }
+dependencies { for (part in listOf("core", "extended")) iconSource("org.jetbrains.compose.material:material-icons-$part-desktop:1.7.3") }
+kotlin.sourceSets.getByName("jvmMain").dependencies { compileOnly("org.jetbrains.compose.material:material-icons-core:1.7.3") }
+val iconLibrary = tasks.register<JavaExec>("iconLibrary") {
+    description = "Writes Google's Material Icons as files for the builder."
+    val main = kotlin.jvm().compilations.getByName("main")
+    classpath(main.output.allOutputs, main.runtimeDependencyFiles, iconSource)
+    mainClass = "playground.IconLibrary"
+    val out = layout.buildDirectory.dir("icon-library")
+    args(out.get().dir("icons").asFile.path)
+    outputs.dir(out)
+}
+kotlin.sourceSets.getByName("wasmJsMain").resources.srcDir(iconLibrary)
+
 tasks.register<JavaExec>("thumbnails") {
     description = "Draws the gallery pictures from the samples."
     val main = kotlin.jvm().compilations.getByName("main")

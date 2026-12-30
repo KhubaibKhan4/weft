@@ -464,7 +464,17 @@ async function convert(frame, env) {
 /** Gives every frame a name of its own that works in an address. */
 function screenIds(frames) { const taken = {}, out = {}; for (const f of frames) { let id = slug(f.name), i = 2; while (taken[id]) id = slug(f.name) + "-" + i++; taken[id] = true; out[f.id] = id; } return out; }
 
-if (typeof figma === "undefined") module.exports = { convert, screenIds, slug, camel };
+/** All variables of a file as one design system. Each of [variables] is { name, kind, light, dark }, with a number instead of a color for sizes. */
+function designSystem(name, variables) {
+  const theme = { light: {}, dark: {}, radius: {}, spacing: {} };
+  for (const v of variables) {
+    if (v.kind === "COLOR") { const free = colorNames(v.name).filter((n) => n && !(n in theme.light))[0]; if (free) { theme.light[free] = v.light; theme.dark[free] = v.dark || v.light; } }
+    else if (typeof v.light === "number" && v.light >= 0 && v.light <= 200) { const part = /radius|corner|round/i.test(v.name) ? "radius" : /spac|gap|padding/i.test(v.name) ? "spacing" : null, key = camel(v.name.split("/").pop()); if (part && key && !/^[0-9]/.test(key)) theme[part][key] = v.light; }
+  }
+  return { weft: "design", version: 1, name, theme };
+}
+
+if (typeof figma === "undefined") module.exports = { convert, screenIds, slug, camel, designSystem };
 else {
   figma.showUI(__html__, { width: 360, height: 520, themeColors: true });
   let round_ = 0;
@@ -482,6 +492,14 @@ else {
     const night = set.modes.filter((m) => /dark|night/i.test(m.name))[0], day = set.modes.filter((m) => /light|day/i.test(m.name))[0];
     const light = await color(v, day ? day.modeId : set.defaultModeId, 0); if (!light) return null;
     return { name: v.name, light, dark: night ? await color(v, night.modeId, 0) : null };
+  }
+  async function colors() {
+    const all = [];
+    for (const v of await figma.variables.getLocalVariablesAsync()) {
+      if (v.resolvedType === "COLOR") { const c = await variable(v.id); if (c) all.push({ name: v.name, kind: "COLOR", light: c.light, dark: c.dark }); }
+      else if (v.resolvedType === "FLOAT") { const n = v.valuesByMode[Object.keys(v.valuesByMode)[0]]; if (typeof n === "number") all.push({ name: v.name, kind: "FLOAT", light: n }); }
+    }
+    figma.ui.postMessage({ kind: "design", text: all.some((v) => v.kind === "COLOR") ? JSON.stringify(designSystem(figma.root.name.slice(0, 60), all), null, 2) : "" });
   }
   async function component(node) { const main = await node.getMainComponentAsync(); return !main ? "" : main.parent && main.parent.type === "COMPONENT_SET" ? main.parent.name : main.name; }
 
@@ -506,5 +524,5 @@ else {
     } catch (e) { if (mine === round_) figma.ui.postMessage({ kind: "failed", message: String(e && e.message || e) }); }
   }
   figma.on("selectionchange", run);
-  figma.ui.onmessage = (m) => { if (m === "ready" || m === "again") run(); if (m === "copied") figma.notify("Copied. Paste it into the dashboard under Import."); };
+  figma.ui.onmessage = (m) => { if (m === "ready" || m === "again") run(); if (m === "design") colors().catch(() => figma.notify("The variables could not be read.")); if (m === "design-copied") figma.notify("Copied. Paste it on the Design system page of your project."); if (m === "no-design") figma.notify("This file has no color variables."); if (m === "copied") figma.notify("Copied. Paste it into the dashboard under Import."); };
 }

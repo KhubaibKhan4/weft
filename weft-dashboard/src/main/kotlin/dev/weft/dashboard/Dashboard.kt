@@ -64,9 +64,10 @@ public fun Route.weftDashboard(
     needsApproval: Boolean = false,
     /** Suggests translations, which a person checks before they are saved. It returns one text for each it gets, in the same order. */
     translate: Translate? = null,
+    listImages: (suspend () -> List<String>)? = null,
     user: suspend (ApplicationCall) -> DashboardUser?,
 ) {
-    weftDashboard(DashboardWorkspace("Workspace"), rollouts, store, linter, limits, saveImage, loadImage, goals, facts, needsApproval, translate, user)
+    weftDashboard(DashboardWorkspace("Workspace"), rollouts, store, linter, limits, saveImage, loadImage, goals, facts, needsApproval, translate, listImages, user)
 }
 
 /** As above, with named environments, analytics, app settings and optional integrations. */
@@ -82,9 +83,10 @@ public fun Route.weftDashboard(
     facts: Map<String, List<String>> = emptyMap(),
     needsApproval: Boolean = false,
     translate: Translate? = null,
+    listImages: (suspend () -> List<String>)? = null,
     user: suspend (ApplicationCall) -> DashboardUser?,
 ) {
-    val only = Dashboard(rollouts, store, linter, limits, saveImage, loadImage, goals, facts, needsApproval, translate, workspace)
+    val only = Dashboard(rollouts, store, linter, limits, saveImage, loadImage, goals, facts, needsApproval, translate, workspace, listImages)
     weftDashboards(limits) { call -> user(call)?.let { only to it } }
 }
 
@@ -105,8 +107,10 @@ public class Dashboard(
     translate: Translate? = null,
     /** Analytics, app settings and integrations. Give each app its own. */
     workspace: DashboardWorkspace = DashboardWorkspace("Workspace"),
+    /** The addresses of the pictures that `saveImage` kept, newest first, so the builder can offer them again. */
+    listImages: (suspend () -> List<String>)? = null,
 ) {
-    internal val api = DashboardApi(rollouts, store, linter, limits, saveImage, loadImage != null, goals, facts, needsApproval, translate, workspace)
+    internal val api = DashboardApi(rollouts, store, linter, limits, saveImage, loadImage != null, goals, facts, needsApproval, translate, workspace, listImages)
 }
 
 /**
@@ -182,11 +186,11 @@ public fun Route.weftDashboards(limits: Limits = Limits(), find: suspend (Applic
         api.restore(id(), body, person)
     }
     read("/api/workspace") { api, _ -> api.overview() }
-    write("/api/generate", HttpMethod.Post, { it.canEdit }, 16384L) { api, _, body ->
-        val generate = api.workspace.generate ?: refuse(503, "No generator configured.")
+    write("/api/generate", HttpMethod.Post, { it.canEdit }) { api, _, body ->
+        val writer = api.workspace.writer; val generate = api.workspace.generate; if (writer == null && generate == null) refuse(503, "No generator configured.")
         val prompt = (body["prompt"] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
         if (prompt.length !in 1..2000) refuse(400, "Describe a screen in up to 2,000 characters.")
-        api.generated(generate(prompt))
+        if (writer != null) api.write(writer, prompt, body) else api.generated(generate!!(prompt))
     }
     read("/api/screens") { api, it -> api.list(it) }
     read("/api/screens/{id}") { api, _ -> api.screen(id()) }
@@ -200,11 +204,13 @@ public fun Route.weftDashboards(limits: Limits = Limits(), find: suspend (Applic
             (result["screens"] as? JsonArray)?.forEach { if (it.jsonObject.str("saved") == "true") api.workspace.record(it.jsonObject.str("id"), person.name, "Imported a draft") }
         }
     }
+    read("/api/pictures") { api, _ -> api.pictures() }
     write("/api/picture", HttpMethod.Post, { it.canEdit }, MAX_PICTURE * 4L / 3 + 1_000) { api, _, body -> api.picture(body) }
     // Only changes the text it was given. The page puts the result into the builder, where it can be undone, and saves it like any other change.
     write("/api/wiring", HttpMethod.Post, { it.canEdit }) { api, _, body -> api.wire(body) }
     write("/api/languages", HttpMethod.Post, { it.canEdit }) { api, _, body -> api.languages(body) }
     // Reads only. The screen comes along because it may not be saved yet.
+    write("/api/screens/{id}/tests", HttpMethod.Post, { true }) { api, _, body -> api.tests(id(), body) }
     write("/api/screens/{id}/check", HttpMethod.Post, { true }) { api, _, body -> api.check(id(), body) }
     write("/api/screens/{id}/notes", HttpMethod.Post, { it.canEdit || it.canApprove }) { api, person, body -> api.note(id(), body, person) }
     // One step for scripts: a whole screen, saved as the draft and, with "release", shown to everyone.
@@ -267,7 +273,7 @@ private fun pictureType(bytes: ByteArray): ContentType? {
 internal val SAFE = Regex("[A-Za-z0-9_-][A-Za-z0-9._-]*")
 private val TYPES = mapOf(
     "html" to ContentType.Text.Html.withCharset(Charsets.UTF_8), "js" to ContentType.Text.JavaScript.withCharset(Charsets.UTF_8), "css" to ContentType.Text.CSS.withCharset(Charsets.UTF_8),
-    "svg" to ContentType.Image.SVG, "png" to ContentType.Image.PNG, "wasm" to ContentType("application", "wasm"), "ttf" to ContentType("font", "ttf"),
+    "svg" to ContentType.Image.SVG, "png" to ContentType.Image.PNG, "wasm" to ContentType("application", "wasm"), "ttf" to ContentType("font", "ttf"), "json" to ContentType.Application.Json,
 )
 
 private fun RoutingContext.id(): String = call.parameters["id"].orEmpty().also { if (!SAFE.matches(it) || it.length > 100) refuse(400, "A screen's name can have letters, digits, dots, dashes and underscores.") }

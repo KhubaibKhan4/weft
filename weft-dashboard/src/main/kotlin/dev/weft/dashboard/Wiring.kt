@@ -14,6 +14,8 @@ internal object Wiring {
         val root = document.node("root") ?: return@buildJsonObject
         val all = walk(root)
         putJsonArray("buttons") { all.filter { it.type in BUTTONS && !retries(it) }.forEach { add(button(document, it, all)) } }
+        // Whatever else can lead to another screen: a tapped card or row, and the end of a splash screen.
+        putJsonArray("others") { all.filter { it.type in OTHERS }.forEach { add(button(document, it, all)) } }
         putJsonArray("fields") { fields(all).filter { it.type in CHECKED }.forEach { add(field(it)) } }
         putJsonArray("lists") { lists(all).forEach { add(describe(it)) } }
         // A heading above a form is not an item.
@@ -42,15 +44,15 @@ internal object Wiring {
     private fun retries(p: Part) = (p.node.node("on")?.get("click") as? JsonArray)?.singleOrNull()?.let { (it as? JsonObject)?.text("do") == "load" } == true
 
     private fun button(document: JsonObject, part: Part, all: List<Part>) = buildJsonObject {
-        put("at", part.place); put("text", part.props.text("text").ifEmpty { part.props.text("alt") }.ifEmpty { "Button" })
-        val click = (part.node.node("on")?.get("click") as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+        put("at", part.place); put("text", part.props.text("text").ifEmpty { part.props.text("alt") }.ifEmpty { if (part.type in OTHERS) named(part) else "Button" })
+        val click = (part.node.node("on")?.get(event(part.type)) as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
         val send = sending(click)
         val one = click.singleOrNull(); val args = one?.node("args") ?: NONE
         when {
             click.isEmpty() -> put("does", "nothing")
             send != null -> { put("does", "send"); put("url", send.url); put("method", send.method); put("message", send.message); put("failed", send.failed); after(send.then) }
             one?.text("do") == "back" && one.keys == setOf("do") -> put("does", "back")
-            one?.text("do") == "navigate" && one.keys == setOf("do", "args") && args.keys == setOf("route") -> { put("does", "open"); put("route", args.text("route")) }
+            one?.text("do") == "navigate" && one.keys == setOf("do", "args") && args.keys - "replace" == setOf("route") -> { put("does", "open"); put("route", args.text("route")) }
             else -> put("does", "custom")
         }
         val body = send?.body
@@ -61,6 +63,11 @@ internal object Wiring {
             part.repeats.lastOrNull()?.text("key")?.takeIf { it.isNotEmpty() }?.let { value("This item's id", it, "id") }
                 ?: value("The id this screen was opened with", "env.params.id", if (inputs.none { it.type in TYPED }) "id" else "")
         }
+    }
+    private fun event(type: String) = if (type == "splash") "finish" else "click"
+    private fun named(part: Part): String {
+        fun first(n: JsonObject): String? = listOf("title", "name", "text", "label", "alt").firstNotNullOfOrNull { n.node("props")?.text(it)?.ifEmpty { null } } ?: (n["children"] as? JsonArray)?.firstNotNullOfOrNull { (it as? JsonObject)?.let(::first) }
+        return if (part.type == "splash") "The splash screen ends" else first(part.node)?.take(60) ?: if (part.type == "card") "Card" else "Row"
     }
     private fun JsonObjectBuilder.after(then: List<JsonObject>) {
         val one = then.singleOrNull()
@@ -101,12 +108,12 @@ internal object Wiring {
     }
 
     private fun tap(document: JsonObject, step: JsonObject): JsonObject {
-        val place = step.text("at"); val part = walk(document.node("root")!!).firstOrNull { it.place == place && it.type in BUTTONS } ?: refuse(409, MOVED)
-        fun open(route: String) = buildJsonObject { put("do", "navigate"); putJsonObject("args") { put("route", route.ifBlank { refuse(422, "Choose the screen to open.") }) } }
+        val place = step.text("at"); val part = walk(document.node("root")!!).firstOrNull { it.place == place && it.type in BUTTONS + OTHERS } ?: refuse(409, MOVED); val event = event(part.type)
+        fun open(route: String) = buildJsonObject { put("do", "navigate"); putJsonObject("args") { put("route", route.ifBlank { refuse(422, "Choose the screen to open.") }); if (part.type == "splash") put("replace", true) } } // Going back should not show the splash screen again.
         val back = buildJsonObject { put("do", "back") }; val does = step.text("does")
-        val old = (part.node.node("on")?.get("click") as? JsonArray).orEmpty().filterIsInstance<JsonObject>(); val before = sending(old)
+        val old = (part.node.node("on")?.get(event) as? JsonArray).orEmpty().filterIsInstance<JsonObject>(); val before = sending(old)
         fun set(click: JsonArray?, busy: JsonObject.() -> JsonObject) = document.change(place) { n ->
-            val on = JsonObject(n.node("on").orEmpty() - "click" + (click?.let { mapOf("click" to it) }.orEmpty()))
+            val on = JsonObject(n.node("on").orEmpty() - event + (click?.let { mapOf(event to it) }.orEmpty()))
             JsonObject(n - "on" + (if (on.isEmpty()) emptyMap() else mapOf("on" to on)) + ("props" to (n.node("props") ?: NONE).busy()))
         }
         // Only take away what an earlier connection added.
@@ -121,7 +128,7 @@ internal object Wiring {
             "nothing" -> return quiet(null)
             "back" -> return quiet(JsonArray(listOf(back)))
             "open" -> return quiet(JsonArray(listOf(open(step.text("route")))))
-            "send" -> Unit
+            "send" -> if (part.type in OTHERS) refuse(400, "Only a button can send something.")
             else -> refuse(400, "Choose what the button does.")
         }
         val method = step.text("method").ifEmpty { "POST" }; if (method !in METHODS) refuse(400, "This method is not known.")
@@ -455,6 +462,7 @@ internal object Wiring {
     private const val ID = "{{urlEncode(env.params.id)}}"
     private val PRETTY = Json { prettyPrint = true }
     private val BUTTONS = setOf("button", "iconButton", "fab")
+    private val OTHERS = setOf("card", "listItem", "chatRow", "splash")
     private val TYPED = setOf("textField", "checkbox", "dropdown", "radioGroup", "datePicker", "timePicker", "dateRange", "dateTimePicker", "chips", "autocomplete", "tagsInput", "maskedField", "choiceList", "choiceCards", "otp")
     private val INPUTS = TYPED + setOf("search", "toggle", "slider", "rangeSlider", "quantity", "rating", "filePicker", "segmented", "colorPicker", "signature")
     // A switch or a slider always has a value, and has no place for a message.
