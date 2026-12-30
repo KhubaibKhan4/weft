@@ -1,0 +1,15 @@
+public final class dev/weft/schedule/AndroidScheduler : dev/weft/core/Scheduler {
+	public static final field Companion Ldev/weft/schedule/AndroidScheduler$Companion;
+	public fun <init> (Landroid/content/Context;)V
+	public fun cancel (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun schedule (Ldev/weft/core/ScheduledTask;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class dev/weft/schedule/AndroidScheduler$Companion {
+	public final fun register (Ljava/lang/String;Lkotlin/jvm/functions/Function2;)V
+}
+
+public final class dev/weft/schedule/AndroidSchedulerKt {
+	public static final fun weftRoute (Landroid/content/Intent;)Ljava/lang/String;
+}
+

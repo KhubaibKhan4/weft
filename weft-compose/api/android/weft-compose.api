@@ -13,6 +13,7 @@ public final class dev/weft/compose/FilePickerKt {
 public final class dev/weft/compose/IconsKt {
 	public static final fun WeftIcon-ww6aTOc (Ljava/lang/String;Ljava/lang/String;Landroidx/compose/ui/Modifier;JLandroidx/compose/runtime/Composer;II)V
 	public static final fun getWeftIconNames ()Ljava/util/Set;
+	public static final fun weftIconPath (Ljava/lang/String;)Ljava/lang/String;
 }
 
 public final class dev/weft/compose/InspectorKt {

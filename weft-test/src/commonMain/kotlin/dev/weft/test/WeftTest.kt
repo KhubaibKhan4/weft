@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.*
 import dev.weft.compose.*
 import dev.weft.core.*
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.getOrNull
 import kotlinx.coroutines.test.TestResult
 
 internal const val ROOT = "weft-test-root"
@@ -49,8 +50,10 @@ public fun weftTest(
     images: ImageLoader? = null,
     host: HostBridge = HostBridge.None,
     strict: Boolean = true,
+    /** What the screen may do. Add the hosts it asks, as in your app. The answers still come from [network]. */
+    policy: Policy = Policy(),
     block: suspend WeftTest.() -> Unit,
-): TestResult = weftTest(listOf(document), document.id, network, size, dark, locale, env, experiments, registry, catalog, functions, actions, images, host, strict, block)
+): TestResult = weftTest(listOf(document), document.id, network, size, dark, locale, env, experiments, registry, catalog, functions, actions, images, host, strict, policy, block)
 
 /** Opens the screen with id [start]. `navigate` moves between [screens]; a route that is not one of them is only recorded in [WeftTest.effects]. */
 public fun weftTest(
@@ -69,6 +72,8 @@ public fun weftTest(
     images: ImageLoader? = null,
     host: HostBridge = HostBridge.None,
     strict: Boolean = true,
+    /** What the screen may do. Add the hosts it asks, as in your app. The answers still come from [network]. */
+    policy: Policy = Policy(),
     block: suspend WeftTest.() -> Unit,
 ): TestResult = runUi(size) {
     val ui = this
@@ -76,7 +81,7 @@ public fun weftTest(
     require(start in byId) { "No screen has the id '$start'" }
     val effects = mutableListOf<Effect>(); val events = mutableListOf<AnalyticsEvent>(); val problems = mutableListOf<Problem>()
     val config = WeftConfig(
-        transport = network, baseUrl = "https://weft.test", env = env, locale = locale, experimentOverrides = experiments, functions = functions, actions = actions,
+        transport = network, policy = policy, baseUrl = "https://weft.test", env = env, locale = locale, experimentOverrides = experiments, functions = functions, actions = actions,
         host = { effects += it; host.handle(it) },
         analytics = { events += it }, onProblem = { problems += it },
         // Time only moves when the test moves it.
@@ -170,6 +175,24 @@ public class WeftTest internal constructor(
         if (if (count == null) found == 0 else found != count) throw AssertionError("Expected ${count?.let { "$it of " }.orEmpty()}\"$target\" but found $found.\n${visible()}")
     }
     public fun dontSee(target: String) { see(target, 0) }
+
+    /**
+     * Taps everything that can be tapped, once, and goes back whenever that opened a screen or a dialog. Fails if one of them reports a problem.
+     * Things are told apart by what they say, so of ten equal "Remove" buttons it taps one. Leave out what must not be tapped with [except].
+     */
+    public suspend fun tapEverything(except: Set<String> = emptySet(), most: Int = 200) {
+        val home = screen; val done = mutableSetOf<String>()
+        fun name(n: androidx.compose.ui.semantics.SemanticsNode): String { val c = n.config; return ((c.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + c.getOrNull(SemanticsProperties.ContentDescription).orEmpty()).joinToString(" ")).ifEmpty { c.getOrNull(SemanticsProperties.TestTag) ?: "a ${c.getOrNull(SemanticsProperties.Role) ?: "part"} without a name" } }
+        repeat(most) {
+            ui.waitForIdle(); val nodes = ui.onAllNodes(hasClickAction() and isEnabled()); val all = nodes.fetchSemanticsNodes(false)
+            val i = all.indexOfFirst { n -> name(n).let { it !in done && it !in except } }; if (i < 0) return
+            val target = name(all[i]); done += target; reveal(nodes[i])
+            try { nodes[i].performClick(); ui.waitForIdle() } catch (e: Exception) { throw AssertionError("Tapping \"$target\" failed: ${e.message}") }
+            if (recordedProblems.isNotEmpty()) throw AssertionError("Tapping \"$target\" reported: " + recordedProblems.joinToString { it.message })
+            if (session.state.value.overlay != null) { session.show(null); ui.waitForIdle() }
+            while (screen != home && router.back()) ui.waitForIdle()
+        }
+    }
 
     /** Lets time pass: timers, debounces, retries and animations run. */
     public fun advance(milliseconds: Long) { ui.mainClock.advanceTimeBy(milliseconds); ui.waitForIdle() }

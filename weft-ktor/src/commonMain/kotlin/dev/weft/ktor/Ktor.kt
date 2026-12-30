@@ -219,6 +219,12 @@ public class PortalClient(
         source: String = "Unknown", campaign: String = "Unknown", country: String = "Unknown", network: String = "Unknown",
     ): WeftAppClient = WeftAppClient(client, base, platform, build, device, os, source, campaign, country, network, ::headers)
 
+    /** What the project sells, from the portal's **Payments** page. Null without a network, so keep the last answer if your shop has to work then. */
+    public suspend fun payments(): PaymentSettings? {
+        val r = try { KtorTransport(client) { headers() }.send(dev.weft.core.HttpRequest("$base/payments")) } catch (_: OfflineException) { return null }
+        return if (r.isSuccess) try { WeftJson.decodeFromString(PaymentSettings.serializer(), r.body) } catch (_: IllegalArgumentException) { null } else null
+    }
+
     /** Sends what [track] collected now, for example when the app goes to the background. */
     public suspend fun send() {
         val events = waiting.getAndUpdate { emptyList() }; if (events.isEmpty()) return

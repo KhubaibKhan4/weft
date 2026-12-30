@@ -60,3 +60,12 @@ kotlin {
 
 // Compose's plugin does not support Android device tests here yet and fails on an unset folder. There are no resources to copy.
 tasks.matching { it.name == "copyAndroidDeviceTestComposeResourcesToAndroidAssets" }.configureEach { enabled = false }
+
+// SignInTest.kt is what toTests() writes. Fonts differ between systems, so its pictures are drawn into the build folder and not compared.
+val generatedTest = tasks.register<Test>("generatedTest") {
+    val all = tasks.named<Test>("jvmTest").get()
+    testClassesDirs = all.testClassesDirs; classpath = all.classpath
+    filter { includeTestsMatching("SignInTest") }
+    environment("WEFT_RECORD", "1"); workingDir = layout.buildDirectory.dir("generated-test").get().asFile; doFirst { workingDir.mkdirs() }
+}
+tasks.named<Test>("jvmTest") { filter { excludeTestsMatching("SignInTest") }; finalizedBy(generatedTest) }

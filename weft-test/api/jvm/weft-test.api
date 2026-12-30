@@ -59,15 +59,17 @@ public final class dev/weft/test/WeftTest {
 	public static synthetic fun see$default (Ldev/weft/test/WeftTest;Ljava/lang/String;Ljava/lang/Integer;ILjava/lang/Object;)V
 	public final fun tap (Ljava/lang/String;Ljava/lang/Integer;)V
 	public static synthetic fun tap$default (Ldev/weft/test/WeftTest;Ljava/lang/String;Ljava/lang/Integer;ILjava/lang/Object;)V
+	public final fun tapEverything (Ljava/util/Set;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun tapEverything$default (Ldev/weft/test/WeftTest;Ljava/util/Set;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun type (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;)V
 	public static synthetic fun type$default (Ldev/weft/test/WeftTest;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;ILjava/lang/Object;)V
 }
 
 public final class dev/weft/test/WeftTestKt {
 	public static final field TEST_START_MS J
-	public static final fun weftTest-VGuIyfE (Ljava/util/List;Ljava/lang/String;Ldev/weft/test/FakeNetwork;JZLjava/lang/String;Ljava/util/Map;Ljava/util/Map;Ldev/weft/compose/RendererRegistry;Ldev/weft/core/Catalog;Ldev/weft/core/FunctionRegistry;Ljava/util/Map;Lkotlin/jvm/functions/Function6;Ldev/weft/core/HostBridge;ZLkotlin/jvm/functions/Function2;)V
-	public static synthetic fun weftTest-VGuIyfE$default (Ljava/util/List;Ljava/lang/String;Ldev/weft/test/FakeNetwork;JZLjava/lang/String;Ljava/util/Map;Ljava/util/Map;Ldev/weft/compose/RendererRegistry;Ldev/weft/core/Catalog;Ldev/weft/core/FunctionRegistry;Ljava/util/Map;Lkotlin/jvm/functions/Function6;Ldev/weft/core/HostBridge;ZLkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
-	public static final fun weftTest-bqHkOkc (Ldev/weft/core/Document;Ldev/weft/test/FakeNetwork;JZLjava/lang/String;Ljava/util/Map;Ljava/util/Map;Ldev/weft/compose/RendererRegistry;Ldev/weft/core/Catalog;Ldev/weft/core/FunctionRegistry;Ljava/util/Map;Lkotlin/jvm/functions/Function6;Ldev/weft/core/HostBridge;ZLkotlin/jvm/functions/Function2;)V
-	public static synthetic fun weftTest-bqHkOkc$default (Ldev/weft/core/Document;Ldev/weft/test/FakeNetwork;JZLjava/lang/String;Ljava/util/Map;Ljava/util/Map;Ldev/weft/compose/RendererRegistry;Ldev/weft/core/Catalog;Ldev/weft/core/FunctionRegistry;Ljava/util/Map;Lkotlin/jvm/functions/Function6;Ldev/weft/core/HostBridge;ZLkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
+	public static final fun weftTest-IipwlHE (Ldev/weft/core/Document;Ldev/weft/test/FakeNetwork;JZLjava/lang/String;Ljava/util/Map;Ljava/util/Map;Ldev/weft/compose/RendererRegistry;Ldev/weft/core/Catalog;Ldev/weft/core/FunctionRegistry;Ljava/util/Map;Lkotlin/jvm/functions/Function6;Ldev/weft/core/HostBridge;ZLdev/weft/core/Policy;Lkotlin/jvm/functions/Function2;)V
+	public static synthetic fun weftTest-IipwlHE$default (Ldev/weft/core/Document;Ldev/weft/test/FakeNetwork;JZLjava/lang/String;Ljava/util/Map;Ljava/util/Map;Ldev/weft/compose/RendererRegistry;Ldev/weft/core/Catalog;Ldev/weft/core/FunctionRegistry;Ljava/util/Map;Lkotlin/jvm/functions/Function6;Ldev/weft/core/HostBridge;ZLdev/weft/core/Policy;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
+	public static final fun weftTest-rrEYuXw (Ljava/util/List;Ljava/lang/String;Ldev/weft/test/FakeNetwork;JZLjava/lang/String;Ljava/util/Map;Ljava/util/Map;Ldev/weft/compose/RendererRegistry;Ldev/weft/core/Catalog;Ldev/weft/core/FunctionRegistry;Ljava/util/Map;Lkotlin/jvm/functions/Function6;Ldev/weft/core/HostBridge;ZLdev/weft/core/Policy;Lkotlin/jvm/functions/Function2;)V
+	public static synthetic fun weftTest-rrEYuXw$default (Ljava/util/List;Ljava/lang/String;Ldev/weft/test/FakeNetwork;JZLjava/lang/String;Ljava/util/Map;Ljava/util/Map;Ldev/weft/compose/RendererRegistry;Ldev/weft/core/Catalog;Ldev/weft/core/FunctionRegistry;Ljava/util/Map;Lkotlin/jvm/functions/Function6;Ldev/weft/core/HostBridge;ZLdev/weft/core/Policy;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
 }
 

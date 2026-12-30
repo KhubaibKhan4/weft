@@ -159,7 +159,30 @@ internal val BuiltInActions: Map<String, ActionHandler> = buildMap {
         }
     }
     on("load") { c -> c.session.loadNow(c.required("source")) }
+    // One page after the other: `into` holds items, next, loading, error and end. A list calls it from endReached.
+    on("loadPage") { c -> c.session.loadPage(c) }
+    on("clearCache") { c -> c.session.clearCache(c.text("source").ifEmpty { null }) }
     on("flushQueue") { c -> c.session.config.queue.flush().let { mapOf("sent" to it.sent, "remaining" to it.remaining, "rejected" to it.rejected.size) }.let(::normalize) }
+
+    // The device
+    fun Purchase.toMap() = mapOf("product" to product, "status" to status.name.lowercase(), "token" to token)
+    on("purchase") { c ->
+        val bought = c.session.purchases().buy(c.required("product")).toMap(); c.text("into").takeIf { it.isNotEmpty() }?.let { c.write(StatePath.parse(it), bought - "token") }; bought
+    }
+    on("restorePurchases") { c ->
+        val owned = c.session.purchases().owned().filter { it.status == Purchase.Status.Bought }.map { it.product }; c.text("into").takeIf { it.isNotEmpty() }?.let { c.write(StatePath.parse(it), owned) }; owned
+    }
+    on("loadProducts") { c ->
+        val all = c.session.purchases().products(c.arg("products").asList().map { it.asText() }).map { mapOf("id" to it.id, "title" to it.title, "price" to it.price, "description" to it.description, "subscription" to it.subscription) }
+        c.text("into").takeIf { it.isNotEmpty() }?.let { c.write(StatePath.parse(it), all) }; all
+    }
+    on("schedule") { c ->
+        val now = c.session.config.clock(); val at = c.number("at")?.toLong() ?: (now + (c.number("inMs") ?: throw WeftException("Action 'schedule' needs 'at' or 'inMs'")).toLong())
+        val task = ScheduledTask(c.required("id"), at, c.text("title"), c.text("text"), c.number("everyMs")?.toLong()?.coerceAtLeast(60_000), c.text("route").ifEmpty { null }, c.text("work").ifEmpty { null }, c.arg("exact").asBool(), c.arg("network").asBool(), c.arg("charging").asBool())
+        if (task.work == null && task.title.isEmpty()) throw WeftException("Action 'schedule' needs 'title' or 'work'"); if (at <= now && task.everyMs == null) throw WeftException("This time is already over")
+        c.session.scheduler().schedule(task); mapOf("id" to task.id, "at" to at.toDouble())
+    }
+    on("cancelSchedule") { c -> c.session.scheduler().cancel(c.required("id")) }
 
     // Logic
     on("send") { c -> c.session.transition(c.required("machine"), c.required("event"), c.with(mapOf("event" to c.arg("payload")))) }
@@ -171,7 +194,7 @@ internal val BuiltInActions: Map<String, ActionHandler> = buildMap {
     on("stopTimer") { c -> c.session.stopTimer(c.required("timer")) }
 
     // Presentation
-    on("toast") { c -> c.session.toast(c.text("text"), c.text("actionLabel").ifEmpty { null }, c.actions("onAction"), c.locals) }
+    on("toast") { c -> c.session.toast(c.text("text"), c.text("actionLabel").ifEmpty { null }, c.actions("onAction"), c.locals, c.text("kind").ifEmpty { null }, c.number("durationMs")?.takeIf { it.isFinite() }?.toLong()?.coerceIn(0, 60_000), c.text("position") == "top") }
     fun overlay(kind: String) = ActionHandler { c ->
         val template = c.text("template")
         val node = if (template.isNotEmpty()) c.session.document.value.templates[template] ?: throw WeftException("Unknown template '$template'")

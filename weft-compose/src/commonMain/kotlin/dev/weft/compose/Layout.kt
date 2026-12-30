@@ -178,7 +178,14 @@ internal val layoutRenderers: Map<String, Renderer> = renderers {
             LaunchedEffect(state, pages.size) { snapshotFlow { state.settledPage }.collect { if (it != (selected ?: 0)) update(it) } }
             val auto = props.number("autoMs", 0.0)
             if (auto > 0 && pages.size > 1 && !still) LaunchedEffect(auto, pages.size) { while (true) { delay(auto.toLong().coerceAtLeast(500)); if (!state.isScrollInProgress) state.animateScrollToPage((state.currentPage + 1) % pages.size) } }
-            Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+            if (props.bool("vertical")) BoxWithConstraints(modifier) {
+                // Inside a scroller there is no height to fill.
+                CompositionLocalProvider(LocalScrollsVertically provides true) { VerticalPager(state, if (maxHeight == Dp.Infinity) Modifier.fillMaxWidth().height(480.dp) else Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = gap("peek")), pageSpacing = gap(), key = { pages.getOrNull(it)?.key ?: it }) { pages.getOrNull(it)?.let { p -> Box(Modifier.fillMaxSize(), propagateMinConstraints = true) { Child(p) } } } }
+                if (props.bool("indicator", true)) Column(Modifier.align(Alignment.CenterEnd).padding(6.dp).clearAndSetSemantics { }, Arrangement.spacedBy(6.dp)) {
+                    pages.indices.forEach { i -> Box(Modifier.size(6.dp).background(if (i == state.currentPage) Color.White else Color.White.copy(alpha = .4f), CircleShape)) }
+                }
+            }
+            else Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
                 CompositionLocalProvider(LocalScrollsHorizontally provides true) { HorizontalPager(state, contentPadding = PaddingValues(horizontal = gap("peek")), pageSpacing = gap(), key = { pages.getOrNull(it)?.key ?: it }) { pages.getOrNull(it)?.let { p -> Child(p) } } }
                 if (props.bool("indicator", true)) Row(Modifier.padding(8.dp).clearAndSetSemantics { }, Arrangement.spacedBy(6.dp)) {
                     pages.indices.forEach { i -> Box(Modifier.size(8.dp).background(if (i == state.currentPage) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, CircleShape)) }
@@ -234,21 +241,45 @@ internal val layoutRenderers: Map<String, Renderer> = renderers {
         }
     }
     r("topBar") {
-        val color = weftColor(props.values["color"])
-        val colors = if (color == null) TopAppBarDefaults.topAppBarColors() else contentColorFor(color).takeOrElse { MaterialTheme.colorScheme.onSurface }.let { on -> TopAppBarDefaults.topAppBarColors(color, titleContentColor = on, navigationIconContentColor = on, actionIconContentColor = on) }
-        val title: @Composable () -> Unit = { Column { Text(props.text("title"), Modifier.semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis); props.textOrNull("subtitle")?.let { Text(it, style = MaterialTheme.typography.bodySmall) } } }
-        if (props.bool("centered")) CenterAlignedTopAppBar(title, modifier, { Slot("leading") }, { Slot("actions") }, colors = colors) else TopAppBar(title, modifier, { Slot("leading") }, { Slot("actions") }, colors = colors)
-    }
-    r("bottomBar") {
-        val selected = bound()
-        NavigationBar(modifier) {
-            props.list("items").take(7).forEach { raw ->
-                val item = raw.asMap(); val value = item["value"] ?: item["label"]
-                NavigationBarItem(selected == value, { update(value) }, {
-                    BadgedBox({ item["badge"]?.asText()?.takeIf { it.isNotEmpty() && it != "0" }?.let { Badge { Text(it) } } }) { WeftIcon(item["icon"].asText(), null) }
-                }, label = { Text(item["label"].asText(), maxLines = 1) })
+        val color = weftColor(props.values["color"]); val on = weftColor(props.values["contentColor"]) ?: color?.let { onColor(it) }
+        // Resolved here, so the bar keeps its own color while something scrolls under it.
+        val base = TopAppBarDefaults.topAppBarColors()
+        val colors = if (color == null && on == null) base else TopAppBarDefaults.topAppBarColors(color ?: MaterialTheme.colorScheme.surface, color ?: MaterialTheme.colorScheme.surface, on ?: MaterialTheme.colorScheme.onSurface, on ?: MaterialTheme.colorScheme.onSurface, on ?: MaterialTheme.colorScheme.onSurfaceVariant)
+        val title: @Composable () -> Unit = { Column(horizontalAlignment = if (props.bool("centered")) Alignment.CenterHorizontally else Alignment.Start) { Text(props.text("title"), Modifier.semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis); props.textOrNull("subtitle")?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall) } } }
+        val leading: @Composable () -> Unit = { Slot("leading") }; val actions: @Composable RowScope.() -> Unit = { Slot("actions") }
+        Surface(modifier, color = Color.Transparent, shadowElevation = (dp(props.values["elevation"]) ?: 0.dp).coerceIn(0.dp, 24.dp)) {
+            Column {
+                when (props.text("size")) {
+                    "medium" -> MediumTopAppBar(title, navigationIcon = leading, actions = actions, colors = colors)
+                    "large" -> LargeTopAppBar(title, navigationIcon = leading, actions = actions, colors = colors)
+                    else -> if (props.bool("centered")) CenterAlignedTopAppBar(title, navigationIcon = leading, actions = actions, colors = colors) else TopAppBar(title, navigationIcon = leading, actions = actions, colors = colors)
+                }
+                if (props.bool("divider")) HorizontalDivider()
             }
         }
+    }
+    r("bottomBar") {
+        val selected = bound(); val floating = props.text("style") == "floating"; val labels = props.text("labels")
+        val color = weftColor(props.values["color"]) ?: NavigationBarDefaults.containerColor; val on = weftColor(props.values["contentColor"]) ?: if (props.textOrNull("color") == null) null else onColor(color)
+        val picked = weftColor(props.values["selectedColor"]); val mark = weftColor(props.values["indicatorColor"])
+        val base = NavigationBarItemDefaults.colors()
+        val colors = NavigationBarItemDefaults.colors(picked ?: mark?.let { onColor(it) } ?: base.selectedIconColor, picked ?: on ?: base.selectedTextColor, mark ?: base.selectedIndicatorColor, on ?: base.unselectedIconColor, on ?: base.unselectedTextColor)
+        val elevation = (dp(props.values["elevation"]) ?: if (floating) 6.dp else 0.dp).coerceIn(0.dp, 24.dp)
+        val bar: @Composable () -> Unit = {
+            NavigationBar(containerColor = color, windowInsets = if (floating) WindowInsets(0, 0, 0, 0) else NavigationBarDefaults.windowInsets) {
+                props.list("items").take(7).forEach { raw ->
+                    val item = raw.asMap(); val value = item["value"] ?: item["label"]; val here = selected == value; val label = item["label"].asText()
+                    NavigationBarItem(here, { update(value) }, {
+                        BadgedBox({ if (item["badge"] == true) Badge() else item["badge"]?.asText()?.takeIf { it.isNotEmpty() && it != "0" && it != "false" }?.let { Badge { Text(it) } } }) {
+                            // Without words below it, the icon has to say where it leads.
+                            WeftIcon((if (here) item["selectedIcon"]?.asText()?.takeIf { it.isNotEmpty() } else null) ?: item["icon"].asText(), if (labels == "never") label else null)
+                        }
+                    }, label = if (labels == "never") null else ({ Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }), alwaysShowLabel = labels != "selected", colors = colors)
+                }
+            }
+        }
+        if (floating) Box(modifier.windowInsetsPadding(NavigationBarDefaults.windowInsets).padding(horizontal = 16.dp, vertical = 12.dp)) { Surface(shape = CircleShape, color = color, shadowElevation = elevation) { bar() } }
+        else Surface(modifier, color = Color.Transparent, shadowElevation = elevation) { Column { if (props.bool("divider")) HorizontalDivider(); bar() } }
     }
     r("pullToRefresh") {
         // Inside another scroller the gesture belongs to that scroller.

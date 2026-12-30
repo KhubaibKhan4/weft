@@ -4,6 +4,9 @@ public final class dev/weft/server/ActionsBuilder {
 	public final fun announce (Ljava/lang/String;)V
 	public final fun append (Ljava/lang/String;Ljava/lang/Object;)V
 	public final fun back ()V
+	public final fun cancelSchedule (Ljava/lang/String;)V
+	public final fun clearCache (Ljava/lang/String;)V
+	public static synthetic fun clearCache$default (Ldev/weft/server/ActionsBuilder;Ljava/lang/String;ILjava/lang/Object;)V
 	public final fun confirm (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Boolean;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V
 	public static synthetic fun confirm$default (Ldev/weft/server/ActionsBuilder;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Boolean;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 	public final fun copy (Ljava/lang/String;)V
@@ -19,19 +22,29 @@ public final class dev/weft/server/ActionsBuilder {
 	public final fun increment (Ljava/lang/String;Ljava/lang/Number;)V
 	public static synthetic fun increment$default (Ldev/weft/server/ActionsBuilder;Ljava/lang/String;Ljava/lang/Number;ILjava/lang/Object;)V
 	public final fun load (Ljava/lang/String;)V
+	public final fun loadPage (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/String;Z)V
+	public static synthetic fun loadPage$default (Ldev/weft/server/ActionsBuilder;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/String;ZILjava/lang/Object;)V
+	public final fun loadProducts (Ljava/lang/String;[Ljava/lang/String;)V
 	public final fun navigate (Ljava/lang/String;[Lkotlin/Pair;)V
 	public final fun openUrl (Ljava/lang/String;)V
 	public final fun optimistic (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V
 	public static synthetic fun optimistic$default (Ldev/weft/server/ActionsBuilder;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 	public final fun popTo (Ljava/lang/String;)V
 	public final fun prefetch (Ljava/lang/String;[Lkotlin/Pair;)V
+	public final fun purchase (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V
+	public static synthetic fun purchase$default (Ldev/weft/server/ActionsBuilder;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 	public final fun redo ()V
 	public final fun reload ()V
+	public final fun remind (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/Object;Ljava/lang/Long;Ljava/lang/String;Z)V
+	public static synthetic fun remind$default (Ldev/weft/server/ActionsBuilder;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/Object;Ljava/lang/Long;Ljava/lang/String;ZILjava/lang/Object;)V
 	public final fun removeWhere (Ljava/lang/String;Ljava/lang/String;)V
 	public final fun request (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;Ljava/lang/Integer;ZLkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V
 	public static synthetic fun request$default (Ldev/weft/server/ActionsBuilder;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;Ljava/lang/Integer;ZLkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public final fun restorePurchases (Ljava/lang/String;)V
 	public final fun retry (IJLkotlin/jvm/functions/Function1;)V
 	public static synthetic fun retry$default (Ldev/weft/server/ActionsBuilder;IJLkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public final fun scheduleWork (Ljava/lang/String;Ljava/lang/String;JLjava/lang/Long;ZZ)V
+	public static synthetic fun scheduleWork$default (Ldev/weft/server/ActionsBuilder;Ljava/lang/String;Ljava/lang/String;JLjava/lang/Long;ZZILjava/lang/Object;)V
 	public final fun scrollTo (Ljava/lang/String;)V
 	public final fun send (Ljava/lang/String;Ljava/lang/String;)V
 	public final fun set (Ljava/lang/String;Ljava/lang/Object;)V
@@ -39,8 +52,8 @@ public final class dev/weft/server/ActionsBuilder {
 	public final fun setTheme (Ljava/lang/String;)V
 	public final fun share (Ljava/lang/String;)V
 	public final fun sheet (Ljava/lang/String;[Lkotlin/Pair;)V
-	public final fun toast (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
-	public static synthetic fun toast$default (Ldev/weft/server/ActionsBuilder;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public final fun toast (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
+	public static synthetic fun toast$default (Ldev/weft/server/ActionsBuilder;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 	public final fun toggle (Ljava/lang/String;)V
 	public final fun track (Ljava/lang/String;[Lkotlin/Pair;)V
 	public final fun undo ()V
@@ -115,15 +128,16 @@ public final class dev/weft/server/DocumentBuilder {
 	public final fun meta ([Lkotlin/Pair;)V
 	public final fun onLoad (Lkotlin/jvm/functions/Function1;)V
 	public final fun persist ([Ljava/lang/String;)V
+	public final fun secure ([Ljava/lang/String;)V
 	public final fun sensitive ([Ljava/lang/String;)V
 	public final fun setExpiresAt (Ljava/lang/Long;)V
 	public final fun setRequires (Ldev/weft/core/Requirements;)V
 	public final fun setTheme (Ldev/weft/core/ThemeSpec;)V
 	public final fun source (Ljava/lang/String;Ldev/weft/core/DataSource;)V
-	public final fun source (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/String;)V
-	public static synthetic fun source$default (Ldev/weft/server/DocumentBuilder;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/String;ILjava/lang/Object;)V
-	public final fun state (Ljava/lang/String;Ljava/lang/Object;ZZZ)V
-	public static synthetic fun state$default (Ldev/weft/server/DocumentBuilder;Ljava/lang/String;Ljava/lang/Object;ZZZILjava/lang/Object;)V
+	public final fun source (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/String;Ljava/lang/Long;)V
+	public static synthetic fun source$default (Ldev/weft/server/DocumentBuilder;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/String;Ljava/lang/Long;ILjava/lang/Object;)V
+	public final fun state (Ljava/lang/String;Ljava/lang/Object;ZZZZ)V
+	public static synthetic fun state$default (Ldev/weft/server/DocumentBuilder;Ljava/lang/String;Ljava/lang/Object;ZZZZILjava/lang/Object;)V
 	public final fun strings (Ljava/lang/String;[Lkotlin/Pair;)V
 	public final fun template (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
 	public final fun timer (Ljava/lang/String;JLjava/lang/Integer;ZLkotlin/jvm/functions/Function1;)V
@@ -779,6 +793,10 @@ public final class dev/weft/server/TestResult {
 public final class dev/weft/server/ToKotlinKt {
 	public static final fun toKotlin (Ldev/weft/core/Document;Ljava/lang/String;)Ljava/lang/String;
 	public static synthetic fun toKotlin$default (Ldev/weft/core/Document;Ljava/lang/String;ILjava/lang/Object;)Ljava/lang/String;
+}
+
+public final class dev/weft/server/ToTestsKt {
+	public static final fun toTests (Ldev/weft/core/Document;)Ljava/lang/String;
 }
 
 public final class dev/weft/server/Verdict : java/lang/Enum {

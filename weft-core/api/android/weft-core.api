@@ -229,8 +229,8 @@ public abstract interface class dev/weft/core/Connectivity {
 
 public final class dev/weft/core/DataSource {
 	public static final field Companion Ldev/weft/core/DataSource$Companion;
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Lkotlinx/serialization/json/JsonElement;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Z)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Lkotlinx/serialization/json/JsonElement;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Lkotlinx/serialization/json/JsonElement;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;ZLjava/lang/Long;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Lkotlinx/serialization/json/JsonElement;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;ZLjava/lang/Long;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component2 ()Ljava/lang/String;
 	public final fun component3 ()Ljava/util/Map;
@@ -239,11 +239,13 @@ public final class dev/weft/core/DataSource {
 	public final fun component6 ()Ljava/lang/String;
 	public final fun component7 ()Ljava/lang/Long;
 	public final fun component8 ()Z
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Lkotlinx/serialization/json/JsonElement;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Z)Ldev/weft/core/DataSource;
-	public static synthetic fun copy$default (Ldev/weft/core/DataSource;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Lkotlinx/serialization/json/JsonElement;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;ZILjava/lang/Object;)Ldev/weft/core/DataSource;
+	public final fun component9 ()Ljava/lang/Long;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Lkotlinx/serialization/json/JsonElement;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;ZLjava/lang/Long;)Ldev/weft/core/DataSource;
+	public static synthetic fun copy$default (Ldev/weft/core/DataSource;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Lkotlinx/serialization/json/JsonElement;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;ZLjava/lang/Long;ILjava/lang/Object;)Ldev/weft/core/DataSource;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAuto ()Z
 	public final fun getBody ()Lkotlinx/serialization/json/JsonElement;
+	public final fun getCacheMs ()Ljava/lang/Long;
 	public final fun getCondition ()Ljava/lang/String;
 	public final fun getHeaders ()Ljava/util/Map;
 	public final fun getInto ()Ljava/lang/String;
@@ -274,6 +276,15 @@ public final class dev/weft/core/DeepLinks {
 	public final fun match (Ljava/lang/String;)Lkotlin/Pair;
 }
 
+public final class dev/weft/core/DeviceServices {
+	public fun <init> ()V
+	public fun <init> (Ldev/weft/core/Purchases;Ldev/weft/core/Scheduler;Ldev/weft/core/Storage;)V
+	public synthetic fun <init> (Ldev/weft/core/Purchases;Ldev/weft/core/Scheduler;Ldev/weft/core/Storage;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getPurchases ()Ldev/weft/core/Purchases;
+	public final fun getScheduler ()Ldev/weft/core/Scheduler;
+	public final fun getSecureStorage ()Ldev/weft/core/Storage;
+}
+
 public final class dev/weft/core/Diff {
 	public static final field INSTANCE Ldev/weft/core/Diff;
 	public final fun between (Ldev/weft/core/Document;Ldev/weft/core/Document;)Ldev/weft/core/Patch;
@@ -282,8 +293,8 @@ public final class dev/weft/core/Diff {
 
 public final class dev/weft/core/Document {
 	public static final field Companion Ldev/weft/core/Document$Companion;
-	public fun <init> (Ljava/lang/String;Ldev/weft/core/Node;IJLjava/lang/Long;Ldev/weft/core/Requirements;Lkotlinx/serialization/json/JsonObject;Ljava/util/Map;Ljava/util/List;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ldev/weft/core/ThemeSpec;Ljava/util/Map;Ljava/util/Map;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Lkotlinx/serialization/json/JsonObject;)V
-	public synthetic fun <init> (Ljava/lang/String;Ldev/weft/core/Node;IJLjava/lang/Long;Ldev/weft/core/Requirements;Lkotlinx/serialization/json/JsonObject;Ljava/util/Map;Ljava/util/List;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ldev/weft/core/ThemeSpec;Ljava/util/Map;Ljava/util/Map;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Lkotlinx/serialization/json/JsonObject;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ldev/weft/core/Node;IJLjava/lang/Long;Ldev/weft/core/Requirements;Lkotlinx/serialization/json/JsonObject;Ljava/util/Map;Ljava/util/List;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ldev/weft/core/ThemeSpec;Ljava/util/Map;Ljava/util/Map;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Lkotlinx/serialization/json/JsonObject;)V
+	public synthetic fun <init> (Ljava/lang/String;Ldev/weft/core/Node;IJLjava/lang/Long;Ldev/weft/core/Requirements;Lkotlinx/serialization/json/JsonObject;Ljava/util/Map;Ljava/util/List;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ldev/weft/core/ThemeSpec;Ljava/util/Map;Ljava/util/Map;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Lkotlinx/serialization/json/JsonObject;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component10 ()Ljava/util/Map;
 	public final fun component11 ()Ljava/util/Map;
@@ -299,7 +310,8 @@ public final class dev/weft/core/Document {
 	public final fun component20 ()Ljava/util/List;
 	public final fun component21 ()Ljava/util/List;
 	public final fun component22 ()Ljava/util/List;
-	public final fun component23 ()Lkotlinx/serialization/json/JsonObject;
+	public final fun component23 ()Ljava/util/List;
+	public final fun component24 ()Lkotlinx/serialization/json/JsonObject;
 	public final fun component3 ()I
 	public final fun component4 ()J
 	public final fun component5 ()Ljava/lang/Long;
@@ -307,8 +319,8 @@ public final class dev/weft/core/Document {
 	public final fun component7 ()Lkotlinx/serialization/json/JsonObject;
 	public final fun component8 ()Ljava/util/Map;
 	public final fun component9 ()Ljava/util/List;
-	public final fun copy (Ljava/lang/String;Ldev/weft/core/Node;IJLjava/lang/Long;Ldev/weft/core/Requirements;Lkotlinx/serialization/json/JsonObject;Ljava/util/Map;Ljava/util/List;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ldev/weft/core/ThemeSpec;Ljava/util/Map;Ljava/util/Map;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Lkotlinx/serialization/json/JsonObject;)Ldev/weft/core/Document;
-	public static synthetic fun copy$default (Ldev/weft/core/Document;Ljava/lang/String;Ldev/weft/core/Node;IJLjava/lang/Long;Ldev/weft/core/Requirements;Lkotlinx/serialization/json/JsonObject;Ljava/util/Map;Ljava/util/List;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ldev/weft/core/ThemeSpec;Ljava/util/Map;Ljava/util/Map;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Lkotlinx/serialization/json/JsonObject;ILjava/lang/Object;)Ldev/weft/core/Document;
+	public final fun copy (Ljava/lang/String;Ldev/weft/core/Node;IJLjava/lang/Long;Ldev/weft/core/Requirements;Lkotlinx/serialization/json/JsonObject;Ljava/util/Map;Ljava/util/List;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ldev/weft/core/ThemeSpec;Ljava/util/Map;Ljava/util/Map;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Lkotlinx/serialization/json/JsonObject;)Ldev/weft/core/Document;
+	public static synthetic fun copy$default (Ldev/weft/core/Document;Ljava/lang/String;Ldev/weft/core/Node;IJLjava/lang/Long;Ldev/weft/core/Requirements;Lkotlinx/serialization/json/JsonObject;Ljava/util/Map;Ljava/util/List;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ldev/weft/core/ThemeSpec;Ljava/util/Map;Ljava/util/Map;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Lkotlinx/serialization/json/JsonObject;ILjava/lang/Object;)Ldev/weft/core/Document;
 	public final fun encode (Lkotlinx/serialization/json/Json;)Ljava/lang/String;
 	public static synthetic fun encode$default (Ldev/weft/core/Document;Lkotlinx/serialization/json/Json;ILjava/lang/Object;)Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
@@ -326,6 +338,7 @@ public final class dev/weft/core/Document {
 	public final fun getRequires ()Ldev/weft/core/Requirements;
 	public final fun getRevision ()J
 	public final fun getRoot ()Ldev/weft/core/Node;
+	public final fun getSecure ()Ljava/util/List;
 	public final fun getSensitive ()Ljava/util/List;
 	public final fun getSources ()Ljava/util/Map;
 	public final fun getState ()Lkotlinx/serialization/json/JsonObject;
@@ -937,20 +950,27 @@ public final class dev/weft/core/MemoryStorage : dev/weft/core/Storage {
 }
 
 public final class dev/weft/core/Message {
-	public fun <init> (JLjava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/Map;)V
+	public fun <init> (JLjava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/Map;Ljava/lang/String;Ljava/lang/Long;Z)V
+	public synthetic fun <init> (JLjava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/Map;Ljava/lang/String;Ljava/lang/Long;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()J
 	public final fun component2 ()Ljava/lang/String;
 	public final fun component3 ()Ljava/lang/String;
 	public final fun component4 ()Ljava/util/List;
 	public final fun component5 ()Ljava/util/Map;
-	public final fun copy (JLjava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/Map;)Ldev/weft/core/Message;
-	public static synthetic fun copy$default (Ldev/weft/core/Message;JLjava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/Map;ILjava/lang/Object;)Ldev/weft/core/Message;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun component7 ()Ljava/lang/Long;
+	public final fun component8 ()Z
+	public final fun copy (JLjava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/Map;Ljava/lang/String;Ljava/lang/Long;Z)Ldev/weft/core/Message;
+	public static synthetic fun copy$default (Ldev/weft/core/Message;JLjava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/Map;Ljava/lang/String;Ljava/lang/Long;ZILjava/lang/Object;)Ldev/weft/core/Message;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getActionLabel ()Ljava/lang/String;
+	public final fun getDurationMs ()Ljava/lang/Long;
 	public final fun getId ()J
+	public final fun getKind ()Ljava/lang/String;
 	public final fun getLocals ()Ljava/util/Map;
 	public final fun getOnAction ()Ljava/util/List;
 	public final fun getText ()Ljava/lang/String;
+	public final fun getTop ()Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -1066,6 +1086,13 @@ public final class dev/weft/core/OfflineQueue {
 }
 
 public final class dev/weft/core/OfflineQueue$Companion {
+}
+
+public final class dev/weft/core/OpenAppScheduler : dev/weft/core/Scheduler {
+	public fun <init> (Lkotlinx/coroutines/CoroutineScope;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function2;)V
+	public synthetic fun <init> (Lkotlinx/coroutines/CoroutineScope;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function2;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun cancel (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun schedule (Ldev/weft/core/ScheduledTask;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class dev/weft/core/Origin : java/lang/Enum {
@@ -1438,6 +1465,78 @@ public final class dev/weft/core/PatchOp$State$Companion {
 	public final fun serializer ()Lkotlinx/serialization/KSerializer;
 }
 
+public final class dev/weft/core/PaymentLink {
+	public static final field Companion Ldev/weft/core/PaymentLink$Companion;
+	public fun <init> (Ldev/weft/core/Product;Ljava/lang/String;)V
+	public final fun component1 ()Ldev/weft/core/Product;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ldev/weft/core/Product;Ljava/lang/String;)Ldev/weft/core/PaymentLink;
+	public static synthetic fun copy$default (Ldev/weft/core/PaymentLink;Ldev/weft/core/Product;Ljava/lang/String;ILjava/lang/Object;)Ldev/weft/core/PaymentLink;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getProduct ()Ldev/weft/core/Product;
+	public final fun getUrl ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class dev/weft/core/PaymentLink$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Ldev/weft/core/PaymentLink$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ldev/weft/core/PaymentLink;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Ldev/weft/core/PaymentLink;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/weft/core/PaymentLink$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/weft/core/PaymentLinks : dev/weft/core/Purchases {
+	public fun <init> (Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;)V
+	public synthetic fun <init> (Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun buy (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun owned (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun products (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class dev/weft/core/PaymentSettings {
+	public static final field Companion Ldev/weft/core/PaymentSettings$Companion;
+	public fun <init> ()V
+	public fun <init> (Ljava/util/Map;Ljava/util/List;Ljava/util/Map;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/util/Map;Ljava/util/List;Ljava/util/Map;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/util/Map;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Ljava/util/Map;
+	public final fun component4 ()Ljava/util/List;
+	public final fun copy (Ljava/util/Map;Ljava/util/List;Ljava/util/Map;Ljava/util/List;)Ldev/weft/core/PaymentSettings;
+	public static synthetic fun copy$default (Ldev/weft/core/PaymentSettings;Ljava/util/Map;Ljava/util/List;Ljava/util/Map;Ljava/util/List;ILjava/lang/Object;)Ldev/weft/core/PaymentSettings;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getProducts ()Ljava/util/List;
+	public final fun getRevenueCat ()Ljava/util/Map;
+	public final fun getStripe ()Ljava/util/List;
+	public final fun getUse ()Ljava/util/Map;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class dev/weft/core/PaymentSettings$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Ldev/weft/core/PaymentSettings$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ldev/weft/core/PaymentSettings;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Ldev/weft/core/PaymentSettings;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/weft/core/PaymentSettings$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
 public final class dev/weft/core/PendingFile {
 	public static final field Companion Ldev/weft/core/PendingFile$Companion;
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
@@ -1617,6 +1716,42 @@ public final class dev/weft/core/ProblemReporter {
 	public final fun report (Ldev/weft/core/Problem;)V
 }
 
+public final class dev/weft/core/Product {
+	public static final field Companion Ldev/weft/core/Product$Companion;
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Z
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)Ldev/weft/core/Product;
+	public static synthetic fun copy$default (Ldev/weft/core/Product;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZILjava/lang/Object;)Ldev/weft/core/Product;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getPrice ()Ljava/lang/String;
+	public final fun getSubscription ()Z
+	public final fun getTitle ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class dev/weft/core/Product$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Ldev/weft/core/Product$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ldev/weft/core/Product;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Ldev/weft/core/Product;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/weft/core/Product$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
 public final class dev/weft/core/PropSpec {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;ZLjava/util/List;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ZLjava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -1633,6 +1768,37 @@ public final class dev/weft/core/PropSpec {
 	public final fun getType ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/weft/core/Purchase {
+	public fun <init> (Ljava/lang/String;Ldev/weft/core/Purchase$Status;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ldev/weft/core/Purchase$Status;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ldev/weft/core/Purchase$Status;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ldev/weft/core/Purchase$Status;Ljava/lang/String;)Ldev/weft/core/Purchase;
+	public static synthetic fun copy$default (Ldev/weft/core/Purchase;Ljava/lang/String;Ldev/weft/core/Purchase$Status;Ljava/lang/String;ILjava/lang/Object;)Ldev/weft/core/Purchase;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getProduct ()Ljava/lang/String;
+	public final fun getStatus ()Ldev/weft/core/Purchase$Status;
+	public final fun getToken ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/weft/core/Purchase$Status : java/lang/Enum {
+	public static final field Bought Ldev/weft/core/Purchase$Status;
+	public static final field Cancelled Ldev/weft/core/Purchase$Status;
+	public static final field Pending Ldev/weft/core/Purchase$Status;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/weft/core/Purchase$Status;
+	public static fun values ()[Ldev/weft/core/Purchase$Status;
+}
+
+public abstract interface class dev/weft/core/Purchases {
+	public abstract fun buy (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun owned (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun products (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class dev/weft/core/QrCode {
@@ -1783,6 +1949,57 @@ public final class dev/weft/core/SafePattern$Companion {
 	public final fun of (Ljava/lang/String;)Ldev/weft/core/SafePattern;
 }
 
+public final class dev/weft/core/ScheduledTask {
+	public static final field Companion Ldev/weft/core/ScheduledTask$Companion;
+	public fun <init> (Ljava/lang/String;JLjava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/String;Ljava/lang/String;ZZZ)V
+	public synthetic fun <init> (Ljava/lang/String;JLjava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/String;Ljava/lang/String;ZZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component10 ()Z
+	public final fun component2 ()J
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/Long;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun component7 ()Ljava/lang/String;
+	public final fun component8 ()Z
+	public final fun component9 ()Z
+	public final fun copy (Ljava/lang/String;JLjava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/String;Ljava/lang/String;ZZZ)Ldev/weft/core/ScheduledTask;
+	public static synthetic fun copy$default (Ldev/weft/core/ScheduledTask;Ljava/lang/String;JLjava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/String;Ljava/lang/String;ZZZILjava/lang/Object;)Ldev/weft/core/ScheduledTask;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAt ()J
+	public final fun getCharging ()Z
+	public final fun getEveryMs ()Ljava/lang/Long;
+	public final fun getExact ()Z
+	public final fun getId ()Ljava/lang/String;
+	public final fun getNetwork ()Z
+	public final fun getRoute ()Ljava/lang/String;
+	public final fun getText ()Ljava/lang/String;
+	public final fun getTitle ()Ljava/lang/String;
+	public final fun getWork ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class dev/weft/core/ScheduledTask$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Ldev/weft/core/ScheduledTask$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ldev/weft/core/ScheduledTask;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Ldev/weft/core/ScheduledTask;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/weft/core/ScheduledTask$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public abstract interface class dev/weft/core/Scheduler {
+	public abstract fun cancel (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun schedule (Ldev/weft/core/ScheduledTask;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public abstract interface class dev/weft/core/Scope {
 	public abstract fun getBudget ()Ldev/weft/core/Budget;
 	public abstract fun getFunctions ()Ldev/weft/core/FunctionRegistry;
@@ -1833,6 +2050,11 @@ public final class dev/weft/core/ScreenStatus$Ready : dev/weft/core/ScreenStatus
 	public final fun getSession ()Ldev/weft/core/WeftSession;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/weft/core/SecureStorageKt {
+	public static final fun androidSecureStorage (Landroid/content/Context;Ljava/lang/String;)Ldev/weft/core/Storage;
+	public static synthetic fun androidSecureStorage$default (Landroid/content/Context;Ljava/lang/String;ILjava/lang/Object;)Ldev/weft/core/Storage;
 }
 
 public final class dev/weft/core/ServicesKt {
@@ -1992,17 +2214,19 @@ public final class dev/weft/core/TemplatePart {
 public final class dev/weft/core/ThemeSpec {
 	public static final field Companion Ldev/weft/core/ThemeSpec$Companion;
 	public fun <init> ()V
-	public fun <init> (Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;F)V
-	public synthetic fun <init> (Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;FILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;FZ)V
+	public synthetic fun <init> (Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;FZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/util/Map;
 	public final fun component2 ()Ljava/util/Map;
 	public final fun component3 ()Ljava/util/Map;
 	public final fun component4 ()Ljava/util/Map;
 	public final fun component5 ()F
-	public final fun copy (Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;F)Ldev/weft/core/ThemeSpec;
-	public static synthetic fun copy$default (Ldev/weft/core/ThemeSpec;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;FILjava/lang/Object;)Ldev/weft/core/ThemeSpec;
+	public final fun component6 ()Z
+	public final fun copy (Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;FZ)Ldev/weft/core/ThemeSpec;
+	public static synthetic fun copy$default (Ldev/weft/core/ThemeSpec;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;FZILjava/lang/Object;)Ldev/weft/core/ThemeSpec;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getDark ()Ljava/util/Map;
+	public final fun getDynamic ()Z
 	public final fun getFontScale ()F
 	public final fun getLight ()Ljava/util/Map;
 	public final fun getRadius ()Ljava/util/Map;
@@ -2339,14 +2563,15 @@ public final class dev/weft/core/WeftBinary {
 
 public final class dev/weft/core/WeftConfig {
 	public fun <init> ()V
-	public fun <init> (Ldev/weft/core/Transport;Ldev/weft/core/Storage;Ldev/weft/core/HostBridge;Ljava/lang/String;Ldev/weft/core/Policy;Ldev/weft/core/Limits;Ldev/weft/core/FunctionRegistry;Ljava/util/Map;Ljava/lang/String;Ljava/util/Map;Ljava/util/Map;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Ldev/weft/core/Recorder;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;)V
-	public synthetic fun <init> (Ldev/weft/core/Transport;Ldev/weft/core/Storage;Ldev/weft/core/HostBridge;Ljava/lang/String;Ldev/weft/core/Policy;Ldev/weft/core/Limits;Ldev/weft/core/FunctionRegistry;Ljava/util/Map;Ljava/lang/String;Ljava/util/Map;Ljava/util/Map;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Ldev/weft/core/Recorder;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ldev/weft/core/Transport;Ldev/weft/core/Storage;Ldev/weft/core/HostBridge;Ljava/lang/String;Ldev/weft/core/Policy;Ldev/weft/core/Limits;Ldev/weft/core/FunctionRegistry;Ljava/util/Map;Ljava/lang/String;Ljava/util/Map;Ljava/util/Map;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Ldev/weft/core/Recorder;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Ldev/weft/core/DeviceServices;)V
+	public synthetic fun <init> (Ldev/weft/core/Transport;Ldev/weft/core/Storage;Ldev/weft/core/HostBridge;Ljava/lang/String;Ldev/weft/core/Policy;Ldev/weft/core/Limits;Ldev/weft/core/FunctionRegistry;Ljava/util/Map;Ljava/lang/String;Ljava/util/Map;Ljava/util/Map;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Ldev/weft/core/Recorder;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Ldev/weft/core/DeviceServices;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getActions ()Ljava/util/Map;
 	public final fun getAnalytics ()Lkotlin/jvm/functions/Function1;
 	public final fun getBaseUrl ()Ljava/lang/String;
 	public final fun getCapabilities ()Ldev/weft/core/Capabilities;
 	public final fun getClock ()Lkotlin/jvm/functions/Function0;
 	public final fun getCurrentLocale ()Lkotlinx/coroutines/flow/StateFlow;
+	public final fun getDevice ()Ldev/weft/core/DeviceServices;
 	public final fun getEnv ()Ljava/util/Map;
 	public final fun getExperimentOverrides ()Ljava/util/Map;
 	public final fun getFunctions ()Ldev/weft/core/FunctionRegistry;

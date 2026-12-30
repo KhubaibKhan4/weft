@@ -1,0 +1,16 @@
+// Klib ABI Dump
+// Targets: [iosArm64, iosSimulatorArm64]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <io.github.khubaibkhan4:weft-schedule>
+final class dev.weft.schedule/AppleScheduler : dev.weft.core/Scheduler { // dev.weft.schedule/AppleScheduler|null[0]
+    constructor <init>(kotlin/Function0<kotlin/Long> = ...) // dev.weft.schedule/AppleScheduler.<init>|<init>(kotlin.Function0<kotlin.Long>){}[0]
+
+    final suspend fun cancel(kotlin/String) // dev.weft.schedule/AppleScheduler.cancel|cancel(kotlin.String){}[0]
+    final suspend fun schedule(dev.weft.core/ScheduledTask) // dev.weft.schedule/AppleScheduler.schedule|schedule(dev.weft.core.ScheduledTask){}[0]
+}
+
+final fun (platform.UserNotifications/UNNotificationResponse).dev.weft.schedule/weftRoute(): kotlin/String? // dev.weft.schedule/weftRoute|weftRoute@platform.UserNotifications.UNNotificationResponse(){}[0]

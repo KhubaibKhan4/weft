@@ -144,7 +144,7 @@ internal val displayRenderers: Map<String, Renderer> = renderers {
             }
         }
     }
-    r("badge") { Badge(modifier, weftColor(props.values["color"]) ?: BadgeDefaults.containerColor, weftColor(props.values["contentColor"]) ?: Color.White) { if (props.text("text").isNotEmpty()) Text(props.text("text")) } }
+    r("badge") { Badge(modifier, weftColor(props.values["color"]) ?: BadgeDefaults.containerColor, weftColor(props.values["contentColor"]) ?: onColor(weftColor(props.values["color"]) ?: BadgeDefaults.containerColor)) { if (props.text("text").isNotEmpty()) Text(props.text("text")) } }
     r("progress") {
         val color = weftColor(props.values["color"]) ?: MaterialTheme.colorScheme.primary
         val value = props.number("value")?.coerceIn(0.0, 1.0)?.toFloat()
