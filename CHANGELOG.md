@@ -64,6 +64,10 @@ Android apps need `compileSdk` 37.1, because of Compose 1.13. The libraries work
 - **Platforms:** a project can have several, and a part can look different on each. See
   [Different on each platform](docs/guide.md#different-on-each-platform).
 - **Your profile:** a photo, what you do, and the devices where you are signed in.
+- **Emails from the portal:** give it a mail server, and people confirm their address and replace a forgotten password by themselves. See
+  [Send emails](docs/guide.md#send-emails).
+- **Finding your way in the portal:** your account has a menu with a page each for your profile, sign-in and devices. In the first steps, the Back
+  button and the finished steps lead back, and keep what you typed.
 - **Portal tools:** a page that says why screens failed and in which versions of the app, tokens to release screens from a script, a copy of a
   project for trying things out, search with Cmd+K, and signing out on all other devices. See
   [Release from a script](docs/guide.md#release-from-a-script).

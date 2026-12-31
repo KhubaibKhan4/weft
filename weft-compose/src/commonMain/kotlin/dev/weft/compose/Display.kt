@@ -140,7 +140,7 @@ internal val displayRenderers: Map<String, Renderer> = renderers {
         if (props.textOrNull("url") != null && weft.images != null) Picture(props.text("url"), name, m) else {
             val color = weftColor(props.values["color"]) ?: MaterialTheme.colorScheme.primaryContainer
             Box(m.background(color).semantics(mergeDescendants = true) { contentDescription = name }, Alignment.Center) {
-                Text(name.split(' ').filter { it.isNotBlank() }.take(2).joinToString("") { it.first().uppercase() }, Modifier.clearAndSetSemantics { }, contentColorFor(color), fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { (size * 0.4f).toSp() }, maxLines = 1)
+                Text(name.split(' ').filter { it.isNotBlank() }.take(2).joinToString("") { it.first().uppercase() }, Modifier.clearAndSetSemantics { }, onColor(color), fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { (size * 0.4f).toSp() }, maxLines = 1)
             }
         }
     }

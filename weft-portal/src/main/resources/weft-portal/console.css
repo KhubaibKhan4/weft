@@ -17,6 +17,8 @@
 .console #side { width: 232px; padding: 14px 12px 24px; } .console #side a { display: flex; align-items: center; gap: 11px; padding: 7px 10px; font-size: 14px; border-radius: 8px; } .console #side a:hover { background: var(--hover); } .console #side a[aria-current] { background: var(--tint); color: var(--brand); font-weight: 600; } .console #side small { padding: 4px 10px 6px; font-size: 12px; font-weight: 600; } .console #side div + div { margin-top: 12px; }
 #side [data-count]::after { content: attr(data-count); margin-left: auto; padding: 0 7px; border-radius: 10px; background: var(--brand); color: var(--on-brand); font-size: 11px; font-weight: 650; line-height: 18px; }
 
+#side .back { color: var(--soft); } .photo { margin-bottom: 16px; }
+
 /* A page */
 .console main { padding: 28px 32px 48px; } .console main > * { max-width: 1240px; } .console main > .wide { max-width: none; } .console .card { border-radius: 12px; padding: 20px; } .console h2 { font-size: 16px; }
 .page-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px 24px; margin-bottom: 20px; } .page-head h1 { margin: 0; font-size: 24px; font-weight: 650; letter-spacing: -.02em; overflow-wrap: anywhere; } .page-head p { margin: 4px 0 0; font-size: 14px; max-width: 70ch; } .page-head > :first-child { flex: 1 1 320px; min-width: 0; } .page-head .primary { display: inline-flex; align-items: center; gap: 6px; }

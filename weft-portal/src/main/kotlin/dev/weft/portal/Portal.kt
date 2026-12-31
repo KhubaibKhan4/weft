@@ -53,6 +53,8 @@ public class Portal(
     internal val google: GoogleSignIn? = null,
     /** Encrypts the keys that people save for AI services. Keep it the same, and out of the database. Without it, they cannot save any. */
     secret: String? = null,
+    /** Sends emails, such as [SmtpMail]. Without it, nobody confirms their address, and only the first account can make links for a new password. */
+    internal val mail: PortalMail? = null,
 ) {
     internal val vault = secret?.let { require(it.length >= 32) { "The secret needs at least 32 characters." }; Vault(it) }
     internal val url = url.trimEnd('/')
@@ -71,6 +73,20 @@ public class Portal(
         scope.launch { while (true) { quietly { accounts.clean() }; delay(3600.seconds) } }
         // Plans have to begin on time, also in an app nobody has looked at since this server started.
         scope.launch { while (true) { quietly { store.all("app").forEach { r -> app(r.id)?.let { if (!it.closed) running(it.id) } } }; delay(30.seconds) } }
+    }
+    /** Sends in the background, so how long an answer takes does not tell whether there is an account. */
+    internal fun post(to: String, letter: Letter) {
+        val mail = mail ?: return
+        scope.launch {
+            for (wait in listOf(5, 30, 0)) try { mail.send(to, letter.subject, letter.text, letter.html); return@launch } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                System.err.println("Weft portal: an email could not be sent: $e"); delay(wait.seconds)
+            }
+        }
+    }
+    /** Asks someone to confirm their address. Returns false if they were asked too often. */
+    internal suspend fun askToConfirm(account: Account): Boolean {
+        if (mail == null || account.confirmed) return true; if (!accounts.mayMail(account.email)) return false
+        post(account.email, Letter.confirm("$url/#/link/" + accounts.confirmTicket(account))); return true
     }
     private suspend fun quietly(work: suspend () -> Unit) { try { work() } catch (e: CancellationException) { throw e } catch (e: Exception) { System.err.println("Weft portal: $e") } }
 

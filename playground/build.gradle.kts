@@ -53,6 +53,9 @@ tasks.register<JavaExec>("thumbnails") {
     args(layout.projectDirectory.dir("src/wasmJsMain/resources/samples").asFile.path)
 }
 
+// They call the function below, which the configuration cache cannot keep.
+tasks.matching { it.name == "componentPictures" || it.name == "templatePictures" }.configureEach { notCompatibleWithConfigurationCache("It turns the frames into recordings with ffmpeg") }
+
 /** Turns each folder of frames into a GIF. */
 fun films(frames: File, out: File) = frames.listFiles().orEmpty().filter { it.isDirectory }.forEach { folder ->
     val look = "[0]split[a][b];[a]palettegen=max_colors=96:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle"

@@ -14,10 +14,13 @@ import javax.crypto.spec.PBEKeySpec
  * [stamp] changes with the password, which ends every session from before. The first account is [admin]. [google] is the person's id there.
  * Someone who came from Google has no password of their own ([chosen]) until they choose one.
  */
-@Serializable internal data class Account(val email: String, val name: String, val password: String, val stamp: String, val admin: Boolean = false, val at: Long = 0, val google: String? = null, val chosen: Boolean = true, /** What they do, such as Designer. */ val title: String = "", /** Counts up with each photo, and is 0 without one. */ val photo: Long = 0)
+@Serializable internal data class Account(val email: String, val name: String, val password: String, val stamp: String, val admin: Boolean = false, val at: Long = 0, val google: String? = null, val chosen: Boolean = true, /** What they do, such as Designer. */ val title: String = "", /** Counts up with each photo, and is 0 without one. */ val photo: Long = 0, /** They opened a link that was sent to [email], or Google vouches for it. */ val confirmed: Boolean = false)
 @Serializable internal data class Session(val email: String, val stamp: String, val until: Long, val at: Long = 0, /** What the browser calls itself. */ val browser: String = "")
-/** An invitation to an app, or without one to choose a new password for [email]. */
-@Serializable internal data class Ticket(val until: Long, val by: String, val app: String? = null, val role: Role? = null, val email: String? = null)
+/**
+ * An invitation to an app, or without one to choose a new password for [email], or with [confirm] to show that the address is theirs. A link
+ * that was sent by email has a [mark], which ends it when the account is no longer the one it was sent for.
+ */
+@Serializable internal data class Ticket(val until: Long, val by: String, val app: String? = null, val role: Role? = null, val email: String? = null, val confirm: Boolean = false, val mark: String? = null)
 
 @Serializable
 public enum class Role { Viewer, Reviewer, Editor, Releaser, Owner }
@@ -35,7 +38,7 @@ internal class Accounts(private val store: PortalStore, private val clock: () ->
     suspend fun create(email: String, name: String, password: String, first: Boolean = false, google: String? = null): Account {
         val mail = key(email); if (!MAIL.matches(mail) || mail.length > 200) refuse(422, "This is not an email address.")
         val shown = name.trim(); if (shown.isEmpty() || shown.length > 80) refuse(422, "Enter your name, with at most 80 characters.")
-        check(password); val account = Account(mail, shown, protect(password), secret(), first, clock(), google, chosen = google == null)
+        check(password); val account = Account(mail, shown, protect(password), secret(), first, clock(), google, chosen = google == null, confirmed = google != null)
         // Of two people with the code, only one becomes the first.
         if (first && !store.put("setup", "done", 0, mail)) refuse(409, "The portal is already set up. Sign in instead.")
         if (!store.put("account", mail, 0, Json.encodeToString(account))) { if (first) store.delete("setup", "done"); refuse(409, "There is already an account with this address. Sign in instead.") }
@@ -63,13 +66,26 @@ internal class Accounts(private val store: PortalStore, private val clock: () ->
         return account
     }
 
-    suspend fun setPassword(email: String, password: String): Account {
+    /** With [mailed], the link to do this came by email, so the address is theirs. */
+    suspend fun setPassword(email: String, password: String, mailed: Boolean = false): Account {
         check(password); val (account, version) = read("account", key(email), Account.serializer()) ?: refuse(404, "There is no such account.")
-        val next = account.copy(password = protect(password), stamp = secret(), chosen = true)
+        // Whoever made the account before its address was confirmed may be someone else, and must not get back in with their Google account.
+        val stranger = account.google?.takeIf { mailed && !account.confirmed }
+        val next = account.copy(password = protect(password), stamp = secret(), chosen = true, confirmed = account.confirmed || mailed, google = if (stranger != null) null else account.google)
         if (!store.put("account", account.email, version, Json.encodeToString(next))) refuse(409, "This account was changed in the meantime. Try again.")
-        tries.remove(account.email)
+        tries.remove(account.email); if (stranger != null) forget(stranger)
         return next
     }
+
+    // ---- Links that go out by email ----
+    private val mailed = HashMap<String, Tries>()
+    /** Keeps a script from filling someone's mailbox, or from sending mail without end. */
+    fun mayMail(email: String): Boolean = synchronized(mailed) {
+        val now = clock(); mailed.values.removeIf { now - it.since > WINDOW }; val t = mailed[key(email)]
+        if ((t?.count ?: 0) >= MOST_MAIL_EACH || mailed.values.sumOf { it.count } >= MOST_MAIL) false else { mailed[key(email)] = Tries((t?.count ?: 0) + 1, t?.since ?: now); true }
+    }
+    suspend fun confirmTicket(account: Account): String = ticket(Ticket(clock() + 3 * 86_400_000L, "", email = account.email, confirm = true, mark = "${account.at}"))
+    suspend fun resetTicket(account: Account): String = ticket(Ticket(clock() + 3_600_000L, "", email = account.email, mark = account.stamp))
 
     /** Ends every session of this account. */
     suspend fun signOutEverywhere(email: String): Account {
@@ -100,10 +116,11 @@ internal class Accounts(private val store: PortalStore, private val clock: () ->
     /** Someone who presses twice comes back twice at once. Both times lead to the one account. */
     suspend fun createWithGoogle(person: GoogleSignIn.Person): Account =
         try { create(person.email, person.name, secret(), google = person.id).also { remember(person.id, it.email) } } catch (e: Refused) { if (e.status == 409) known(person) ?: throw e else throw e }
-    suspend fun connect(email: String, id: String?) {
+    /** [address] is the one Google vouches for. */
+    suspend fun connect(email: String, id: String?, address: String? = null) {
         val (account, version) = read("account", key(email), Account.serializer()) ?: refuse(404, "There is no such account.")
         if (id != null) byGoogle(id)?.let { if (it.email != account.email) refuse(409, "Another account already uses this Google account.") }
-        if (!store.put("account", account.email, version, Json.encodeToString(account.copy(google = id)))) refuse(409, "This account was changed in the meantime. Try again.")
+        if (!store.put("account", account.email, version, Json.encodeToString(account.copy(google = id, confirmed = account.confirmed || address != null && key(address) == account.email)))) refuse(409, "This account was changed in the meantime. Try again.")
         account.google?.let { forget(it) }; if (id != null) remember(id, account.email)
     }
     private suspend fun remember(id: String, email: String) { forget(id); store.put("google", digest(id), 0, email) }
@@ -127,7 +144,8 @@ internal class Accounts(private val store: PortalStore, private val clock: () ->
     suspend fun end(cookie: String?) { if (cookie != null) store.delete("session", digest(cookie)) }
 
     suspend fun ticket(ticket: Ticket): String = secret().also { store.put("ticket", digest(it), 0, Json.encodeToString(ticket)) }
-    suspend fun look(secret: String): Ticket = read("ticket", digest(secret.take(100)), Ticket.serializer())?.first?.takeIf { it.until > clock() } ?: refuse(404, "This link was already used, or it is too old. Ask for a new one.")
+    suspend fun look(secret: String): Ticket = read("ticket", digest(secret.take(100)), Ticket.serializer())?.first?.takeIf { it.until > clock() && fits(it) } ?: refuse(404, "This link was already used, or it is too old. Ask for a new one.")
+    private suspend fun fits(t: Ticket): Boolean { if (t.mark == null) return true; val account = find(t.email ?: return false) ?: return false; return t.mark == if (t.confirm) "${account.at}" else account.stamp }
     /** Each link works once. */
     suspend fun use(secret: String): Ticket = look(secret).also { if (!store.delete("ticket", digest(secret))) refuse(404, "This link was already used.") }
 
@@ -147,7 +165,7 @@ internal class Accounts(private val store: PortalStore, private val clock: () ->
 
     companion object {
         private val RANDOM = SecureRandom()
-        private const val MOST_TRIES = 10; private const val MOST_NEW = 50; private const val MOST_TOKENS = 20; private const val WINDOW = 15 * 60_000L; private const val SESSION = 30 * 86_400_000L
+        private const val MOST_TRIES = 10; private const val MOST_NEW = 50; private const val MOST_TOKENS = 20; private const val MOST_MAIL = 200; private const val MOST_MAIL_EACH = 3; private const val WINDOW = 15 * 60_000L; private const val SESSION = 30 * 86_400_000L
         private val MAIL = Regex("[^\\s@/]+@[^\\s@/]+\\.[^\\s@/]+")
         fun key(email: String) = email.trim().lowercase()
         fun secret(): String = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(32).also(RANDOM::nextBytes))

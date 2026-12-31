@@ -70,7 +70,7 @@ select:disabled { cursor: default; }
 .json-view { white-space:pre-wrap; overflow-wrap:anywhere; padding:12px; border-radius:12px; background:var(--bg); }
 #import { width:670px; }
 #import-file { border:1px dashed var(--brand); background:var(--bg); border-radius:12px; padding:16px; }
-#import-selection { max-height:33vh; overflow:auto; }
+#import-selection { max-height:33vh; overflow:auto; margin:0 -6px; padding:0 6px; }
 .frame-choice { display:grid; grid-template-columns:20px minmax(0,1fr) 28% 15%; padding:12px 2px; border-bottom:1px solid var(--line); gap:10px; cursor:pointer; align-items:center; overflow-wrap:anywhere; }
 aside section > h2 { letter-spacing:-.025em; }
 @media(max-width:1220px) {

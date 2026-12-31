@@ -30,6 +30,7 @@ ktor-server-cors = { module = "io.ktor:ktor-server-cors", version.ref = "ktor" }
 slf4j-simple = { module = "org.slf4j:slf4j-simple", version = "2.0.20" }
 ktor-client-mock = { module = "io.ktor:ktor-client-mock", version.ref = "ktor" }
 postgres-driver = { module = "org.postgresql:postgresql", version = "42.7.8" }
+angus-mail = { module = "org.eclipse.angus:angus-mail", version = "2.0.5" }
 hikari = { module = "com.zaxxer:HikariCP", version = "7.0.2" }
 postgres-embedded = { module = "io.zonky.test:embedded-postgres", version = "2.2.3" }
 postgres-binaries = { module = "io.zonky.test.postgres:embedded-postgres-binaries-bom", version = "18.7.0" }

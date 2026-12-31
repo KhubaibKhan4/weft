@@ -18,8 +18,9 @@ import java.util.Base64
  * the password "tea and biscuits". It forgets everything when it stops.
  */
 fun main(): Unit = runBlocking(Dispatchers.Default) {
-    val store = MemoryPortalStore(); val portal = Portal(store, "http://localhost:$PORT", this, openSignUp = true, google = google(), secret = "only-for-the-demo-only-for-the-demo")
+    val store = MemoryPortalStore(); val portal = Portal(store, "http://localhost:$PORT", this, openSignUp = true, google = google(), secret = "only-for-the-demo-only-for-the-demo", mail = mail())
     val ann = portal.accounts.create("ann@example.com", "Ann Ames", "tea and biscuits", first = true); val ed = portal.accounts.create("ed@example.com", "Ed Eaton", "tea and biscuits")
+    for (p in listOf(ann, ed)) portal.accounts.change(p.email) { it.copy(confirmed = true) }
     val tea = portal.create("Tea shop", ann, listOf("android", "ios", "web")); more(portal, ann, ed)
     portal.edit(tea.id) { it.copy(members = it.members + (ed.email to Role.Editor), goals = listOf("ordered"), facts = it.facts + ("country" to listOf("PK", "IN", "GB"))) }
     val r = portal.running(tea.id)
@@ -45,6 +46,13 @@ private fun google(): GoogleSignIn {
     val id = System.getenv("GOOGLE_CLIENT_ID"); val secret = System.getenv("GOOGLE_CLIENT_SECRET")
     return if (!id.isNullOrBlank() && !secret.isNullOrBlank()) GoogleSignIn(id, secret) else GoogleSignIn("demo", "demo", "http://localhost:$PORT/stand-in") { it.getValue("code").let { code -> """{"id_token":"x.$code.x"}""" } }
 }
+/** Your mail server, if there is one in the environment. Otherwise a mailbox of this demo at /stand-in/mail, and nothing is sent. */
+private fun mail(): PortalMail {
+    fun setting(name: String) = System.getenv(name)?.ifBlank { null }
+    return setting("SMTP_HOST")?.let { SmtpMail(it, setting("SMTP_PORT")?.toInt() ?: 587, setting("SMTP_USER"), setting("SMTP_PASSWORD"), setting("MAIL_FROM") ?: error("MAIL_FROM is missing")) }
+        ?: PortalMail { to, subject, _, html -> println("An email for $to: http://localhost:$PORT/stand-in/mail"); mailbox.add(0, Triple(to, subject, html)) }
+}
+private val mailbox = java.util.concurrent.CopyOnWriteArrayList<Triple<String, String, String>>()
 private fun Route.standIn() {
     fun ApplicationCall.given(name: String) = request.queryParameters[name].orEmpty()
     fun safe(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace("\"", "&quot;")
@@ -53,6 +61,10 @@ private fun Route.standIn() {
         call.respondText("""<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><title>Not Google</title><link rel="icon" href="/logo.svg"><body style="font:16px system-ui;max-width:400px;margin:12vh auto;padding:20px">
             <h1 style="font-size:24px">This is not Google</h1><p>The demo has no keys for Google, so this page takes its place. Nothing leaves your computer.</p>
             <form action="/stand-in/go">$kept<p><label>Name<br><input name="name" value="Gul Green" required></label></p><p><label>Email<br><input name="email" type="email" value="gul@example.com" required></label></p><button>Continue</button></form>""", ContentType.Text.Html)
+    }
+    get("/stand-in/mail") {
+        val all = mailbox.joinToString("") { (to, subject, html) -> """<h2 style="font-size:17px;margin:32px 0 2px">${safe(subject)}</h2><p style="margin:0 0 10px">To ${safe(to)}</p><iframe title="${safe(subject)}" sandbox="allow-top-navigation-by-user-activation" srcdoc="${safe(html.replace("<head>", "<head><base target=\"_top\">"))}" style="width:100%;height:430px;border:1px solid #ccc;border-radius:12px"></iframe>""" }
+        call.respondText("""<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><title>The demo's mailbox</title><link rel="icon" href="/logo.svg"><body style="font:16px system-ui;max-width:600px;margin:6vh auto;padding:20px"><h1 style="font-size:24px">The demo's mailbox</h1><p>The demo has no mail server, so its emails end up here. Nothing leaves your computer.</p>${all.ifEmpty { "<p>There is nothing yet.</p>" }}""", ContentType.Text.Html)
     }
     get("/stand-in/go") {
         val said = buildJsonObject { put("iss", "https://accounts.google.com"); put("aud", "demo"); put("sub", "demo-" + call.given("email")); put("nonce", call.given("nonce")); put("exp", System.currentTimeMillis() / 1000 + 600); put("email", call.given("email")); put("email_verified", true); put("name", call.given("name")) }

@@ -442,7 +442,8 @@ Only track people who agreed to it. An event is counted under **Events** too, so
 - **Tell your users:** the portal gets the `user` id, the `facts` and the events. It keeps counts per day, and hashes of the ids while a
   rollout runs. Use an id that says nothing about the person.
 - **Leaving:** people can delete their account themselves. What they did stays in the history, under their address.
-- **Forgotten passwords:** the portal sends no email. The person with the first account can make a link for a new password, under their name.
+- **Forgotten passwords:** with a [mail server](#send-emails), people ask for a link themselves. The person with the first account can also make
+  one, under their name and **Everyone**.
 - **Several servers:** they can share a database. Limits on sign-in attempts count per server.
 
 Press Cmd+K or Ctrl+K to search projects, screens, pages and this documentation.
@@ -468,7 +469,7 @@ jq '{release: true, document: .}' home.json |
 ### Who can make an account
 
 Only people with an invitation can, unless you set `PORTAL_OPEN_SIGN_UP=true`, or `openSignUp` in code. Then anyone can make an account and
-projects of their own. The portal sends no email, so it does not check that an address belongs to the person who typed it.
+projects of their own. Set up [emails](#send-emails) as well, so the portal can check that an address belongs to the person who typed it.
 
 For **Continue with Google**:
 
@@ -479,6 +480,27 @@ For **Continue with Google**:
 Without them the button is not there. Google gives the portal a name, an address and an id. Someone who already has an account with a password
 signs in with it first, and connects Google under their name. The portal does not join the two by address alone, because someone else could have
 made that account.
+
+### Send emails
+
+With a mail server, the portal asks people to confirm their address, and sends a link to anyone who forgot their password. Your email provider
+lists the settings under SMTP:
+
+| Setting | What it is |
+|---|---|
+| `SMTP_HOST` | The server, such as `smtp.example.com` |
+| `SMTP_PORT` | 587 unless you set it, or 465 |
+| `SMTP_USER`, `SMTP_PASSWORD` | How the portal signs in there. Some providers want a password made for apps |
+| `MAIL_FROM` | The sender, such as `Weft <weft@example.com>`. Your provider has to allow this address |
+
+In code, that is `Portal(..., mail = SmtpMail(host, port, user, password, from))`. `PortalMail` has one function, for a service of another kind.
+
+- The link to confirm an address works for three days, and the one for a new password for one hour. Each works once.
+- People can use the portal before they confirm. A line at the top reminds them until they do.
+- One address gets at most three links in 15 minutes, and the whole portal sends at most 200.
+- A new password signs out every other device. People with a confirmed address get an email about it.
+- The connection has to be encrypted, unless the mail server runs on the same computer.
+- `./gradlew :weft-portal:demo` sends nothing. Its emails are at `http://localhost:8792/stand-in/mail`.
 
 ### Design system
 
@@ -510,6 +532,7 @@ computer; the browser then warns about the certificate, because Caddy made it it
 - **Suggested translations:** set `TRANSLATE_URL` to a [LibreTranslate](https://libretranslate.com) server. Editors then get a button for texts
   that are missing. The texts of the screen are sent to that server.
 - **Sign in with Google:** set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. See [Who can make an account](#who-can-make-an-account).
+- **Emails:** set `SMTP_HOST`, `MAIL_FROM` and the others in [Send emails](#send-emails), to confirm addresses and replace forgotten passwords.
 - **Keys for AI services:** set `PORTAL_SECRET` to a long random text. Projects can then add their own service under **AI and tools**. Their
   keys are encrypted with it, so keep it: without it, they have to be entered again.
 - **Generate with AI for every project:** set `AI_URL`, `AI_MODEL` and `AI_KEY`. What an editor writes in that box is sent to that service.
