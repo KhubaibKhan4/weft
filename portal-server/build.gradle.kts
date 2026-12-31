@@ -15,6 +15,7 @@ dependencies {
     implementation(libs.hikari)
     runtimeOnly(libs.postgres.driver)
     runtimeOnly(libs.slf4j.simple)
+    testImplementation(kotlin("test"))
 }
 
 // `./gradlew :portal-server:run`, or `installDist` for a folder to copy to a server.

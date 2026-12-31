@@ -474,8 +474,10 @@ projects of their own. Set up [emails](#send-emails) as well, so the portal can 
 For **Continue with Google**:
 
 1. In the [Google Cloud console](https://console.cloud.google.com/auth/clients), create an OAuth client of the type **Web application**.
-2. Add the redirect address `https://weft.example.com/auth/google/callback`, with your own address in front.
+   The first time, Google asks for the name of your app and an email address. Choose **External** as the audience.
+2. Under **Authorized redirect URIs**, add `https://weft.example.com/auth/google/callback`, with your own address in front.
 3. Give the portal `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. In code, that is `Portal(..., google = GoogleSignIn(id, secret))`.
+4. Under **Audience**, press **Publish app**. Until then, only the test users you list there can sign in.
 
 Without them the button is not there. Google gives the portal a name, an address and an id. Someone who already has an account with a password
 signs in with it first, and connects Google under their name. The portal does not join the two by address alone, because someone else could have
@@ -538,6 +540,41 @@ computer; the browser then warns about the certificate, because Caddy made it it
 - **Generate with AI for every project:** set `AI_URL`, `AI_MODEL` and `AI_KEY`. What an editor writes in that box is sent to that service.
 - **Backups:** everything is in the database, pictures too. `docker compose exec db pg_dump -U weft weft > backup.sql` saves it to a file.
 - **Updates:** get the new code, build it, and run `docker compose up --build --detach` again. New tables are added when it starts.
+
+### Host the portal for free
+
+[Render](https://render.com) can run the portal and [Neon](https://neon.com) can keep its data, both on a free plan and without a domain of your
+own. This suits a demo or a small project. After 15 minutes without visitors Render stops the portal, and the next visitor waits about a minute.
+Apps get no live updates in that time.
+
+1. **Image:** in your copy of this repository on GitHub, open **Actions > Portal image** and press **Run workflow**. Then open the package
+   `weft-portal` on your profile and make it public under **Package settings**.
+2. **Database:** make a project on Neon. Press **Connect**, turn off **Connection pooling**, and copy the address that starts with
+   `postgresql://`. It contains the password, so treat it like one.
+3. **Portal:** on Render, choose **New > Web Service**, then **Existing Image**, and enter `ghcr.io/<your GitHub name>/weft-portal:latest` in small
+   letters. Pick the region nearest to the database, which you cannot change later, and the **Free** plan. Render asks some
+   accounts for a card, even for this plan.
+4. **Settings:** add these under **Environment Variables** before you deploy:
+
+   | Name | Value |
+   |---|---|
+   | `DATABASE_URL` | The address from Neon |
+   | `DATABASE_CONNECTIONS` | `3` |
+   | `PORTAL_SETUP_CODE` | A long code you make up. You type it once, for the first account |
+   | `PORTAL_SECRET` | A long random text, which Render can generate. Keep it |
+
+5. **First account:** open the address Render shows, such as `https://weft-portal.onrender.com`, and enter your code.
+6. **Google:** follow [Who can make an account](#who-can-make-an-account) with that address, and add the two keys under **Environment**. Set
+   `PORTAL_OPEN_SIGN_UP` to `true` if people should be able to sign up without an invitation.
+
+Good to know:
+
+- **Passwords are slow here:** checking one can take half a minute right after the portal wakes up, and a few seconds later on. Signing in with Google does not have to.
+- **Do not keep it awake** with a service that visits it all day. The database would use up its free hours before the month ends.
+- **Emails:** the free plan blocks ports 25, 465 and 587. Use a provider that also offers another one, and set `SMTP_PORT`.
+- **Updates:** run the workflow again, then press **Manual Deploy** on Render.
+
+The portal also runs on other hosts that take a Docker image. Set `PORTAL_URL` to its address there; on Render and Koyeb it knows it already.
 
 ## Start from a Figma design
 
