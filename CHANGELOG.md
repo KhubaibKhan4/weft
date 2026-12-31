@@ -73,6 +73,8 @@ Android apps need `compileSdk` 37.1, because of Compose 1.13. The libraries work
   [Release from a script](docs/guide.md#release-from-a-script).
 - **Portal with Docker:** one command starts it with its database and https. Settings turn on suggested translations and generated screens. See
   [Host the portal with Docker](docs/guide.md#host-the-portal-with-docker).
+- **The portal for free:** it runs on Render with a database on Neon, without a domain of your own. The image takes less memory,
+  and `DATABASE_URL` can be the address that hosts show. See [Host the portal for free](docs/guide.md#host-the-portal-for-free).
 - **Planned releases:** a screen goes live at a set time, and the version from before returns at another. In code or in the dashboard. See
   [Release at a set time](docs/guide.md#release-at-a-set-time).
 - **A/B tests:** show two versions, count who reaches a goal, and see whether the difference is more than luck. See

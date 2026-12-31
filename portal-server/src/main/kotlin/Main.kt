@@ -8,7 +8,8 @@ import kotlinx.coroutines.*
 
 /**
  * Settings come from the environment: `PORT`, `PORTAL_URL` (the address people use, with https), `PORTAL_SETUP_CODE`, `PORTAL_OPEN_SIGN_UP`,
- * and `DATABASE_URL` (`jdbc:postgresql://...`) with `DATABASE_USER` and `DATABASE_PASSWORD`. Suggested translations need `TRANSLATE_URL`, the
+ * and `DATABASE_URL`: `jdbc:postgresql://...` with `DATABASE_USER` and `DATABASE_PASSWORD`, or `postgresql://user:password@host/name` as most
+ * hosts show it. `DATABASE_CONNECTIONS` is how many it opens at most, 10 unless you set it. On Koyeb and Render, `PORTAL_URL` is known already. Suggested translations need `TRANSLATE_URL`, the
  * address of a LibreTranslate server, and perhaps `TRANSLATE_KEY`. Generated screens need `AI_URL`, `AI_MODEL` and `AI_KEY`.
  * Projects can also save a key of their own for an AI service, which needs `PORTAL_SECRET`: at least 32 characters that stay the same.
  * Signing in with Google needs `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
@@ -16,10 +17,10 @@ import kotlinx.coroutines.*
  */
 fun main(): Unit = runBlocking {
     fun setting(name: String) = System.getenv(name)?.takeIf { it.isNotBlank() }
-    val port = setting("PORT")?.toInt() ?: 8080; val url = setting("PORTAL_URL") ?: "http://localhost:$port"
+    val port = setting("PORT")?.toInt() ?: 8080; val url = setting("PORTAL_URL") ?: hosted(::setting) ?: "http://localhost:$port"
     val database = setting("DATABASE_URL")
     val store = if (database == null) MemoryPortalStore().also { println("There is no DATABASE_URL, so everything is forgotten when this stops.") }
-    else PostgresPortalStore(HikariDataSource(HikariConfig().apply { jdbcUrl = database; setting("DATABASE_USER")?.let { username = it }; setting("DATABASE_PASSWORD")?.let { password = it } })).also { it.createTables() }
+    else PostgresPortalStore(HikariDataSource(connection(database, setting("DATABASE_USER"), setting("DATABASE_PASSWORD")).apply { setting("DATABASE_CONNECTIONS")?.let { maximumPoolSize = it.toInt() } })).also { it.createTables() }
 
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val portal = Portal(store, url, scope, setupCode = setting("PORTAL_SETUP_CODE") ?: Portal.newCode(), openSignUp = setting("PORTAL_OPEN_SIGN_UP") == "true",
@@ -34,4 +35,22 @@ fun main(): Unit = runBlocking {
     println("The portal is at $url")
     if (portal.needsSetup()) println("Nobody has an account yet. The code for the first one is ${portal.setupCode}")
     server.start(wait = true)
+}
+
+/** The address that Koyeb or Render gives a program, if this runs there. */
+internal fun hosted(setting: (String) -> String?): String? = setting("KOYEB_PUBLIC_DOMAIN")?.let { "https://$it" } ?: setting("RENDER_EXTERNAL_URL")
+
+/** Hosts show an address with the name and password in it, which the driver for Java does not read. */
+internal fun connection(url: String, user: String?, password: String?): HikariConfig {
+    val config = HikariConfig(); var name = user; var secret = password
+    config.jdbcUrl = if (url.startsWith("jdbc:")) url else {
+        val at = java.net.URI(url); require(at.scheme == "postgres" || at.scheme == "postgresql") { "DATABASE_URL has to start with postgresql:// or jdbc:postgresql://" }
+        fun plain(s: String) = java.net.URLDecoder.decode(s.replace("+", "%2B"), "UTF-8")
+        at.rawUserInfo?.split(":", limit = 2)?.let { name = name ?: plain(it[0]); secret = secret ?: it.getOrNull(1)?.let(::plain) }
+        // The other settings in such an address are for programs that are not written in Java.
+        val ssl = at.rawQuery?.split("&")?.firstOrNull { it.startsWith("sslmode=") }
+        "jdbc:postgresql://${at.host}${if (at.port > 0) ":${at.port}" else ""}${at.rawPath}${ssl?.let { "?$it" }.orEmpty()}"
+    }
+    name?.let { config.username = it }; secret?.let { config.password = it }
+    return config
 }
