@@ -3,8 +3,10 @@
 package dev.weft.compose
 
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.test.*
 import androidx.compose.ui.unit.dp
@@ -22,6 +24,13 @@ class SocialTest {
         val asked = mutableListOf<String>(); val images: ImageLoader = { url, _, _, modifier -> asked += url; androidx.compose.foundation.layout.Box(modifier) }
         val doc = Document.decode("""{"id":"t","icons":{"logo":"https://cdn.test/logo.png","dot":"M4 4h16v16h-16Z"},"root":{"type":"row","children":[{"type":"icon","props":{"name":"logo"}},{"type":"icon","props":{"name":"dot"}}]}}""")
         setContent { MaterialTheme { WeftView(rememberWeftSession(doc, WeftConfig()), images = images) } }; waitForIdle(); assertEquals(setOf("https://cdn.test/logo.png"), asked.toSet())
+    }
+    /** What badges and avatars write with, on the theme's colors and on ones from a document, in light and dark. */
+    @Test fun lettersOnAColorCanBeRead() = uiTest {
+        val pairs = mutableListOf<Pair<Color, Color>>()
+        setContent { for (scheme in listOf(lightColorScheme(), darkColorScheme())) MaterialTheme(scheme) { for (c in listOf(BadgeDefaults.containerColor, scheme.primaryContainer, scheme.tertiary, Color(0xFFFFE08A), Color(0xFF14324A), Color(0xFF7A7A7A))) pairs += c to onColor(c) } }
+        waitForIdle(); assertEquals(12, pairs.size)
+        for ((back, front) in pairs) { val a = back.luminance() + .05f; val b = front.luminance() + .05f; assertTrue(maxOf(a, b) / minOf(a, b) >= 4f, "$front on $back") }
     }
     @Test fun likesCountThisPersonOnTop() = uiTest {
         val s = show("""{"type":"likeButton","props":{"bind":"mine","count":12}}""", """"mine":false"""); onNodeWithText("12", useUnmergedTree = true).assertExists()
