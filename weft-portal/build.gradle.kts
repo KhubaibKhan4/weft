@@ -15,6 +15,7 @@ java { targetCompatibility = JavaVersion.VERSION_17; sourceCompatibility = JavaV
 dependencies {
     api(project(":weft-dashboard"))
     api(project(":weft-postgres"))
+    implementation(libs.angus.mail)
     testImplementation(project(":weft-ktor"))
     testImplementation(kotlin("test"))
     testImplementation(libs.ktor.server.test)

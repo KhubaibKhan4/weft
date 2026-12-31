@@ -55,15 +55,16 @@ public fun Route.weftPortal(portal: Portal) {
     read("me") { call ->
         val me = accounts.of(call.secret())
         buildJsonObject {
-            put("setup", me == null && portal.needsSetup()); put("signUp", portal.openSignUp); put("google", portal.google != null)
-            if (me != null) putJsonObject("me") { put("name", me.name); put("email", me.email); put("admin", me.admin); put("password", me.chosen); put("google", me.google != null); put("title", me.title); if (me.photo > 0) put("photo", photo(me)) }
+            put("setup", me == null && portal.needsSetup()); put("signUp", portal.openSignUp); put("google", portal.google != null); put("mail", portal.mail != null)
+            if (me != null) putJsonObject("me") { put("name", me.name); put("email", me.email); put("admin", me.admin); put("password", me.chosen); put("google", me.google != null); put("title", me.title); put("unconfirmed", portal.mail != null && !me.confirmed); if (me.photo > 0) put("photo", photo(me)) }
         }
     }
     write("setup") { call, body ->
         if (!portal.needsSetup()) refuse(409, "The portal is already set up. Sign in instead.")
         delay(300) // the code is long, and this makes guessing it hopeless
         if (!java.security.MessageDigest.isEqual(body.text("code").trim().uppercase().toByteArray(), portal.setupCode.uppercase().toByteArray())) refuse(403, "This is not the code. The server printed it when it started.")
-        call.remember(call.begin(accounts.create(body.text("email"), body.text("name"), body.text("password"), first = true))); DONE
+        val account = accounts.create(body.text("email"), body.text("name"), body.text("password"), first = true)
+        portal.askToConfirm(account); call.remember(call.begin(account)); DONE
     }
     write("sign-in") { call, body -> val account = accounts.signIn(body.text("email"), body.text("password")); accounts.end(call.secret()); call.remember(call.begin(account)); DONE }
     write("sign-out-everywhere") { call, _ -> val me = accounts.signOutEverywhere(call.person().email); call.remember(call.begin(me)); DONE }
@@ -75,7 +76,15 @@ public fun Route.weftPortal(portal: Portal) {
         if (ticket == null) accounts.openDoor()
         val account = accounts.create(body.text("email"), body.text("name"), body.text("password"))
         if (ticket != null) { accounts.use(token); joined(ticket, account) }
-        call.remember(call.begin(account)); DONE
+        portal.askToConfirm(account); call.remember(call.begin(account)); DONE
+    }
+    write("me/confirm") { call, _ -> if (!portal.askToConfirm(call.person())) refuse(429, "We sent you several links already. Look in your spam folder, or try again in 15 minutes."); DONE }
+    write("forgot") { _, body ->
+        if (portal.mail == null) refuse(409, "This portal sends no email. Ask the person who set it up for a new password link.")
+        val email = Accounts.key(body.text("email")).take(200)
+        // The answer is the same without an account, so nobody can find out who has one.
+        if (accounts.mayMail(email)) accounts.find(email)?.let { portal.post(it.email, Letter.reset("${portal.url}/#/link/" + accounts.resetTicket(it))) }
+        DONE
     }
     write("me", HttpMethod.Put) { call, body ->
         val me = call.person(); val name = body.text("name").trim(); val title = body.text("title").trim(); if (name.isEmpty() || name.length > 80) refuse(422, "Enter your name, with at most 80 characters."); if (title.length > 80) refuse(422, "Use at most 80 characters for what you do.")
@@ -94,22 +103,23 @@ public fun Route.weftPortal(portal: Portal) {
     write("me/devices/end") { call, body -> accounts.endOther(call.person(), body.text("id")); DONE }
     write("password") { call, body ->
         val me = call.person(); if (me.chosen) accounts.signIn(me.email, body.text("old")); accounts.end(call.secret())
-        call.remember(call.begin(accounts.setPassword(me.email, body.text("new")))); DONE
+        call.remember(call.begin(accounts.setPassword(me.email, body.text("new")))); if (me.confirmed) portal.post(me.email, Letter.changed(portal.url)); DONE
     }
     read("links/{token}") { call ->
         val ticket = accounts.look(call.parameters["token"].orEmpty())
-        buildJsonObject { put("by", ticket.by); ticket.email?.let { put("email", it) }; ticket.app?.let { put("app", portal.app(it)?.name ?: refuse(404, "This app no longer exists.")); put("role", ticket.role?.name) } }
+        buildJsonObject { put("by", ticket.by); ticket.email?.let { put("email", it) }; put("confirm", ticket.confirm); ticket.app?.let { put("app", portal.app(it)?.name ?: refuse(404, "This app no longer exists.")); put("role", ticket.role?.name) } }
     }
     write("links/{token}") { call, body ->
         val token = call.parameters["token"].orEmpty(); val ticket = accounts.look(token)
-        if (ticket.email != null) {
+        if (ticket.email != null && ticket.confirm) { accounts.use(token); accounts.change(ticket.email) { it.copy(confirmed = true) }; DONE }
+        else if (ticket.email != null) {
             if (body.text("password").length < 10) refuse(422, "Use at least 10 characters. A few words are fine.")
-            accounts.use(token); call.remember(call.begin(accounts.setPassword(ticket.email, body.text("password")))); DONE
+            accounts.use(token); call.remember(call.begin(accounts.setPassword(ticket.email, body.text("password"), mailed = ticket.mark != null))); if (ticket.mark != null) portal.post(ticket.email, Letter.changed(portal.url)); DONE
         } else { val me = call.person(); accounts.use(token); buildJsonObject { put("app", joined(ticket, me).id) } }
     }
     read("accounts") { call ->
         if (!call.person().admin) refuse(403, "You do not have permission to do this.")
-        buildJsonObject { putJsonArray("accounts") { portal.store.all("account").map { Json.decodeFromString<Account>(it.data) }.forEach { a -> addJsonObject { put("name", a.name); put("email", a.email); put("at", a.at) } } } }
+        buildJsonObject { putJsonArray("accounts") { portal.store.all("account").map { Json.decodeFromString<Account>(it.data) }.forEach { a -> addJsonObject { put("name", a.name); put("email", a.email); put("at", a.at); put("unconfirmed", portal.mail != null && !a.confirmed) } } } }
     }
     write("accounts/reset") { call, body ->
         val me = call.person(); if (!me.admin) refuse(403, "You do not have permission to do this.")
@@ -145,7 +155,7 @@ public fun Route.weftPortal(portal: Portal) {
         val code = given["code"] ?: return@get end("google/cancelled")
         val person = google.person(code, attempt, back, portal.clock()) ?: return@get end("google/failed")
         try {
-            if (attempt.connect) { val me = accounts.of(call.secret()) ?: return@get end("sign-in"); accounts.connect(me.email, person.id); return@get end("account") }
+            if (attempt.connect) { val me = accounts.of(call.secret()) ?: return@get end("sign-in"); accounts.connect(me.email, person.id, person.email); return@get end("account/security") }
             if (portal.needsSetup()) return@get end("")
             val known = accounts.known(person)
             val ticket = attempt.invite?.let { accounts.look(it).also { t -> if (t.app == null) refuse(400, "This link is not an invitation.") } }

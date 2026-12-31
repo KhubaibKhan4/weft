@@ -37,8 +37,8 @@ class PortalTest {
         }
         suspend fun version(app: String, id: String) = dash(app, HttpMethod.Get, "screens/$id")["version"]
     }
-    private fun with(store: PortalStore = MemoryPortalStore(), open: Boolean = false, google: GoogleSignIn? = null, secret: String? = null, url: String = "http://localhost", test: suspend ApplicationTestBuilder.(Portal, () -> Person) -> Unit) = testApplication {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default); val portal = Portal(store, url, scope, "CODE", open, clock = { now }, hashRounds = 1_000, google = google, secret = secret)
+    private fun with(store: PortalStore = MemoryPortalStore(), open: Boolean = false, google: GoogleSignIn? = null, secret: String? = null, url: String = "http://localhost", mail: PortalMail? = null, test: suspend ApplicationTestBuilder.(Portal, () -> Person) -> Unit) = testApplication {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default); val portal = Portal(store, url, scope, "CODE", open, clock = { now }, hashRounds = 1_000, google = google, secret = secret, mail = mail)
         routing { weftPortal(portal) }
         try { test(portal) { Person(createClient { followRedirects = false }) } } finally { scope.cancel() }
     }
@@ -114,7 +114,7 @@ class PortalTest {
         // An account someone made with a password does not open because of its address.
         said.sub = "g2"; said.email = "ann@example.com"; val eve = new(); assertEquals("google/exists", eve.google()); eve.get("apps", 401)
         // Its owner can connect the two, and then it does.
-        assertEquals("account", ann.google("?connect=true")); assertEquals("", new().google()); assertEquals("google/taken", gul.google("?connect=true"))
+        assertEquals("account/security", ann.google("?connect=true")); assertEquals("", new().google()); assertEquals("google/taken", gul.google("?connect=true"))
         ann.post("google/disconnect"); assertEquals("google/exists", new().google())
         // Without a password there would be no other way in.
         gul.post("google/disconnect", status = 409); gul.post("password", """{"new":"a password at last"}"""); gul.post("google/disconnect")

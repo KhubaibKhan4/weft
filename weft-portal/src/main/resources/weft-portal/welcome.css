@@ -8,6 +8,9 @@
 .progress .done + li::after { transform: none; } .progress .done > i { background: var(--brand); border-color: var(--brand); color: var(--on-brand); }
 .progress [aria-current] { color: var(--text); font-weight: 600; } .progress [aria-current] > i { border-color: var(--brand); color: var(--brand); box-shadow: 0 0 0 5px color-mix(in srgb, var(--brand) 18%, transparent); }
 
+.progress a { position: absolute; z-index: 2; inset: -6px 12%; border-radius: 12px; } .progress li:has(a:hover) { color: var(--text); } .progress li:has(a:hover) > i { box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand) 18%, transparent); }
+.tell .row:has(.back) { column-gap: 18px; } .welcome a.back { display: inline-flex; align-items: center; min-height: 44px; }
+
 .sides { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 40px; align-items: start; }
 .tell { min-width: 0; } .tell h1 { font-size: clamp(26px, 3vw, 34px); letter-spacing: -.02em; outline: none; } .tell .lead { font-size: 17px; margin-bottom: 22px; } .tell .form { display: grid; gap: 16px; max-width: 560px; } .tell .form > * { margin: 0; } .tell .form input:not([type=radio]) { min-height: 46px; font-size: 17px; width: 100%; } .tell .big { min-height: 46px; padding: 8px 24px; font-size: 16px; } .tell .link { min-height: 44px; } .tell h3 { outline: none; }
 .scene { position: sticky; top: 0; overflow: hidden; border-radius: 26px; background: linear-gradient(150deg, #0e5240, #0a2f3b); color: #f1faf5; min-height: 560px; display: grid; } .scene .threads path { opacity: .16; }
