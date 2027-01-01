@@ -170,7 +170,13 @@ fun animate(document: JsonObject, selected: String?, at: Pair<String, Int>?, nam
     }
     val old = ((document.node(selected)!!["props"] as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull
     val (free, ready) = document.withAnimation(name, lottie)
-    var out = ready.edit(selected) { n -> n.with("props", JsonObject((n["props"] as? JsonObject).orEmpty() - "url" + ("name" to JsonPrimitive(free)))) }
+    // Its description belongs to the animation, unless someone wrote their own.
+    val before = (document["animations"] as? JsonObject)?.get(old) as? JsonPrimitive
+    fun describes(alt: String) = alt == old?.trimEnd { it.isDigit() }?.replace('-', ' ') || alt == "Done" && before?.contentOrNull == sample.TICK_ANIMATION
+    var out = ready.edit(selected) { n ->
+        val props = (n["props"] as? JsonObject).orEmpty(); val alt = (props["alt"] as? JsonPrimitive)?.contentOrNull
+        n.with("props", JsonObject(props - "url" + ("name" to JsonPrimitive(free)) + if (alt != null && describes(alt)) mapOf("alt" to JsonPrimitive(name.replace('-', ' '))) else emptyMap()))
+    }
     // A name can also come from an expression, so only a plain mention elsewhere counts, and any expression keeps everything.
     fun played(e: JsonElement): Boolean = when (e) {
         is JsonObject -> (if ("type" in e && type(e) == "lottie") ((e["props"] as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull.let { it == old || it != null && "{{" in it } else false) || e.values.any(::played)

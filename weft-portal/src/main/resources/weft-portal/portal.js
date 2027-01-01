@@ -118,6 +118,8 @@
   // ---- The first steps ----
   let skipped = false;
   const wanted = (id) => { try { if (id === undefined) return sessionStorage.getItem("weft.template"); if (id) sessionStorage.setItem("weft.template", id); else sessionStorage.removeItem("weft.template"); } catch { /* not kept */ } return null; };
+  /** The dashboard in the frame offers these in its New screen window. */
+  window.weftStarts = { all: templates.all, documentOf: templates.documentOf, picture: (id) => new URL(`pictures/t-${id}${document.documentElement.dataset.look === "dark" ? "-dark" : ""}.webp`, document.baseURI).href };
   /** Saves [t] as a draft of [project], under a name that is free, and returns that name. */
   async function plant(project, t, wish) {
     const api = (method, path, body) => ask(method, path, body, `apps/${at(project)}/screens/api/`, "Weft-Dashboard"), taken = new Set((await ask("GET", `apps/${at(project)}/flow`)).screens.map((s) => s.id));

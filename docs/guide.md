@@ -56,8 +56,9 @@ document("done") {
     }
 }
 ```
-- **In the builder,** add an **Animation** and press **Choose a Lottie file**, or drop a `.json` or `.lottie` file on the screen. Up to 1 MB
-  goes into the screen. Put larger files on your server and use `url`; the builder does not load addresses, the app does.
+- **In the builder,** add an **Animation** and choose one of 36 that were drawn for Weft. Type to search them; everyday words work too, so
+  "truck" finds `delivery`. For your own, press **Choose a Lottie file**, or drop a `.json` or `.lottie` file on the screen. Up to 1 MB goes
+  into the screen. Put larger files on your server and use `url`; the builder does not load addresses, the app does.
 - **Playing:** `loop` and `playing` are on unless you say otherwise. `speed` below 0 plays backwards. `progress`, from 0 to 1, shows one moment
   instead, for example to follow a slider.
 - **Addresses** have to be `https`, unless you pass `allow`. The most is 10 MB.

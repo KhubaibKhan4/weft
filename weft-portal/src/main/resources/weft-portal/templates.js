@@ -38,5 +38,21 @@ const weftTemplates = () => {
     { id: "conversation", name: "Conversation", about: "Messages, a voice note and a field to answer.", theme: full("#0C7A5B", "#7FDBB6", "#E0EFE8", "#24403A"), state: { message: "", playing: false, reaction: "👍" }, root: { type: "scaffold", slots: { topBar: { type: "topBar", props: { title: "Grace Hopper", subtitle: "Online", divider: true }, slots: { leading: node("iconButton", { icon: "back", alt: "Back" }, { click: [{ do: "back" }] }), actions: node("iconButton", { icon: "call", alt: "Call" }, toast("Connect this button to calls")) } }, bottomBar: { ...node("chatInput", { bind: "message", attach: true, voice: true }, { send: [{ do: "toast", args: { text: "Connect this to your server" } }, { do: "set", args: { path: "message", value: "" } }] }), modifier: { fillWidth: true, padding: 10 } } }, children: [{ type: "column", props: { spacing: 10, scroll: true }, modifier: { fillWidth: true, padding: 14 }, children: [node("chatBubble", { text: "Is the table still free?", caption: "9:32" }), node("chatBubble", { text: "Yes, until eight.", mine: true, caption: "9:34 · Read" }), node("voiceNote", { bind: "playing", progress: 0.35, time: "0:12" }), node("reactions", { bind: "reaction", items: [{ emoji: "👍", count: 0 }] }), node("chatBubble", { text: "See you at eight then", caption: "9:41" })] }] } },
   ];
   const documentOf = (t, id = t.id) => ({ schema: 1, id, ...(t.state ? { state: t.state } : {}), theme: t.theme, root: t.root });
-  return { all, documentOf };
+  /** Whether [t] begins with the colored top: an icon, a heading and a line. */
+  const topped = (t) => { const [icon, ...words] = t.root.children?.[0]?.children?.[0]?.children ?? []; return icon?.type === "icon" && words.length === 2 && words.every((w) => w.type === "text"); };
+  /** The two texts of [t] that people change first. For each: what it is, the props that hold it, and its name in them. */
+  function words(t) {
+    const r = t.root, first = (type) => { const find = (n) => n?.type === type ? n : [...(n?.children ?? []), ...Object.values(n?.slots ?? {}).flat()].reduce((found, c) => found ?? find(c), undefined); return find(r)?.props; }, bar = r.slots?.topBar?.props;
+    if (topped(t)) { const [, title, about] = r.children[0].children[0].children; return [["Heading", title.props, "text"], ["The line below it", about.props, "text"]]; }
+    switch (t.id) {
+      case "splash": return [["Name of your app", r.props, "title"], ["The line below it", r.props, "subtitle"]];
+      case "short-videos": { const [who, title] = r.children[0].children[0].children[1].children[0].children; return [["Title of the first video", title.props, "text"], ["Who made it", who.props, "text"]]; }
+      case "social-feed": return [["Name of your community", bar, "title"], ["The first post", first("post"), "text"]];
+      case "photo-profile": return [["Name", first("profileHeader"), "name"], ["A line about them", first("profileHeader"), "about"]];
+      case "chats": return [["Heading", bar, "title"], ["The first message", first("chatRow"), "message"]];
+      case "conversation": return [["Who the chat is with", bar, "title"], ["The first message", first("chatBubble"), "text"]];
+    }
+    return [];
+  }
+  return { all, documentOf, topped, words };
 };

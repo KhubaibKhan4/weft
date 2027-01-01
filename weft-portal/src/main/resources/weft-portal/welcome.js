@@ -11,11 +11,10 @@ const weftWelcome = ({ make, draw, pictures, templates, site, ask, run, button, 
   const kept = () => { try { const b = JSON.parse(sessionStorage.getItem(KEEP)); return b?.who === me().email ? b : null; } catch { return null; } };
   const api = (method, path, body) => ask(method, path, body, `apps/${at(begun.id)}/screens/api/`, "Weft-Dashboard");
   const chosen = () => templates.all.find((t) => t.id === begun.template) ?? templates.all[0];
-  const heading = (t) => t.root.children[0].children[0].children;
   /** Template [t] with the words of this person. The colored top grows when they need more room. */
   function own(t) {
-    const mine = structuredClone(t), [, title, about] = heading(mine); title.props.text = begun.title ?? title.props.text; about.props.text = begun.about ?? about.props.text;
-    if (begun.height) mine.root.children[0].modifier.height = begun.height; return mine;
+    const mine = structuredClone(t), set = [begun.title ?? (t.id === "splash" ? begun.name : undefined), begun.about]; templates.words(mine).forEach(([, props, key], i) => { props[key] = set[i] ?? props[key]; });
+    if (begun.height && templates.topped(t)) mine.root.children[0].modifier.height = begun.height; return mine;
   }
 
   // ---- The phone beside the steps ----
@@ -28,10 +27,24 @@ const weftWelcome = ({ make, draw, pictures, templates, site, ask, run, button, 
     const inside = make("div", { className: "launcher" }, tile, others);
     return wide ? make("div", { className: "window" }, make("div", { className: "bar" }, make("i"), make("i"), make("i"), make("span", { textContent: platform === "Web" ? "your-app.example" : name || "Your app" })), inside) : handset(inside);
   }
+  /** What someone sees in the two texts of [t] now. */
+  const said = (t) => templates.words(own(t)).map(([, props, key]) => props[key]);
+  const night = () => document.documentElement.dataset.look === "dark";
+  /** The builder's own player, without a phone around it. Until it is ready, or if it cannot load, the picture of the template stays. */
+  function player(t) {
+    const frame = make("iframe", { title: "Your screen", src: `apps/${at(begun.id)}/screens/builder/index.html?embed=1&compare=1&bare=1`, inert: true }), glass = handset(picture(t), frame); let ready = false;
+    const write = (weft) => frame.contentWindow?.postMessage({ weft, text: JSON.stringify(templates.documentOf(own(t), begun.screen ?? "home"), null, 2), edit: false, dark: night() }, location.origin);
+    const fit = new ResizeObserver(([e]) => { frame.style.transform = `scale(${e.contentRect.width / 320})`; }); fit.observe(glass.firstChild);
+    const listen = (e) => { if (!begun || frame.isConnected === false && ready) return stop(); if (e.source !== frame.contentWindow || e.origin !== location.origin || e.data?.weft !== "ready") return; ready = true; write("open"); setTimeout(() => frame.classList.add("ready"), 400); };
+    const turn = () => { if (!frame.isConnected) return stop(); if (ready) frame.contentWindow.postMessage({ weft: "dark", on: night() }, location.origin); }, stop = () => { removeEventListener("message", listen); document.removeEventListener("weft-look", turn); fit.disconnect(); };
+    addEventListener("message", listen); document.addEventListener("weft-look", turn);
+    return [glass, () => { if (ready) write("replace"); }];
+  }
   /** The picture of a template, with its top drawn again so that it can follow the typing. */
   function live(t) {
-    const top = t.root.children[0], { colors } = top.modifier.background, height = top.modifier.height, [icon, title, about] = heading(own(t));
-    const b = make("b", { textContent: title.props.text }), s = make("span", { textContent: about.props.text }), svg = draw("svg", { viewBox: "0 0 24 24" }, draw("path", { d: ICONS[icon.props.name] })), head = make("div", { className: "head" }, svg, b, s), rest = make("div", { className: "rest" }, picture(t));
+    if (!templates.topped(t)) return player(t);
+    const top = t.root.children[0], { colors } = top.modifier.background, height = top.modifier.height, icon = top.children[0].children[0], [first, second] = said(t);
+    const b = make("b", { textContent: first }), s = make("span", { textContent: second }), svg = draw("svg", { viewBox: "0 0 24 24" }, draw("path", { d: ICONS[icon.props.name] })), head = make("div", { className: "head" }, svg, b, s), rest = make("div", { className: "rest" }, picture(t));
     head.style.background = `linear-gradient(125deg, ${colors[0]}, ${colors[1]})`; head.style.setProperty("--h", height); rest.style.setProperty("--h", height);
     const glass = handset(picture(t), rest, head);
     const set = (words, line) => {
@@ -78,15 +91,15 @@ const weftWelcome = ({ make, draw, pictures, templates, site, ask, run, button, 
 
   // ---- 3: your words ----
   function words(alive) {
-    const t = chosen(), [, a, b] = heading(own(t)), title = input({ id: "own-title", required: true, maxLength: 48, value: a.props.text }), about = input({ id: "own-about", maxLength: 90, value: b.props.text }), [phone, set] = live(t); phone.classList.add("in");
-    const change = () => { set(title.value, about.value); begun.title = title.value; begun.about = about.value; keep(); }; title.oninput = about.oninput = change;
+    const t = chosen(), [a, b] = said(t), names = templates.words(t).map(([label]) => label), title = input({ id: "own-title", required: true, maxLength: 48, value: a }), about = input({ id: "own-about", maxLength: 90, value: b }), [phone, set] = live(t); phone.classList.add("in");
+    const change = () => { begun.title = title.value; begun.about = about.value; set(title.value, about.value); keep(); }; title.oninput = about.oninput = change;
     frame(2, "Put your own words in it", "Type, and the phone follows. Only you see this until you release it.", [make("form", { className: "form", onsubmit: run(async () => {
       begun.title = title.value; begun.about = about.value;
       // Someone who came back changes the draft they have, and does not get a second one.
       if (begun.screen) begun.version = (await api("PUT", `screens/${at(begun.screen)}/draft`, { text: JSON.stringify(templates.documentOf(own(t), begun.screen), null, 2), version: begun.version })).version;
       else { const { id, version } = await plant(begun.id, own(t), "home"); Object.assign(begun, { screen: id, version }); }
       keep(); if (alive()) reach(3);
-    }) }, field("Heading", title), field("The line below it", about), make("p", { className: "soft small", textContent: "Colors, pictures and everything else can change later, in the builder." }), make("div", { className: "row" }, make("button", { className: "primary big", textContent: "Save my screen" }), back(1, "Choose another"), make("a", { href: `#/apps/${at(begun.id)}`, textContent: "Skip the rest", onclick: done })))], make("div", { className: "slot" }, phone));
+    }) }, field(names[0], title), field(names[1], about), make("p", { className: "soft small", textContent: "Colors, pictures and everything else can change later, in the builder." }), make("div", { className: "row" }, make("button", { className: "primary big", textContent: "Save my screen" }), back(1, "Choose another"), make("a", { href: `#/apps/${at(begun.id)}`, textContent: "Skip the rest", onclick: done })))], make("div", { className: "slot" }, phone));
     change(); document.fonts?.ready.then(() => { if (alive() && phone.isConnected) change(); });
   }
 
@@ -104,11 +117,11 @@ const weftWelcome = ({ make, draw, pictures, templates, site, ask, run, button, 
     const write = () => { if (about) code.textContent = snippet({ ...about, start: begun.screen ?? "home" }, begun.platform); place.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", b.textContent === begun.platform)); };
     place.append(...PLATFORMS.map(([id]) => make("button", { type: "button", textContent: id, onclick: () => { begun.platform = id; keep(); write(); } }))); place.setAttribute("role", "group"); place.setAttribute("aria-label", "Platform of the code");
     const release = button("Release it to everyone", async () => { await api("POST", `screens/${at(begun.screen)}/release`, { percent: 100, draft: begun.version, version: 0 }); begun.released = true; keep(); if (!alive()) return; for (const a of document.querySelectorAll(".progress a")) a.remove(); stage.classList.add("sending"); paint(); one.querySelector("h3").focus(); setTimeout(look, 3000); }, "primary");
-    const said = make("p", { className: "good", textContent: "Released. Every app that opens this screen gets it." }), one = item("Release your screen", text("Until then it is a draft, and nobody sees it.", "soft"), release), two = item("Add this to your app", make("p", { className: "soft" }, "It needs weft-ktor and weft-compose. ", make("a", { href: "https://github.com/KhubaibKhan4/weft#quick-start", textContent: "How to add them" })), place, code, copier(() => code.textContent)), three = item("Start the app", state);
+    const told = make("p", { className: "good", textContent: "Released. Every app that opens this screen gets it." }), one = item("Release your screen", text("Until then it is a draft, and nobody sees it.", "soft"), release), two = item("Add this to your app", make("p", { className: "soft" }, "It needs weft-ktor and weft-compose. ", make("a", { href: "https://github.com/KhubaibKhan4/weft#quick-start", textContent: "How to add them" })), place, code, copier(() => code.textContent)), three = item("Start the app", state);
     one.querySelector("h3").tabIndex = -1;
     function paint() {
       const { released, connected } = begun; stage.classList.toggle("sent", !!released); stage.classList.toggle("there", !!connected); badge.textContent = connected ? "Your app has it" : released ? "Released" : "Draft"; tick(one, !!released); tick(two, !!connected); tick(three, !!connected);
-      if (released && release.isConnected) { one.querySelector(".soft").remove(); release.replaceWith(said); }
+      if (released && release.isConnected) { one.querySelector(".soft").remove(); release.replaceWith(told); }
       state.className = "wait" + (connected ? " there" : released ? " on" : ""); state.lastChild.textContent = connected ? "Your app is connected. Change the screen and see it move." : released ? "Waiting for your app to open the screen…" : "Release the screen, then start your app.";
       after.replaceChildren(...[make("a", { className: "cta", href: `#/apps/${at(begun.id)}`, textContent: "Go to my project", onclick: done }), !released && back(2, "Change my words"), connected ? make("a", { href: `#/apps/${at(begun.id)}/screens/${at(begun.screen)}`, textContent: "Change this screen", onclick: done }) : make("a", { href: "#/docs/tutorial", textContent: "Read the tutorial" })].filter(Boolean));
     }
@@ -116,7 +129,7 @@ const weftWelcome = ({ make, draw, pictures, templates, site, ask, run, button, 
       if (!alive() || begun?.connected) return; const d = await ask("GET", `apps/${at(begun.id)}/events?days=1`).catch(() => null); if (!alive() || !begun) return;
       if (d?.events.some((e) => e.name === "screen_opened")) { begun.connected = true; keep(); paint(); party(stage.parentNode); } else setTimeout(look, 3000);
     }
-    list.append(one, two, three); paint(); frame(3, "Show it in your app", "Release the screen, add a few lines of code, and start the app.", [list, after], stage); const [, a, b] = heading(own(t)); set(a.props.text, b.props.text); if (begun.released) look();
+    list.append(one, two, three); paint(); frame(3, "Show it in your app", "Release the screen, add a few lines of code, and start the app.", [list, after], stage); set(...said(t)); if (begun.released) look();
     ask("GET", "apps/" + at(begun.id)).then((a) => { about = a; write(); }).catch((x) => notice(x.message));
   }
 

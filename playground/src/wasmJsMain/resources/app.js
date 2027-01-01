@@ -11,6 +11,8 @@
   const embedded = parent !== window && new URLSearchParams(location.search).has("embed");
   document.documentElement.toggleAttribute("data-embed", embedded);
   document.documentElement.toggleAttribute("data-compare", embedded && new URLSearchParams(location.search).has("compare"));
+  // Only the screen, for a page that draws its own phone around it.
+  const bare = embedded && new URLSearchParams(location.search).has("bare"); document.documentElement.toggleAttribute("data-bare", bare);
   let given = null;
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -156,7 +158,7 @@
   }
   for (const b of document.querySelectorAll("button[data-device]")) b.onclick = () => {
     for (const other of document.querySelectorAll("button[data-device]")) other.setAttribute("aria-pressed", other === b);
-    $("device").dataset.device = b.dataset.device; weft?.statusBar(b.dataset.device === "phone");
+    $("device").dataset.device = b.dataset.device; weft?.statusBar(b.dataset.device === "phone" && !bare);
   };
   // Compose measures its container only when the window changes size, and stretches the picture otherwise.
   new ResizeObserver(() => dispatchEvent(new Event("resize"))).observe($("preview"));
@@ -308,7 +310,7 @@
   let pick = null, wanting = "", parsed = { text: null, json: {} };
   function screen() { if (parsed.text !== source.value) { let json = {}; try { json = JSON.parse(source.value) ?? {}; } catch { /* half typed */ } parsed = { text: source.value, json }; } return parsed.json; }
   /** What someone chooses first for a part they just added. */
-  const FIRST = { icon: "name", iconButton: "icon", fab: "icon", image: "url", avatar: "url" };
+  const FIRST = { icon: "name", iconButton: "icon", fab: "icon", image: "url", avatar: "url", lottie: "name" };
   /** Draws the form, and keeps the cursor when the same part is drawn again after an edit. */
   function drawForm(next) {
     const box = $("form"), active = box.contains(document.activeElement) ? document.activeElement : null, key = active?.dataset.key, same = next && form && next.place === form.place;
@@ -405,6 +407,7 @@
     input.id = id; input.dataset.key = id;
     const title = make("label", { htmlFor: id, textContent: name + (required ? " *" : "") }), row = make("div", { className: "field" }, title), typed = input.tagName === "INPUT";
     if (type === "icon" && typed) { const e = pick.iconField(value, id, set, name); e.querySelector("input").id = id; row.append(e); }
+    else if (form?.type === "lottie" && group === "props" && name === "name" && typed) row.append(pick.animationField(input, id, value, set, (n, json) => { flush(); forget(); if (!builder.animate(n, json)) status("Fix the JSON first."); }, () => $("lottie-file").click(), name));
     else if (type === "color" && typed) row.append(pick.colorField(input, id, value, set, () => set(undefined), name));
     else if (typed && isPicture(group, name)) row.append(pick.pictureField(input, id, value, (url) => { if (["image", "avatar"].includes(form.type) && name === "url") { flush(); forget(); builder.picture(form.place, "picture", url); } else set(url); }, name));
     else if (type === "bind" && typed) row.append(pick.nameField(input, id, set));
@@ -590,7 +593,7 @@
       b.append(img, name); b.onclick = () => choose(name);
       return b;
     }));
-    $("live").disabled = false; api.statusBar(true);
+    $("live").disabled = false; api.statusBar(!bare);
     if (matchMedia("(prefers-color-scheme: dark)").matches) setDark(true);
     restart();
     if (embedded) return parent.postMessage({ weft: "ready" }, location.origin);
@@ -605,9 +608,11 @@
       served = e.data.pictures === true; keeps = e.data.uploads === true;
       const own = JSON.parse(builder.learn(JSON.stringify(e.data.components ?? []))); $("parts").firstElementChild.after(...partButtons(own));
       given = e.data.text; past.length = 0; at = -1; lastKind = ""; source.readOnly = !e.data.edit; $("build").disabled = $("format").disabled = $("look").disabled = !e.data.edit;
+      if (typeof e.data.dark === "boolean") setDark(e.data.dark);
       setText(given); restart(); $("loading").hidden = true; if (e.data.edit && !building) setBuilding(true);
     } else if (e.data?.weft === "replace") { flush(); forget(); update(e.data.text); }
     else if (e.data?.weft === "select" && building) { flush(); builder.select(e.data.place); }
+    else if (e.data?.weft === "dark") setDark(e.data.on === true);
     else if (e.data?.weft === "locale") builder.locale(e.data.locale);
   });
   const stopped = () => { const p = $("loading"); p.textContent = "The preview stopped working. Reload the page to continue; your text is kept."; p.hidden = false; $("preview").hidden = true; save(); };
