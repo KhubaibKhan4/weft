@@ -5,7 +5,7 @@
   const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.flat().filter((k) => k != null && k !== false)); return e; };
   const SVG = "http://www.w3.org/2000/svg";
   const draw = (tag, attributes, ...kids) => { const e = document.createElementNS(SVG, tag); for (const [k, v] of Object.entries(attributes)) e.setAttribute(k, v); e.append(...kids); return e; };
-  let me = null, app = null, apps = [], round = 0, google = false;
+  let me = null, app = null, apps = [], round = 0, google = false, github = false;
   const charts = weftCharts(make, draw), docs = weftDocs(make), templates = weftTemplates(), designs = weftDesign(make), pictures = weftPictures(make, charts.still);
   /** The public pages, as this visitor sees them. */
   const site = () => weftSite(make, me ? null : opened, charts, pictures, { now: () => look, set: (name) => { look = name; turn(); } });
@@ -71,6 +71,7 @@
     door("Sign in", null, "Sign in", async () => { await ask("POST", "sign-in", { email: email.value, password: password.value }); await inside(back ?? "#/"); if (back) open(); }, [field("Email", email), field("Password", password)],
       make("p", { className: "soft" }, make("br"), make("a", { href: "#/forgot", textContent: "Forgot your password?" }), make("br"), "New here? ", signUp ? make("a", { href: "#/sign-up", textContent: "Make an account" }) : "Ask someone who has an account for an invitation."));
     before(viaGoogle());
+    before(github && make("a",{className:"google",href:"auth/github",textContent:"Sign in with GitHub"}));
   }
   function newAccount(path, title, hint, extra = {}, after = "#/", ...fields) {
     const name = input({ autocomplete: "name", required: true, maxLength: 80 }), email = mail(), password = secret("new-password");
@@ -146,7 +147,37 @@
       make("h3", { textContent: "Made of" }), make("p", { className: "props" }, [...parts].map((x) => make("a", { href: "#/components/" + x, textContent: x }))), text("These are built-in parts, so it works in any app that has Weft.", "soft small"), make("button", { type: "button", className: "primary", textContent: "Use this", onclick: () => { $("dialog").close(); run(() => useTemplate(t))(); } }))));
     $("dialog").className = "part-dialog template-dialog"; history.replaceState(null, "", link); $("dialog").addEventListener("close", () => { if (location.hash === link) history.replaceState(null, "", "#/templates"); }, { once: true });
   }
-  const showTemplates = (id) => { show(...site().templates(templates, (t) => run(() => useTemplate(t)), showTemplate)); $("page").classList.add("site"); arrive($("page")); const t = templates.all.find((x) => x.id === id); if (t) showTemplate(t); };
+  function marketplace() {
+    function install(k) {
+      const name = input({required:true,maxLength:60,value:k.name});
+      dialog(k.name + " · " + k.category, me ? "Create starter project" : "Sign in", async () => {
+        if (!me) { location.hash = "#/sign-in"; return; }
+        const {id} = await ask("POST","apps",{name:name.value.trim(),platforms:["android","ios","web"]});
+        const route = "#/apps/" + at(id);
+        try {
+          const result = await ask("POST","import",{weft:"screens",version:1,screens:k.screens},
+            "apps/" + at(id) + "/screens/api/","Weft-Dashboard");
+          if (!result.screens?.every(s => s.saved) || result.screens.length !== k.screens.length) throw Error("Incomplete import");
+        } catch (e) {
+          $("dialog-body").replaceChildren(text("Project created. " + e.message),make("a",{href:route,textContent:"Inspect drafts"}));
+          $("dialog-yes").hidden = true; return Promise.reject(Error("Check the project before trying again."));
+        }
+        location.hash = route + "/flows";
+      }, text(k.steps.join(" → ")), me && field("New project",name),
+        text("Four linked drafts with sample data, entrance motion and both themes. No real transactions."),
+        make("h3",{textContent:"Connect the SDK"}),
+        text("Open Settings and copy the PortalClient snippet into your shared module. Route by screen ID, starting at home. Connect " + k.bindings + " before release."),
+        text("Use On a phone to preview drafts. Release destinations before home.", "soft"));
+    }
+    return make("section",{className:"band",id:"starter-kits"},make("div",{className:"inner"},
+      make("h2",{textContent:"App starter kits"}),text("Start with a complete journey in a new project.", "soft"),
+      make("div",{className:"kit-grid"},weftKits().map(k => {
+        const sample = make("div",{className:"kit-sample"},make("small",{textContent:k.category}),make("strong",{textContent:k.item}),make("span",{textContent:k.value}));
+        sample.style.setProperty("--kit",k.light); sample.style.setProperty("--night",k.dark);
+        return make("article",{},sample,make("h3",{textContent:k.name}),text(k.steps.join(" → "), "soft"),button("Explore " + k.name,()=>install(k),"primary"));
+      }))));
+  }
+  const showTemplates = (id) => { const [hero,...rest] = site().templates(templates, (t) => run(() => useTemplate(t)), showTemplate); show(hero, marketplace(), ...rest); $("page").classList.add("site"); arrive($("page")); const t = templates.all.find((x) => x.id === id); if (t) showTemplate(t); };
   /** What people call a component elsewhere. */
   const ALSO = { toggle: "switch", pager: "carousel slider pages swipe", progress: "spinner loading loader", skeleton: "loading shimmer", banner: "alert notice message", dropdown: "select picker menu combobox", segmented: "button group", chips: "filter tags", quantity: "stepper counter plus minus", stepper: "wizard steps", textField: "input text box email password", box: "stack overlay", fab: "floating action button", listItem: "row cell", lazyColumn: "list recycler", lazyRow: "carousel horizontal list", grid: "gallery", image: "photo picture", accordion: "collapse expand faq disclosure", drawer: "side menu hamburger", tooltip: "hint popover", rating: "stars review", otp: "pin code", lottie: "animation", confetti: "celebrate animation", chart: "graph line bar pie donut area", sparkline: "graph trend", stat: "kpi number metric", emptyState: "placeholder blank", signature: "sign draw", filePicker: "upload attachment photo", bottomBar: "tab bar navigation", topBar: "app bar toolbar header", divider: "line separator", spacer: "gap", beforeAfter: "compare slider", chatBubble: "message conversation", timeline: "history steps tracking", animatedNumber: "counter animation", typewriter: "animation", marquee: "ticker animation", countdown: "timer", flipCard: "animation turn", poll: "vote survey", matrix: "survey likert", feedbackScale: "nps survey", dateRange: "calendar", datePicker: "calendar", maskedField: "phone card number format", reorderable: "drag sort", swipe: "archive delete gesture", pullToRefresh: "reload gesture", zoomable: "pinch", checkbox: "tick", radioGroup: "option", search: "find query", heatmap: "graph", radar: "graph spider", scatter: "graph bubble", funnel: "graph conversion", gauge: "graph meter dial", candlestick: "graph stocks" };
   function showPart(c, look) {
@@ -310,6 +341,7 @@
       const s = known.get(picked), step = (from, id, there = true) => make(there ? "button" : "div", { className: "step" + (there ? "" : " bad"), ...(there ? { type: "button", onclick: () => { picked = id; redraw(); } } : {}) }, icon(there ? "screens" : "problems"), make("span", {}, make("b", { textContent: id }), make("span", { className: "soft", textContent: there ? from : `${from} · does not exist` })), there && icon("next"));
       side.replaceChildren(make("div", { className: "about-screen" }, make("span", { className: "tile" }, icon("screens")), make("div", {}, make("h2", { textContent: picked }), make("span", { className: "soft", textContent: s.released ? `${s.opened.toLocaleString("en")} opened in 7 days` : "Not released yet" }))),
         make("div", { className: "row acts" }, make("a", { className: "side-cta", href: `#/apps/${at(app.id)}/screens/${at(picked)}`, textContent: may("Editor") ? "Edit this screen" : "Look at this screen" }), may("Editor") && button("Connect a button", () => connect(picked, f.screens.map((s) => s.id)), "primary")),
+        may("Editor") && button("Add or replace a rule", () => flowRule(picked, [...known.keys()])),
         make("h3", { textContent: "Leads to" }), out.length ? make("div", { className: "steps-list" }, out.map((l) => step(l.by, l.to, l.known))) : text("Nowhere. People go back, or stay.", "soft"),
         make("h3", { textContent: "Reached from" }), into.length ? make("div", { className: "steps-list" }, into.map((id) => step("Opens this screen", id))) : text(picked === f.start ? "The app starts here." : "No screen leads here.", picked === f.start ? "soft" : "bad"));
     };
@@ -329,6 +361,41 @@
     const bar = make("div", { className: "said" }, make("span", { textContent: said }), back); bar.setAttribute("role", "status"); $("map")?.parentElement.append(bar); setTimeout(() => bar.remove(), 12_000);
   }
   /** Makes something on [id] open another screen, in the draft. Asks what, unless only one thing is free and [target] is known. */
+  async function flowRule(id, ids) {
+    const mine = round, source = await doors(id);
+    if (mine !== round) return;
+    if (!source.all.length) return dialog("Navigation rule","",null,text("Add a button in the screen editor first."));
+    const trigger = choose(source.all.map(b => [b.at, b.text + " · " + b.does]));
+    const mode = choose([["condition","Boolean condition"],["auth","Authentication guard"],["api","API response"],["validation","Form validation"],["link","HTTPS deep link"]]);
+    const path = input({maxLength:128}), url = input({maxLength:2048});
+    const options = ids.map(n => [n,n]), yes = choose(options, ids.find(n => n !== id)), no = choose(options,id);
+    const by = field("Boolean field",path), address = field("Address",url), pass = field("On success",yes), fail = field("Otherwise",no);
+    const help = text("", "soft");
+    function update() {
+      const m = mode.value;
+      by.hidden = !["condition","auth","api"].includes(m);
+      path.required = m === "condition" || m === "auth";
+      address.hidden = !["link","api"].includes(m); url.required = !address.hidden;
+      pass.hidden = fail.hidden = m === "link";
+      path.value = m === "auth" ? "signedIn" : "";
+      path.placeholder = m === "api" ? "Optional, e.g. data.eligible" : "e.g. eligible";
+      url.placeholder = m === "api" ? "/eligibility" : "https://example.com/items";
+      help.textContent = {
+        condition:"Read a boolean from screen state. Only true follows the success route.",
+        auth:"Read a host-supplied boolean from env.params. Enforce authorization on the server.",
+        api:"GET a permitted endpoint. Optionally check a boolean field on the response. Failures take the other route.",
+        validation:"Run the screen’s validation rules before navigating.",
+        link:"Open a verified HTTPS app link through the device’s URL handler."
+      }[m];
+    }
+    mode.onchange = update; update();
+    dialog("Navigation rule","Save rule", async () => {
+      const action = source.all.find(b => b.at === trigger.value);
+      if (action.does !== "nothing" && !window.confirm("Replace the existing action on " + action.text + "?")) return;
+      await rewire(id,source,{do:"tap",does:"rule",at:trigger.value,mode:mode.value,route:yes.value,fallback:no.value,
+        field:by.hidden ? "" : path.value.trim(),url:url.value.trim()}, "Navigation updated on " + id);
+    },field("Trigger",trigger),field("Rule",mode),help,by,address,pass,fail);
+  }
   async function connect(id, all, target) {
     const it = await doors(id), { free } = it;
     if (!free.length) {
@@ -595,8 +662,20 @@
     const mine = round; app = await ask("GET", here("")); if (mine !== round) return; const owner = app.role === "Owner";
     const runs = placeNames(app.platforms), code = snippet(app, runs[0] ?? "Android");
     const environment = environmentPicker(app.environment);
+    const animation = input({type:"file",accept:".json,application/json"});
+    const asset = input({readOnly:true,placeholder:"Public animation URL"});
+    const upload = async () => {
+      const file = animation.files[0];
+      if (!file || file.size > 199000) throw Error("Choose a Lottie JSON file under 199 KB.");
+      const data = JSON.parse(await file.text());
+      if (mine !== round) return;
+      asset.value = (await ask("POST",here("/animations"),{animation:data})).url;
+    };
     const parts = [head("Settings", `How ${app.name} is set up, and how your app reaches it.`), part("Connect your app", "Add weft-ktor and weft-compose, and paste this. The app then shows what you release here.", make("pre", { textContent: code }), make("div", { className: "row" }, make("button", { type: "button", textContent: "Copy", onclick: async (e) => { await navigator.clipboard.writeText(code).catch(() => {}); e.target.textContent = "Copied"; } }),
       owner && make("button", { type: "button", textContent: "Change the key", onclick: () => dialog("Change the key?", "Change it", async () => { await ask("POST", here("/key")); await showSettings(); }, text("Copies of the app with the old key stop getting changes until they are updated. They keep showing the screens they have saved.")) })))];
+    if (may("Editor") && !app.closed) parts.push(part("Lottie animations",
+      "Upload a public, self-contained JSON animation under 199 KB. Use its URL in a Lottie component.",
+      field("Animation",animation),button("Upload animation",upload),field("URL",asset),copier(() => asset.value)));
     if (owner) {
       const [places, ticked] = placesOf(app.platforms.length ? app.platforms : PLACES.map(([k]) => k)), name = input({ value: app.name, required: true, maxLength: 60 }), start = input({ value: app.start ?? "", placeholder: "home" }), ok = make("input", { type: "checkbox", checked: app.needsApproval }), slack = input({ type: "url", maxLength: 300, placeholder: app.slack ? "Connected. Paste another address to replace it." : "https://hooks.slack.com/services/..." }), noSlack = make("input", { type: "checkbox" }), facts = make("div"), rows = [];
       const add = (k = "", v = []) => { const n = input({ value: k, placeholder: "plan" }), values = input({ value: v.join(", "), placeholder: "Any value, or a list: free, plus" }), row = { n, values }; n.setAttribute("aria-label", "Name of the fact"); values.setAttribute("aria-label", "Its values"); values.className = "grow"; const e = make("div", { className: "row" }, n, values, make("button", { type: "button", className: "link", textContent: "Remove", onclick: () => { rows.splice(rows.indexOf(row), 1); e.remove(); } })); e.style.marginBottom = "8px"; rows.push(row); facts.append(e); }; for (const [k, v] of Object.entries(app.facts)) add(k, v);
@@ -648,6 +727,9 @@
     if (now === "devices") return show(head("Devices", "Where you are signed in."), card(signed), card(make("h2", { textContent: "Sign out everywhere else" }), text("Lost a phone, or used someone else's computer? This signs you out everywhere except here.", "soft"), button("Sign out everywhere else", async () => { await ask("POST", "sign-out-everywhere"); await open(); dialog("Done", "", null, text("Every other device has to sign in again.")); })));
     if (now === "people") return show(head("Everyone", "All accounts on this portal. You set it up, so you can help someone who forgot their password."), people());
     show(head("Password and sign-in", "How you get into your account."), card(make("form", { className: "form", onsubmit: run(async () => { said.textContent = ""; await ask("POST", "password", { ...(me.password ? { old: old.value } : {}), new: next.value }); if (!me.password) { me.password = true; await showAccount(); return; } old.value = next.value = ""; said.textContent = "Changed. Other devices are signed out."; }) }, make("h2", { textContent: me.password ? "Change your password" : "Choose a password" }), me.password ? field("Current password", old) : text("You sign in with Google. With a password, you can also sign in without it.", "soft"), field("New password", next, "At least 10 characters. A few words are fine."), make("div", { className: "row" }, make("button", { className: "primary", textContent: me.password ? "Change" : "Save" }), said))),
+      (github || me.github) && card(make("h2",{textContent:"GitHub"}),me.github ?
+        button("Disconnect GitHub",async () => { await ask("POST","github/disconnect"); await open(); location.reload(); }) :
+        me.unconfirmed ? text("Confirm your email before linking GitHub.") : make("a",{href:"auth/github?connect=true",textContent:"Connect GitHub"})),
       (google || me.google) && card(make("h2", { textContent: "Google" }), text(me.google ? "Connected. You can sign in with Google." : "Connect your Google account, and sign in without typing a password.", "soft"), me.google ? button("Disconnect", async () => { await ask("POST", "google/disconnect"); me.google = false; await showAccount(); }) : make("a", { className: "google", href: "auth/google?connect=true" }, googleMark(), "Connect Google")),
       !me.admin && card(make("h2", { textContent: "Delete your account" }), text("You leave all teams. What you did stays in the history, under your address.", "soft"), button("Delete my account", async () => { const password = secret("current-password"); dialog("Delete your account?", "Delete", async () => { await ask("POST", "accounts/delete", { email: me.email, password: password.value }); app = null; await inside(); }, text("This cannot be undone."), me.password && field("Password", password)); }, "danger")));
   }
@@ -740,7 +822,7 @@
   async function open() {
     const mine = ++round, [kind, name, tab = "overview", part] = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent); notice(); drawer(false); if ($("dialog").open) $("dialog").close(); if (finder.open) finder.close();
     try {
-      const state = await ask("GET", "me"); if (mine !== round) return; me = state.me ?? null; google = !!state.google; opened = !!state.signUp;
+      const state = await ask("GET", "me"); if (mine !== round) return; me = state.me ?? null; google = !!state.google; github = !!state.github; opened = !!state.signUp;
       const inApp = me && kind === "apps" && name; $("switch").hidden = !inApp; $("side").hidden = $("menu").hidden = !inApp && !(me && kind === "account"); document.title = "Weft portal";
       const outside = !me || Object.hasOwn(SITE, kind) || Object.hasOwn(OPEN, kind), links = () => LINKS.map(([id, textContent]) => { const a = make("a", { href: "#/" + id, textContent }); if (id === kind) a.setAttribute("aria-current", "page"); return a; });
       $("tabs").replaceChildren(...(outside ? links() : [])); document.body.classList.toggle("outside", outside); document.body.classList.toggle("console", !outside && kind !== "welcome");
@@ -752,6 +834,7 @@
       if (state.setup) { const code = input({ required: true, placeholder: "XXXX-XXXX-XXXX-XXXX" }); return newAccount("setup", "Set up this portal", "Make the first account. The server printed a code when it started, which shows that this is your server.", { code }, "#/", field("Code", code)); }
       if (Object.hasOwn(SITE, kind) || !me && !kind) { show(...site()[kind || "home"]()); $("page").classList.add("site"); arrive($("page")); if (SITE[kind]) document.title = `${SITE[kind]} · Weft`; return; }
       if (Object.hasOwn(OPEN, kind)) { document.title = `${OPEN[kind][0]} · Weft`; return await OPEN[kind][1](name, location.hash.split("/")[3] && decodeURIComponent(location.hash.split("/")[3])); }
+      if (kind === "github") return show(card(text("GitHub sign-in could not finish. Sign in first and link GitHub under Password and sign-in."),make("a",{href:me ? "#/account/security" : "#/sign-in",textContent:"Continue"})));
       if (kind === "google") { if (me) return show(card(make("h1", { textContent: "Google" }), text(GOOGLE[name] ?? GOOGLE.failed), make("a", { href: "#/account/security", textContent: "Your account" }))); signIn(state.signUp); const why = text(GOOGLE[name] ?? GOOGLE.failed, "bad"); why.setAttribute("role", "alert"); $("page").querySelector("h1").after(why); return; }
       if (!me) return kind === "sign-up" ? signUpPage(state.signUp) : kind === "forgot" ? forgotPage(state.mail) : signIn(state.signUp, DOORS.includes(kind) ? null : location.hash);
       if (DOORS.includes(kind)) { location.replace("#/"); return; }

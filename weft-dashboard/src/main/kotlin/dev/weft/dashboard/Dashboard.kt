@@ -120,6 +120,7 @@ public interface PhonePreviews {
     /** [by] is the [DashboardUser.name]. An [IllegalStateException] says why there is no link. */
     public suspend fun open(screen: String, by: String): PhonePreview
     /** How many phones show the screen right now. */
+    public fun changed(screen: String) {}
     public suspend fun watching(screen: String): Int
     /** Ends every link to this screen. */
     public suspend fun close(screen: String)
@@ -247,7 +248,7 @@ public fun Route.weftDashboards(limits: Limits = Limits(), find: suspend (Applic
     write("/api/screens/{id}/notes", HttpMethod.Post, { it.canEdit || it.canApprove }) { api, person, body -> api.note(id(), body, person) }
     // One step for scripts: a whole screen, saved as the draft and, with "release", shown to everyone.
     write("/api/screens/{id}", HttpMethod.Put, { it.canEdit }) { api, person, body -> api.push(id(), body, person) }
-    write("/api/screens/{id}/draft", HttpMethod.Put, { it.canEdit }) { api, person, body -> api.save(id(), body, person) }
+    write("/api/screens/{id}/draft", HttpMethod.Put, { it.canEdit }) { api, person, body -> api.save(id(), body, person).also { api.phone?.changed(id()) } }
     write("/api/screens/{id}/draft", HttpMethod.Delete, { it.canEdit }) { api, person, body -> api.discard(id(), body).also { api.workspace.record(id(), person.name, "Discarded the draft of") } }
     write("/api/screens/{id}/release", HttpMethod.Post, { it.canRelease }) { api, person, body -> api.release(id(), body, person) }
     write("/api/screens/{id}/percent", HttpMethod.Post, { it.canRelease }) { api, person, body -> api.percent(id(), body, person) }

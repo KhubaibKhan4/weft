@@ -19,6 +19,12 @@ const { chromium } = require("playwright-core"), fs = require("fs"), path = requ
   const shown = (words) => phone.frameLocator("iframe").locator("#source").evaluate((e, w) => new Promise((ok, no) => { const end = Date.now() + 9000, look = () => e.value.includes(w) ? ok() : Date.now() > end ? no(new Error("the phone does not show " + w)) : setTimeout(look, 30); look(); }), words);
   await shown("First words"); await phone.touchscreen.tap(190, 130); await phone.keyboard.type("Ann"); await phone.waitForTimeout(400);
   t = Date.now(); await type("Second words"); await shown("Second words"); console.log("ok   a change arrives in", Date.now() - t, "ms"); await phone.waitForTimeout(500); await phone.screenshot({ path: `${out}/phone-3-changed.png` });
+  await type("",JSON.stringify({schema:1,id:"help",root:{type:"column",children:[
+    {type:"button",props:{text:"Updated button"},animate:{enter:"fade"}},
+    {type:"image",props:{url:base.split("#")[0]+"pictures/t-order.webp",alt:"Changed photo"}}
+  ]}}));
+  await shown("Updated button"); await shown("Changed photo"); await shown("fade"); console.log("ok   button, image and motion received");
+  await type("Second words"); await shown("Second words");
   await type("", "{ broken"); await phone.waitForTimeout(3500); await shown("Second words"); console.log("ok   keeps the last one that worked:", await phone.locator("#state").innerText()); await type("Third words"); await shown("Third words");
   await phone.locator("#pill").tap(); await phone.locator("#app").waitFor(); assert.match(await phone.locator("#app").getAttribute("href"), /^weft:\/\/preview\?link=http/); await phone.screenshot({ path: `${out}/phone-4-about.png` }); await phone.locator("#close").tap();
   await desk.waitForTimeout(1200); await d.locator("#phone").click(); await d.locator(".scan >> text=End all links").click(); await phone.locator("text=This link has ended").waitFor(); await phone.screenshot({ path: `${out}/phone-5-ended.png` }); console.log("ok   ends at once");

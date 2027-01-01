@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# The weft_recovery libpq service must target an empty database on an isolated branch.
+set -euo pipefail
+: "${PGSERVICEFILE:?Provide a libpq service file defining weft_recovery}"
+: "${WEFT_AGE_IDENTITY:?Path to the offline age identity file}"
+test "$#" = 1 && test -f "$1" || { echo "Usage: tools/restore-weft weft.dump.age" >&2; exit 2; }
+db='service=weft_recovery'
+query() { psql --dbname="$db" -XAt -v ON_ERROR_STOP=1 -c "$1"; }
+if [[ "$(query "SELECT count(*) FROM pg_tables WHERE schemaname NOT IN ('pg_catalog','information_schema')")" != 0 ]]; then
+  echo "Recovery target contains tables. Stopping." >&2
+  exit 1
+fi
+# Authenticate the entire archive before starting a restore. Keep plaintext off disk.
+age --decrypt -i "$WEFT_AGE_IDENTITY" "$1" > /dev/null
+age --decrypt -i "$WEFT_AGE_IDENTITY" "$1" |
+  pg_restore --dbname="$db" --single-transaction --no-owner --no-acl --exit-on-error
+query 'SELECT count(*) FROM weft_portal; SELECT count(*) FROM weft_pictures;'

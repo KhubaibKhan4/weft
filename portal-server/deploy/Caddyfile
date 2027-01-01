@@ -1,0 +1,5 @@
+{$DOMAIN} {
+    @assets path *.wasm *.js *.css *.svg *.ttf
+    encode @assets zstd gzip
+    reverse_proxy portal:8080
+}

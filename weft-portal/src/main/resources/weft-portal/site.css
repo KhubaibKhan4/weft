@@ -61,3 +61,14 @@ main.site { padding: 0; } main.site > * { max-width: none; } .band { padding: cl
   .way li + li::before { animation: flow 1s linear infinite; } @keyframes flow { from { background-position-x: 0; } to { background-position-x: 11px; } } .peek .handset { transition: translate .3s ease-out; } .template:hover .peek .handset { translate: 0 -10px; }
   @media (max-width: 860px) { .way li + li::before { animation-name: down; } @keyframes down { from { background-position-y: 0; } to { background-position-y: 11px; } } }
 }
+
+.kit-grid { display:grid; gap:20px; grid-template-columns:repeat(auto-fit,minmax(min(100%,295px),1fr)); margin-top:28px }
+.kit-grid article { display:flex; flex-direction:column; align-items:start; border:1px solid var(--line); border-radius:22px; padding:18px; min-width:0 }
+.kit-grid article button { margin-top:auto }
+.kit-sample { display:grid; width:100%; border-radius:14px; padding:20px; background:linear-gradient(120deg,var(--kit),color-mix(in srgb,var(--kit),black 25%)); color:white; gap:9px }
+.kit-sample strong { font-size:23px; line-height:1.2 }
+.kit-sample small { color:var(--night); letter-spacing:.08em; text-transform:uppercase }
+@media (prefers-reduced-motion:no-preference) {
+  .kit-sample { transition:transform .25s }
+  .kit-grid article:hover .kit-sample { transform:translateY(-4px) }
+}

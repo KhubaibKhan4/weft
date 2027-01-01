@@ -15,8 +15,8 @@ services:
     environment:
       PORT: 8080
       PORTAL_URL: https://${DOMAIN:-localhost}
-      DATABASE_URL: jdbc:postgresql://db/weft
-      DATABASE_USER: weft
+      DATABASE_URL: ${DATABASE_URL:-jdbc:postgresql://db/weft}
+      DATABASE_USER: ${DATABASE_USER:-weft}
       DATABASE_PASSWORD: ${DATABASE_PASSWORD}
       PORTAL_SETUP_CODE: ${PORTAL_SETUP_CODE:-}
       PORTAL_OPEN_SIGN_UP: ${PORTAL_OPEN_SIGN_UP:-}
@@ -26,6 +26,12 @@ services:
       AI_MODEL: ${AI_MODEL:-}
       AI_KEY: ${AI_KEY:-}
       PORTAL_SECRET: ${PORTAL_SECRET:-}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      RELEASE_WEBHOOK_URL: ${RELEASE_WEBHOOK_URL:-}
+      RELEASE_WEBHOOK_TOKEN: ${RELEASE_WEBHOOK_TOKEN:-}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+      PORTAL_PRODUCTION: ${PORTAL_PRODUCTION:-}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       SMTP_HOST: ${SMTP_HOST:-}
@@ -38,6 +44,6 @@ services:
     restart: unless-stopped
     depends_on: [portal]
     ports: ["80:80", "443:443"]
-    command: caddy reverse-proxy --from ${DOMAIN:-localhost} --to portal:8080
-    volumes: ["caddy:/data"]
+    environment: { DOMAIN: "${DOMAIN:-localhost}" }
+    volumes: ["caddy:/data", "./Caddyfile:/etc/caddy/Caddyfile:ro"]
 volumes: { db: {}, caddy: {} }

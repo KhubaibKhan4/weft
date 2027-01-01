@@ -14,7 +14,7 @@ import javax.crypto.spec.PBEKeySpec
  * [stamp] changes with the password, which ends every session from before. The first account is [admin]. [google] is the person's id there.
  * Someone who came from Google has no password of their own ([chosen]) until they choose one.
  */
-@Serializable internal data class Account(val email: String, val name: String, val password: String, val stamp: String, val admin: Boolean = false, val at: Long = 0, val google: String? = null, val chosen: Boolean = true, /** What they do, such as Designer. */ val title: String = "", /** Counts up with each photo, and is 0 without one. */ val photo: Long = 0, /** They opened a link that was sent to [email], or Google vouches for it. */ val confirmed: Boolean = false)
+@Serializable internal data class Account(val email: String, val name: String, val password: String, val stamp: String, val admin: Boolean = false, val at: Long = 0, val google: String? = null, val chosen: Boolean = true, /** What they do, such as Designer. */ val title: String = "", /** Counts up with each photo, and is 0 without one. */ val photo: Long = 0, /** They opened a link that was sent to [email], or Google vouches for it. */ val confirmed: Boolean = false, val github: String? = null)
 @Serializable internal data class Session(val email: String, val stamp: String, val until: Long, val at: Long = 0, /** What the browser calls itself. */ val browser: String = "")
 /**
  * An invitation to an app, or without one to choose a new password for [email], or with [confirm] to show that the address is theirs. A link

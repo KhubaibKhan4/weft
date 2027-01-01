@@ -1,0 +1,32 @@
+name: Portal database backups
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 3 * * *'
+permissions:
+  contents: read
+jobs:
+  backup:
+    if: vars.WEFT_BACKUPS == 'enabled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: backup
+    steps:
+      - name: Install encryption utility
+        run: sudo apt-get update && sudo apt-get install -y age
+      - name: Encrypt PostgreSQL dump
+        shell: bash
+        env:
+          PGDATABASE: ${{ secrets.WEFT_BACKUP_DATABASE_URL }}
+          RECIPIENT: ${{ vars.WEFT_BACKUP_RECIPIENT }}
+        run: |
+          set -euo pipefail
+          test -n "$PGDATABASE" && test -n "$RECIPIENT" || exit 1
+          docker run --rm -e PGDATABASE postgres:18 sh -ec 'pg_dump --dbname="$PGDATABASE" --no-owner --no-acl -Fc' |
+            age -r "$RECIPIENT" -o weft.dump.age
+      - uses: actions/upload-artifact@v4
+        with:
+          name: weft-${{ github.run_id }}
+          path: weft.dump.age
+          retention-days: 30
+          if-no-files-found: error

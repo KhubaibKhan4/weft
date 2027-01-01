@@ -33,16 +33,17 @@ public class PreviewLink private constructor(internal val address: String, inter
  * to [onProblem], and it goes on. Only use this in builds for your team: the screens come from whoever made the link.
  */
 public fun HttpClient.previewDrafts(link: PreviewLink, limits: Limits = Limits(), onProblem: (Throwable) -> Unit = {}): Flow<Document> = flow {
+    val viewer = kotlin.random.Random.nextLong().toULong().toString(36)
     var mark = ""; var wait = 1_000L
     while (currentCoroutineContext().isActive) {
         val (status, body) = try {
             get(link.address + "api/draft") {
-                expectSuccess = false; parameter("after", mark); header("Weft-Preview", link.secret); header("Weft-Phone", "app")
+                expectSuccess = false; parameter("after", mark); header("Weft-Preview", link.secret); header("Weft-Phone", viewer)
                 // The server answers when there is a change, or after 20 seconds.
                 timeout { requestTimeoutMillis = 40_000; socketTimeoutMillis = 40_000 }
             }.let { it.status to it.bodyAsText() }
         } catch (e: CancellationException) { currentCoroutineContext().ensureActive(); onProblem(e); null to "" } catch (e: Throwable) { onProblem(e); null to "" }
-        if (status == HttpStatusCode.NotFound || status == HttpStatusCode.TooManyRequests) { onProblem(HttpException(status.value, body)); return@flow }
+        if (status == HttpStatusCode.NotFound || status == HttpStatusCode.Gone) { onProblem(HttpException(status.value, body)); return@flow }
         if (status == null || !status.isSuccess()) { if (status != null) onProblem(HttpException(status.value, body)); delay(wait); wait = (wait * 2).coerceAtMost(8_000); continue }
         wait = 1_000
         if (status == HttpStatusCode.NoContent) continue

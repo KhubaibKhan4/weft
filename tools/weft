@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""Weft portal CLI. JSON to stdout, diagnostics to stderr."""
+import argparse
+import json
+import os
+import re
+import sys
+from pathlib import Path
+from urllib import request, parse, error
+
+
+class NoRedirect(request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+def portal(path, body=None):
+    base = os.environ["WEFT_URL"].rstrip("/")
+    app = os.environ["WEFT_APP"]
+    url = parse.urlsplit(base)
+    if not url.hostname or url.username or url.query or url.fragment or (
+        url.scheme != "https" and not (url.scheme == "http" and url.hostname in {"localhost", "127.0.0.1", "::1"})
+    ):
+        raise ValueError("Use an HTTPS portal URL or local development server")
+    if not re.fullmatch(r"[a-zA-Z0-9_-]+", app):
+        raise ValueError("Invalid app ID")
+    req = request.Request(f"{base}/apps/{app}/screens/api/{path}",
+                          data=None if body is None else json.dumps(body).encode(),
+                          headers={"Authorization": "Bearer " + os.environ["WEFT_TOKEN"],
+                                   "Weft-Dashboard": "1", "Content-Type": "application/json"})
+    with request.build_opener(NoRedirect).open(req, timeout=30) as response:
+        return json.load(response)
+
+
+def bindings(spec):
+    """Generate Weft GET sources plus initial state from OpenAPI 3 JSON."""
+    if not str(spec.get("openapi", "")).startswith("3."):
+        raise ValueError("Expected OpenAPI 3 JSON")
+
+    def resolve(node):
+        seen = set()
+        while "$ref" in node:
+            ref = node["$ref"]
+            if not ref.startswith("#/") or ref in seen:
+                raise ValueError("Only non-cyclic local references are supported")
+            seen.add(ref)
+            node = spec
+            for key in ref[2:].split("/"):
+                node = node[key.replace("~1", "/").replace("~0", "~")]
+        return node
+
+    def sample(node, depth=0):
+        if depth > 8:
+            return None
+        node = resolve(node)
+        for key in ("example", "default"):
+            if key in node:
+                return node[key]
+        if "properties" in node:
+            return {k: sample(v, depth+1) for k, v in node["properties"].items()}
+        return {"array": [], "integer": 0, "number": 0, "boolean": False}.get(node.get("type"), "")
+
+    sources, state = {}, {}
+    for path, methods in spec["paths"].items():
+        op = methods.get("get")
+        if not op:
+            continue
+        if not path.startswith("/") or path.startswith("//") or "{{" in path or "}}" in path:
+            raise ValueError("Unsafe source path")
+        key = re.sub("[^A-Za-z0-9_]", "_", op.get("operationId") or path[1:]) or "root"
+        if not key[0].isalpha():
+            key = "get_" + key
+        if key in sources:
+            raise ValueError("Duplicate operation " + key)
+        params = [resolve(p) for p in methods.get("parameters", []) + op.get("parameters", [])]
+        if any(p.get("required") and p["in"] != "path" for p in params):
+            raise ValueError("Configure required non-path parameters manually for " + path)
+        route = re.sub(r"\{([A-Za-z_][A-Za-z0-9_]*)\}", r"{{env.params.\1}}", path)
+        if re.search(r"(?<!\{)\{(?!\{)", route):
+            raise ValueError("Use simple parameter names")
+        response = resolve(op["responses"].get("200", {}))
+        schema = response.get("content", {}).get("application/json", {}).get("schema", {})
+        sources[key] = {"url": route, "into": key, "auto": False}
+        state[key] = sample(schema)
+    return {"sources": sources, "state": state}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="action", required=True)
+    for action in ["list", "pull", "push", "openapi"]:
+        cmd = commands.add_parser(action)
+        if action in ("push", "openapi"):
+            cmd.add_argument("file", type=Path)
+        if action == "push":
+            cmd.add_argument("--replace-drafts", action="store_true")
+    args = parser.parse_args()
+    if args.action in ("list", "pull"):
+        result = portal("screens" if args.action == "list" else "export")
+    else:
+        data = json.loads(args.file.read_text(encoding="utf-8"))
+        if args.action == "openapi":
+            result = bindings(data)
+        else:
+            if data.get("weft") != "screens" or data.get("version") != 1:
+                raise ValueError("Use a Weft export")
+            result = portal("import", {"weft": "screens", "version": 1, "screens": data["screens"],
+                                       "replace": args.replace_drafts})
+            if result.get("taken") or not all(s["saved"] for s in result["screens"]):
+                raise ValueError("Draft conflict. Pull and review before retrying.")
+    print(json.dumps(result, indent=2, ensure_ascii=False, sort_keys=True))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, KeyError, OSError, error.URLError) as exc:
+        sys.exit("weft: " + str(exc))

@@ -62,6 +62,10 @@ public class Portal(
     /** Where phones see drafts, if that is not [url]: the address of a server with [weftPreviews]. */
     previews: String? = null,
 ) {
+    /** Optional GitHub OAuth app. Configure before mounting routes. */
+    public var github: GitHubSignIn? = null
+    /** Called once for each project on this server. */
+    public var configureWorkspace: (DashboardWorkspace) -> Unit = {}
     internal val vault = secret?.let { require(it.length >= 32) { "The secret needs at least 32 characters." }; Vault(it) }
     internal val url = url.trimEnd('/')
     internal val links by lazy { Previews(this, previews ?: url) }
@@ -131,8 +135,9 @@ public class Portal(
     internal suspend fun delete(email: String) {
         val apps = appsOf(email); apps.find { a -> a.members.none { it.key != email && it.value == Role.Owner } }?.let { refuse(409, "${it.name} would have no owner. Make someone else its owner first.") }
         apps.forEach { a -> edit(a.id) { it.copy(members = it.members - email, assignments = it.assignments - email) } }
-        val google = accounts.find(email)?.google
+        val previous = accounts.find(email); val google = previous?.google
         if (!store.delete("account", email)) refuse(404, "There is no such account.")
+        previous?.github?.let { store.delete("github", it) }
         if (google != null) accounts.forget(google); store.all("session").forEach { if (Json.decodeFromString<Session>(it.data).email == email) store.delete("session", it.id) }
     }
     internal suspend fun create(name: String, owner: Account, platforms: List<String> = emptyList()): App {
@@ -169,7 +174,7 @@ public class Portal(
         running[id] ?: DashboardWorkspace(id, generate = generate).let { w ->
             Running(SavedRollouts(AppScreens(versions, id), clock = clock, onRollback = { screen, _ -> w.notifyRelease(screen, "Taken back, because too many people had a problem") }), AppScreens(store.screens, id), LiveDocuments(clock = clock), w)
         }.also {
-            it.workspace.connect(AppWorkspace(store, id)); it.workspace.slackWebhook = app(id)?.slack
+            configureWorkspace(it.workspace); it.workspace.connect(AppWorkspace(store, id)); it.workspace.slackWebhook = app(id)?.slack
             it.rollouts.sync(); it.rollouts.follow(scope) { e -> System.err.println("Weft portal, $id: $e") }; running[id] = it
         }
     }
@@ -179,7 +184,7 @@ public class Portal(
         val pictures = "$url/pictures/${app.id}/"
         Dashboard(r.rollouts, r.screens, linter, saveImage = { name, bytes -> store.savePicture(app.id, name, bytes); pictures + name },
             loadImage = { address -> if (address.startsWith(pictures)) store.picture(app.id, address.removePrefix(pictures)) else null }, goals = app.goals, facts = app.facts, needsApproval = app.needsApproval, translate = translate, workspace = r.workspace,
-            listImages = { store.pictures(app.id).map { pictures + it } }, phone = links.of(app))
+            listImages = { store.pictures(app.id).filterNot { it.endsWith(".json") }.map { pictures + it } }, phone = links.of(app))
     }
 
     // ---- Events ----

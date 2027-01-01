@@ -2,6 +2,10 @@ import com.zaxxer.hikari.*
 import dev.weft.dashboard.*
 import dev.weft.portal.*
 import io.ktor.server.engine.*
+import io.ktor.server.application.*
+import io.ktor.server.response.*
+import io.ktor.http.*
+import java.util.concurrent.atomic.LongAdder
 import io.ktor.server.netty.*
 import io.ktor.server.routing.*
 import kotlinx.coroutines.*
@@ -19,6 +23,11 @@ fun main(): Unit = runBlocking {
     fun setting(name: String) = System.getenv(name)?.takeIf { it.isNotBlank() }
     val port = setting("PORT")?.toInt() ?: 8080; val url = setting("PORTAL_URL") ?: hosted(::setting) ?: "http://localhost:$port"
     val database = setting("DATABASE_URL")
+    if (setting("PORTAL_PRODUCTION") == "true") {
+        require(database != null && url.startsWith("https://") && setting("PORTAL_SECRET") != null) {
+            "Production needs a database, an HTTPS portal URL and a stable PORTAL_SECRET."
+        }
+    }
     val store = if (database == null) MemoryPortalStore().also { println("There is no DATABASE_URL, so everything is forgotten when this stops.") }
     else PostgresPortalStore(HikariDataSource(connection(database, setting("DATABASE_USER"), setting("DATABASE_PASSWORD")).apply { setting("DATABASE_CONNECTIONS")?.let { maximumPoolSize = it.toInt() } })).also { it.createTables() }
 
@@ -29,8 +38,35 @@ fun main(): Unit = runBlocking {
         google = setting("GOOGLE_CLIENT_ID")?.let { GoogleSignIn(it, setting("GOOGLE_CLIENT_SECRET") ?: error("GOOGLE_CLIENT_SECRET is missing")) },
         secret = setting("PORTAL_SECRET") ?: if (database == null) Portal.newCode() + Portal.newCode() + Portal.newCode() + Portal.newCode() else null,
         mail = setting("SMTP_HOST")?.let { SmtpMail(it, setting("SMTP_PORT")?.toInt() ?: 587, setting("SMTP_USER"), setting("SMTP_PASSWORD"), setting("MAIL_FROM") ?: error("MAIL_FROM is missing")) })
+    setting("GITHUB_CLIENT_ID")?.let { portal.github = GitHubSignIn(it, requireNotNull(setting("GITHUB_CLIENT_SECRET"))) }
+    setting("RELEASE_WEBHOOK_URL")?.let { endpoint ->
+        val token = requireNotNull(setting("RELEASE_WEBHOOK_TOKEN"))
+        portal.configureWorkspace = { it.releaseWebhook(endpoint, token) }
+    }
     // Without https, only this computer can reach it: passwords would be readable on the way.
-    val server = embeddedServer(Netty, port = port, host = if (url.startsWith("https://")) "0.0.0.0" else "127.0.0.1") { routing { weftPortal(portal) } }
+    val server = embeddedServer(Netty, port = port, host = if (url.startsWith("https://")) "0.0.0.0" else "127.0.0.1") {
+        val requests = LongAdder(); val failures = LongAdder()
+        val metrics = setting("METRICS_TOKEN")
+        install(createApplicationPlugin("PortalMetrics") {
+            on(io.ktor.server.application.hooks.ResponseSent) { call ->
+                requests.increment()
+                if ((call.response.status()?.value ?: 500) >= 500) failures.increment()
+            }
+        })
+        routing {
+            get("/healthz") { call.respondText("ok") }
+            get("/readyz") {
+                val ready = try { withTimeoutOrNull(4000) { store.get("setup", "done"); true } == true }
+                    catch (e: CancellationException) { throw e } catch (_: Exception) { false }
+                if (ready) call.respondText("ready") else call.respond(HttpStatusCode.ServiceUnavailable)
+            }
+            get("/metrics") {
+                if (metrics == null || call.request.headers[HttpHeaders.Authorization] != "Bearer $metrics") return@get call.respond(HttpStatusCode.NotFound)
+                call.respondText("weft_requests_total ${requests.sum()}\nweft_server_errors_total ${failures.sum()}\n")
+            }
+            weftPortal(portal)
+        }
+    }
     Runtime.getRuntime().addShutdownHook(Thread { server.stop(500, 2_000); runBlocking { portal.flush() } })
     println("The portal is at $url")
     if (portal.needsSetup()) println("Nobody has an account yet. The code for the first one is ${portal.setupCode}")
@@ -44,7 +80,7 @@ internal fun hosted(setting: (String) -> String?): String? = setting("KOYEB_PUBL
 internal fun connection(url: String, user: String?, password: String?): HikariConfig {
     val config = HikariConfig(); var name = user; var secret = password
     config.jdbcUrl = if (url.startsWith("jdbc:")) url else {
-        val at = java.net.URI(url); require(at.scheme == "postgres" || at.scheme == "postgresql") { "DATABASE_URL has to start with postgresql:// or jdbc:postgresql://" }
+        val at = java.net.URI(url); require(at.host != null) { "Database host is missing." }; require(at.scheme == "postgres" || at.scheme == "postgresql") { "DATABASE_URL has to start with postgresql:// or jdbc:postgresql://" }
         fun plain(s: String) = java.net.URLDecoder.decode(s.replace("+", "%2B"), "UTF-8")
         at.rawUserInfo?.split(":", limit = 2)?.let { name = name ?: plain(it[0]); secret = secret ?: it.getOrNull(1)?.let(::plain) }
         // The other settings in such an address are for programs that are not written in Java.

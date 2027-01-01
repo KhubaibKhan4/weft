@@ -73,6 +73,7 @@ public final class dev/weft/dashboard/DashboardWorkspace {
 	public final fun persistOperations (Ljava/nio/file/Path;)V
 	public final fun persistShared (Ljava/nio/file/Path;)V
 	public final fun refresh (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun releaseWebhook (Ljava/lang/String;Ljava/lang/String;)V
 	public final fun setSlackWebhook (Ljava/lang/String;)V
 	public final fun setWriter (Ldev/weft/dashboard/ScreenWriter;)V
 	public final fun sync (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -90,9 +91,14 @@ public final class dev/weft/dashboard/PhonePreview {
 }
 
 public abstract interface class dev/weft/dashboard/PhonePreviews {
+	public fun changed (Ljava/lang/String;)V
 	public abstract fun close (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun open (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun watching (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class dev/weft/dashboard/PhonePreviews$DefaultImpls {
+	public static fun changed (Ldev/weft/dashboard/PhonePreviews;Ljava/lang/String;)V
 }
 
 public abstract interface class dev/weft/dashboard/ScreenWriter {

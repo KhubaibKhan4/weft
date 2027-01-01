@@ -215,6 +215,14 @@ public class DashboardWorkspace(
         saveOperations()
     }
 
+    private var hook: Pair<String,String>? = null
+    /** Configure on the server. Never accept a destination from project members. */
+    public fun releaseWebhook(url: String, bearer: String) {
+        val target = URI.create(url)
+        require(target.scheme == "https" && target.host != null && target.userInfo == null && bearer.isNotBlank())
+        hook = url to bearer
+    }
+
     /** Also usable as the SavedRollouts onRollback callback. Never forward raw client error messages. */
     public fun notifyRelease(id: String, action: String) {
         val message = "Weft · $name · $id · $action"
@@ -226,6 +234,9 @@ public class DashboardWorkspace(
                 }
             } catch (_: IllegalArgumentException) { record(id, "Weft", "$channel configuration error") }
         }
+        hook?.let { (url, bearer) -> send("Webhook",url,buildJsonObject {
+            put("project",name); put("screen",id); put("action",action); put("at",System.currentTimeMillis())
+        },bearer) }
         slackWebhook?.let { send("Slack", it, buildJsonObject { put("text", message); put("mrkdwn", false) }) }
         if (email) send("Email", "https://api.resend.com/emails", buildJsonObject {
             put("from", emailFrom); putJsonArray("to") { add(emailTo!!) }; put("subject", message); put("text", message)

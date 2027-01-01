@@ -116,6 +116,52 @@ class PortalTest {
         new().get("apps", 401)
     }
 
+    @Test fun githubRequiresExplicitLinkAndState() = with { portal, new ->
+        var calls = 0
+        portal.github = GitHubSignIn("client","secret") { req ->
+            calls++
+            if (req.method() == "POST") buildJsonObject { put("access_token","example") }
+            else { assertEquals("Bearer example",req.headers().firstValue("Authorization").get()); buildJsonObject { put("id",123) } }
+        }
+        val owner = new().first()
+        suspend fun oauth(connect: Boolean, wrong: Boolean = false): HttpResponse {
+            val http = createClient { followRedirects = false }
+            val cookie = if (connect) "weft_portal=${owner.cookie}" else ""
+            val start = http.get("/auth/github?connect=$connect") { if (connect) header(HttpHeaders.Cookie,cookie) }
+            val state = if (wrong) "x" else Url(start.headers["Location"]!!).parameters["state"]
+            val attempt = start.headers[HttpHeaders.SetCookie]!!.substringBefore(';')
+            return http.get("/auth/github/callback?code=sample&state=$state") {
+                header(HttpHeaders.Cookie,if (connect) "$attempt; $cookie" else attempt)
+            }
+        }
+        assertTrue(oauth(true,true).headers["Location"]!!.endsWith("#/github")); assertEquals(0,calls)
+        assertTrue(oauth(false).headers["Location"]!!.endsWith("#/github"))
+        assertTrue(oauth(true).headers["Location"]!!.endsWith("#/account/security"))
+        assertTrue(oauth(false).headers["Location"]!!.endsWith("#/"))
+        owner.post("github/disconnect")
+        assertTrue(oauth(false).headers["Location"]!!.endsWith("#/github"))
+    }
+
+    @Test fun olderClientsKeepTheirLastScreen() = with { _, new ->
+        val owner = new().first(); val app = owner.app(); val key = owner.get("apps/$app")["key"]!!.jsonPrimitive.content
+        owner.release(app,"home",screen("home","""{"type":"text","props":{"text":"Hello"}}"""))
+        for (path in listOf("screens","live")) {
+            val response = client.get("/v1/$app/$path/home") {
+                header("Weft-Key",key); header("Weft-Capabilities",dev.weft.core.Capabilities(components = emptySet()).encode())
+            }
+            assertEquals(406,response.status.value)
+        }
+    }
+
+    @Test fun animationStorage() = with { _, new ->
+        val owner = new().first(); val app = owner.app()
+        val data = """{"animation":{"fr":24,"w":100,"h":100,"layers":[{"ty":4}]}}"""
+        new().join(owner,app,"Viewer","reader").post("apps/$app/animations",data,403)
+        owner.post("apps/$app/animations","{}",422)
+        val url = owner.post("apps/$app/animations",data)["url"]!!.jsonPrimitive.content
+        assertTrue("layers" in client.get(url).bodyAsText())
+    }
+
     @Test fun anyoneCanSignUpWhenThePortalIsOpen() = with(open = true) { _, new ->
         new().post("sign-up", """{"name":"Eve","email":"eve@b.co","password":"a long password"}""", 409) // not before it is set up
         val ann = new().first(); val app = ann.app(); val eve = new(); assertTrue(eve.get("me")["signUp"]!!.jsonPrimitive.boolean)
