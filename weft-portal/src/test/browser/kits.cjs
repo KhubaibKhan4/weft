@@ -89,7 +89,7 @@ const assert = require("node:assert/strict");
     });
     await form.getByLabel("Endpoint").fill("https://sandbox.test/cart");
     await form.getByLabel("Public headers").fill('{"X-Region":"west"}');
-    await form.locator("summary").click();
+    await form.getByText("Test in browser",{exact:true}).click();
     await form.getByLabel("Test authentication").selectOption("bearer");
     await form.getByLabel("Test credential",{exact:true}).fill("test-only");
     for (const method of ["GET","POST","PUT","DELETE","PATCH"]) {

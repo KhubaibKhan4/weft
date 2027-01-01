@@ -14,8 +14,8 @@ import org.jetbrains.skia.Image
 import kotlin.js.Promise
 
 /** The page's own script, `app.js`, runs the editor and calls these. */
-private fun connect(edit: (String) -> String, samples: String, sample: (String) -> String, retheme: (String, String, Double, Double) -> String, live: String, step: (Int) -> String, dark: (Boolean) -> Unit, statusBar: (Boolean) -> Unit, restart: () -> Unit): Unit =
-    js("globalThis.playgroundReady({ edit, samples: JSON.parse(samples), sample, retheme, live: JSON.parse(live), step, dark, statusBar, restart })")
+private fun connect(edit: (String) -> String, samples: String, sample: (String) -> String, retheme: (String, String, Double, Double) -> String, live: String, step: (Int) -> String, dark: (Boolean) -> Unit, platform: (String) -> Unit, statusBar: (Boolean) -> Unit, restart: () -> Unit): Unit =
+    js("globalThis.playgroundReady({ edit, samples: JSON.parse(samples), sample, retheme, live: JSON.parse(live), step, dark, platform, statusBar, restart })")
 
 /** What the builder needs, kept apart because it only matters once someone turns it on. */
 private fun connectBuilder(parts: String, icons: String, build: (Boolean) -> Unit, select: (String) -> Unit, act: (String) -> Boolean, change: (String, String, String, String) -> Boolean, fill: (String) -> Boolean, add: (String) -> Boolean, over: (Double, Double) -> Boolean, drop: (String) -> Boolean, animate: (String, String) -> Boolean, picture: (String, String, String) -> Boolean, kotlin: () -> String, learn: (String) -> String, locale: (String) -> Unit, outline: () -> String, rename: (String) -> Boolean, move: (String, String, Int) -> Boolean, copy: () -> String, paste: (String) -> Boolean, shared: (String, String, String) -> String): Unit =
@@ -55,6 +55,7 @@ fun main() {
         live = JsonArray(live.map { JsonPrimitive(it.caption) }).toString(),
         step = { live.getOrNull(it)?.document?.let(::json).orEmpty() },
         dark = { playground.dark = it },
+        platform = { playground.previewPlatform = it },
         statusBar = { playground.statusBar = it },
         restart = { playground.restart() },
     )

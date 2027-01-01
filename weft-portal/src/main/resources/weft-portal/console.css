@@ -86,3 +86,34 @@ select:not(#switch) { appearance: none; padding-right: 32px; background-image: l
 .flow .lane { font-weight:650; background:var(--card); border-radius:8px; padding:2px 6px }
 .flow .beside > button { display:block; width:100%; margin-top:8px }
 .flow .beside h3 { letter-spacing:.08em; text-transform:uppercase }
+
+.project-board { width:96vw; height:92dvh; padding:0; max-width:96vw; overflow:hidden; border-radius:22px }
+.project-board[open] { display:flex; flex-direction:column }
+.board-tools,.project-board :is(header,footer) { display:flex; align-items:center; gap:10px; padding:14px 18px; flex-wrap:wrap; background:var(--card) }
+.board-tools strong:first-child { margin-right:auto; font-size:18px }
+.board-tools select { width:auto }
+.project-board > p { margin:0; padding:12px 18px; font-size:13px }
+.board-view { flex:1; position:relative; overflow:hidden; touch-action:none; user-select:none; cursor:grab; background:radial-gradient(circle,color-mix(in srgb,var(--soft) 35%,transparent) 1px, transparent 1.5px) var(--bg) }
+.board-view:active { cursor:grabbing }
+.board-world { position:absolute; inset:0; transform-origin:0 0 }
+.board-world svg { overflow:visible; pointer-events:none; position:absolute }
+.board-world path { stroke:var(--soft); fill:none; stroke-width:2.5 }
+.board-world path.selected { stroke:var(--brand); stroke-width:4 }
+.board-world article { position:absolute; width:300px; height:534px; border-radius:24px; background:var(--card); box-shadow:0 12px 28px #0a222419; overflow:hidden; border:1px solid var(--line) }
+.board-world article.chosen { outline:3px solid var(--brand) }
+.board-world article :is(header,footer) { position:static; justify-content:space-between; flex-wrap:nowrap; height:62px; padding:12px 16px; border:0 }
+.board-world header strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:19px }
+.board-world small { color:var(--brand) }
+.board-body { height:408px; background:var(--bg); overflow:hidden }
+.board-body iframe { width:100%; height:100%; border:0 }
+.board-sketch { display:grid; gap:10px; padding:16px }
+.board-sketch div { padding:10px; background:var(--card); border-radius:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.board-sketch .sketch-title { font-size:23px; font-weight:700; background:none }
+.board-sketch .sketch-action { text-align:center; color:var(--on-brand); background:var(--brand); font-weight:650 }
+.binding-fields,.request-list { max-height:170px; overflow:auto; display:grid; gap:5px }
+.binding-fields > div { display:flex; align-items:center; gap:6px }
+.binding-fields code { cursor:grab; margin-right:auto; overflow-wrap:anywhere; font-size:13px; color:var(--brand) }
+.binding-fields button,.request-list button { min-height:30px; font-size:12px; font-weight:600; padding:5px 9px }
+.request-list button { justify-content:start; text-align:left; white-space:pre-wrap }
+.request-history { font:12px/1.7 ui-monospace,monospace; color:var(--soft); max-height:90px; overflow:auto }
+.api-dialog #dialog-body { grid-auto-rows:max-content }

@@ -44,6 +44,7 @@ class Playground(
     var locale by mutableStateOf("en")
     /** Room for the clock and the camera of the phone frame. */
     var statusBar by mutableStateOf(false)
+    var previewPlatform by mutableStateOf("web")
     private var run by mutableStateOf(0)
 
     /** Checks [text]. A broken text keeps the last working screen. */
@@ -271,7 +272,7 @@ class Playground(
     }
 
     private fun config() = WeftConfig(
-        transport = transport, baseUrl = BASE,
+        transport = transport, baseUrl = BASE, env = mapOf("platform" to previewPlatform),
         host = { effect -> log("app", describe(effect)); null },
         analytics = { log("event", "${it.name} ${it.params.toJson()}") },
         onProblem = { log("problem", it.message) },
@@ -300,6 +301,7 @@ class Playground(
                 key(run, current.id) {
                     val config = remember { config() }; val session = rememberWeftSession(current, config)
                     LaunchedEffect(locale) { config.setLocale(locale) }
+                    LaunchedEffect(session, previewPlatform) { session.setEnv("platform", previewPlatform) }
                     val state by session.state.collectAsState()
                     LaunchedEffect(state.data, state.machines) { log("state", show(session.redact(state.data).toJson(), state.machines)) }
                     Column((if (building) Modifier.builder() else Modifier).fillMaxSize().background(top(current))) {

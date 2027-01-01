@@ -112,3 +112,31 @@ In **Flows → Add data block**, select GET, POST, PUT, PATCH or DELETE. Only GE
 **Build → Layout → Lazy Column** adds a bounded, scrollable list. iOS and Android use different phone frames. Tablet and Desktop show larger layouts where space permits. All four use the shared Compose web renderer. Verify native behavior on a device. Dropdowns use a rounded, filled field and checked selection menu.
 
 **Design system → Theme library** offers eight original themes plus twelve hue families with nine presets each. Select a family, compare light and dark mode and save the desired colors, spacing, corners and type scale.
+
+## Visual studio
+
+### Arrange a project
+
+In **Flows → Project canvas**, drag the background to pan. Scroll to move, or use Ctrl/Command and scroll to zoom. Drag a screen to reposition it. Shift selects several screens and Alt suspends snapping. **Fit** centers the board and **Auto layout** restores the route-based arrangement. The browser saves positions locally. These positions do not change published navigation.
+
+Cards start with a text outline. **Preview** opens a Compose rendering for up to two screens at once. Choose a platform to inspect its overrides. **Edit screen** opens the builder. Return to Flows to change links.
+
+### Design and compare
+
+- Filter the library by family or search by name. Its 263 entries include 63 existing starters and 200 editable compositions across 20 families. Compositions reuse the existing SDK renderer. Prices, labels, charts and contacts are examples.
+- Use **Layout** to apply one property to several layers. Select a width class or platform to write an adaptive override. Leave the value empty to remove that property. Choose a property supported by every selected layer.
+- Switch devices to evaluate the corresponding platform rules. Tablet uses Android rules. **Rotate** changes the frame dimensions. **Compare** pairs the current draft on iOS and Android. The comparison follows document and appearance changes. Each preview has independent interaction state.
+- **Ctrl/Command + K** opens commands, layer search and component insertion when the builder has focus. **History** restores a session revision. The dashboard retains its separate release history.
+
+### Make a screen respond to data
+
+1. In **Data → State**, create a variable called `visits` with JSON value `0`. Enable persistence only for non-sensitive values and configure storage in your host app. Use **Computed** for a derived expression such as `visits + 1`.
+2. In **Data → Request**, add a GET source named `catalog` with the relative URL `/catalog`. For the preview enter a fictional mock response such as `{"name":"Canvas tote","price":48}`. This example is included in document metadata. Never put credentials or personal data there.
+3. In **Data → Bind property**, select a text layer, set the property to `text` and enter `catalog.name`. To bind several fields in a card, use **Flows → Add data block**. Drag a field onto Title or Value, or use the corresponding button.
+4. **Import endpoints** reads methods and paths from OpenAPI 3 JSON and Postman collection JSON locally. It drops query strings, origins, scripts, headers and bodies. Check paths for sensitive values and replace placeholders before testing. Import does not execute requests.
+5. In **Logic**, choose screen open or a button. Add, reorder and condition actions before applying them. For example, set `visits` to `{{visits + 1}}` and show a toast. Parallel reads take comma-separated GET source names. The list loop displays a message per item. **Load next page** accepts a relative URL like `/orders?cursor={{next}}` and a destination such as `orders`. The SDK expects `items` and `next` and exposes `orders.items` and loading state.
+6. Give a sequence a name to reuse it on the same screen. Applying a sequence appends a copy after existing actions. Use Undo or JSON to revise an applied chain. Requests already configured for automatic loading generally do not need another on-open action.
+
+The app still owns transport authentication, access control and secure storage. The previews use the Compose web renderer. Check real-device behavior before publishing.
+
+**GraphQL over POST** in the data block panel generates a JSON request from a query or mutation and a variables object. Review the generated body, confirm the endpoint and map fields under `data`. GraphQL can return HTTP 200 with application errors. Inspect the response before publishing. This composer does not implement subscriptions.

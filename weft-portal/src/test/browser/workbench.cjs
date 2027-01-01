@@ -1,0 +1,118 @@
+// Against the local demo. No external network or production accounts.
+const {chromium}=require("playwright-core");
+const assert=require("node:assert/strict");
+(async()=>{
+  const browser=await chromium.launch({channel:"chrome",headless:true});
+  try {
+    const page=await browser.newPage({viewport:{width:1720,height:1020}});
+    const errors=[];
+    page.on("pageerror",e=>errors.push(e.message));
+    const snap=async name=>{
+      if (process.env.WEFT_SHOTS) {
+        await page.waitForTimeout(750);
+        await page.screenshot({path:process.env.WEFT_SHOTS+"/Weft-"+name+".png"});
+      }
+    };
+    const base="http://localhost:"+Number(process.env.PORT||8792)+"/#/";
+    await page.goto(base+"sign-in");
+    await page.fill("input[type=email]","ann@example.com");
+    await page.fill("input[type=password]","tea and biscuits");
+    await page.keyboard.press("Enter");
+    await page.waitForSelector(".project");
+    await page.goto(base+"apps/tea-shop/flows");
+    await page.getByText("Project canvas",{exact:true}).click();
+    const board=page.locator(".project-board");
+    await board.locator(".board-sketch div").first().waitFor();
+    await board.locator("article[data-screen=home] button").first().click();
+    await board.frameLocator("iframe").locator("#loading").waitFor({state:"hidden",timeout:60000});
+    await snap("canvas");
+    await board.getByText("Close",{exact:true}).click();
+    await page.getByText("Add data block",{exact:true}).click();
+    const api=page.locator("#dialog-body");
+    await api.getByText("Import endpoints").click();
+    const importFile=async spec=>api.locator("input[type=file]").setInputFiles({
+      name:"routes.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(spec))
+    });
+    await importFile({openapi:"3.0.0",paths:{"/catalog":{get:{}}}});
+    await api.locator(".request-list button").filter({hasText:"/catalog"}).click();
+    assert.equal(await api.getByLabel("Endpoint").inputValue(),"/catalog");
+    await importFile({item:[{request:{method:"PATCH",url:{raw:"https://example.com/products?private=ignore"}}}]});
+    await api.locator(".request-list button").filter({hasText:"/products"}).click();
+    assert.equal(await api.getByLabel("Method").inputValue(),"PATCH");
+    assert.equal(await api.getByLabel("Endpoint").inputValue(),"/products");
+    await api.getByText("GraphQL over POST").click();
+    await api.getByLabel("Query or mutation").fill("query { products { name price } }");
+    await api.getByText("Build POST body").click();
+    assert.equal(await api.getByLabel("Method").inputValue(),"POST");
+    assert.ok(JSON.parse(await api.getByLabel("Request body").inputValue()).query.includes("products"));
+    await api.getByLabel("Sample JSON").fill('{"product":{"name":"Pen","price":5}}');
+    await api.locator(".binding-fields > div").filter({hasText:"product.name"}).getByText("Title").click();
+    await api.locator(".binding-fields > div").filter({hasText:"product.price"}).getByText("Value").click();
+    assert.ok((await api.locator(".binding-preview").innerText()).includes("Pen"));
+    await page.click("#dialog-no");
+    await page.goto(base+"apps/tea-shop/screens");
+    const d=page.frameLocator("#frame"), f=d.frameLocator("#builder");
+    await d.getByRole("button",{name:/New screen/}).first().click();
+    await d.locator('.starts button[value="start:plans"]').click();
+    await d.locator("#wire input").first().fill("studio-"+Date.now());
+    await d.locator("#wire-go").click();
+    await f.locator("#parts [data-part=blockfinance1]").waitFor({timeout:60000});
+    const json=async()=>JSON.parse(await f.locator("#source").inputValue());
+    const command=name=>f.locator("#studio-rail").getByText(name,{exact:true}).click();
+    const modal=f.locator(".studio-modal");
+    const apply=async()=>{
+      await modal.getByText("Apply changes").click();
+      await modal.waitFor({state:"hidden",timeout:4000});
+    };
+    await snap("designer");
+    await f.locator("#studio-category").selectOption("Finance");
+    await f.locator("[data-part=blockfinance1]").first().click();
+    assert.ok(JSON.stringify((await json()).root).includes("Cash balance"));
+    await snap("workspace");
+    await command("Data");
+    await modal.getByLabel("Name",{exact:true}).fill("items");
+    await modal.locator("textarea").fill("[1,2,3]");
+    await apply();
+    assert.deepEqual((await json()).state.items,[1,2,3]);
+    await command("Data");
+    await modal.locator("select").first().selectOption("Request");
+    await modal.getByLabel("Name",{exact:true}).fill("catalog");
+    await modal.getByLabel("GET address").fill("/catalog");
+    await modal.locator("textarea").fill('{"name":"Canvas"}');
+    await apply();
+    assert.equal((await json()).meta.replies["GET /catalog"].name,"Canvas");
+    await command("Logic");
+    await modal.locator(".logic-step select").selectOption("Delay");
+    await modal.getByPlaceholder(/Milliseconds/).fill("300");
+    await modal.getByText("+ Add action").click();
+    await modal.locator(".logic-step select").last().selectOption("Load request");
+    await modal.getByPlaceholder("Source name").fill("catalog");
+    await modal.getByPlaceholder("Optional saved sequence name").fill("loadCatalog");
+    await snap("logic");
+    await apply();
+    assert.deepEqual((await json()).onLoad.slice(-2).map(s=>s.do),["delay","load"]);
+    assert.equal((await json()).meta.studioSequences.loadCatalog.length,2);
+    await command("Logic");
+    await modal.locator(".logic-step select").selectOption("Load next page");
+    await modal.getByPlaceholder("/items?cursor={{next}}").fill("/orders?cursor={{next}}");
+    await modal.getByPlaceholder("Destination variable").fill("orders");
+    await apply();
+    assert.equal((await json()).onLoad.at(-1).do,"loadPage");
+    await f.locator("#undo").click();
+    assert.equal((await json()).onLoad.at(-1).do,"load");
+    await command("Layout");
+    await modal.locator("select").first().selectOption("ios");
+    await modal.locator("input[type=checkbox]").first().check();
+    await modal.getByPlaceholder("e.g. 16").fill("18");
+    await apply();
+    assert.equal((await json()).root.adaptive.ios.modifier.padding,18);
+    await f.getByText("Compare",{exact:true}).click();
+    const twin=f.frameLocator("iframe[title='Android comparison']");
+    await twin.locator("#device[data-device=android]").waitFor({timeout:60000});
+    await twin.locator("#loading").waitFor({state:"hidden",timeout:60000});
+    await snap("dual");
+    await f.getByText("Compare",{exact:true}).click();
+    assert.deepEqual(errors,[]);
+    console.log("Studio canvas, library, state, request, actions, overrides and platform comparison passed");
+  } finally { await browser.close(); }
+})().catch(e=>{console.error(e);process.exitCode=1;});

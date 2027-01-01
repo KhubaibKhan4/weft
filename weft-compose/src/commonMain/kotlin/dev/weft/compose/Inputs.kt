@@ -2,7 +2,9 @@
 
 package dev.weft.compose
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.*
@@ -88,6 +90,7 @@ internal val inputRenderers: Map<String, Renderer> = renderers {
         val click = { fire("click") }
         // Without this, a smaller radius would only clip the round ends.
         val corners = shape(node.modifier["radius"]?.let { runCatching { session.scope(locals).resolve(it.toValue()) }.getOrNull() })
+            ?: if (session.env.collectAsState().value["platform"] == "ios") androidx.compose.foundation.shape.RoundedCornerShape(12.dp) else null
         when (props.text("style")) {
             "tonal" -> FilledTonalButton(click, modifier, enabled, corners ?: ButtonDefaults.filledTonalShape, colors = colors(ButtonDefaults.filledTonalButtonColors()), content = content)
             "outlined" -> OutlinedButton(click, modifier, enabled, corners ?: ButtonDefaults.outlinedShape, colors = ButtonDefaults.outlinedButtonColors(contentColor = on ?: color ?: MaterialTheme.colorScheme.primary), content = content)
@@ -148,7 +151,19 @@ internal val inputRenderers: Map<String, Renderer> = renderers {
     }
     r("toggle") {
         val on = bound().asBool(); val enabled = props.bool("enabled", true)
-        Row(modifier.toggleable(on, enabled, Role.Switch) { update(it) }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) { Text(props.text("label"), Modifier.weight(1f, fill = false).padding(end = 12.dp)); Switch(on, null, enabled = enabled) }
+        Row(modifier.toggleable(on, enabled, Role.Switch) { update(it) }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(props.text("label"), Modifier.weight(1f, fill = false).padding(end = 12.dp))
+            val env by session.env.collectAsState()
+            if (env["platform"] == "ios") {
+                val target = if (on) 20.dp else 0.dp
+                val offset by animateDpAsState(target)
+                val track = if (on) Color(0xFF248A3D) else MaterialTheme.colorScheme.outline.copy(alpha = .4f)
+                Box(Modifier.size(51.dp, 31.dp).alpha(if (enabled) 1f else .5f).background(track, CircleShape).padding(2.dp)) {
+                    Box(Modifier.offset(x = if (env["reducedMotion"] == true) target else offset)
+                        .size(27.dp).shadow(2.dp, CircleShape).background(Color.White, CircleShape))
+                }
+            } else Switch(on, null, enabled = enabled)
+        }
     }
     r("radioGroup") {
         val value = bound(); val enabled = props.bool("enabled", true)
