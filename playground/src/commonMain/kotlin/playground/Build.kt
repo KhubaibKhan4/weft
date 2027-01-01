@@ -15,8 +15,8 @@ data class Edited(val json: JsonObject, val selected: String?) { val text: Strin
 
 private const val AT = "@at"
 private const val OLD = "@old"
-private const val NEW = "@new"
-private val YES = JsonPrimitive(true)
+internal const val NEW = "@new"
+internal val YES = JsonPrimitive(true)
 
 /** Copies [document] with each node's place written into its modifiers, where the renderer ignores it. */
 fun mark(document: Document): Document {
@@ -52,10 +52,10 @@ fun JsonObject.node(place: String): JsonObject? {
     }
 }
 
-private fun JsonObject.with(key: String, value: JsonElement?): JsonObject = JsonObject(if (value == null) this - key else this + (key to value))
+internal fun JsonObject.with(key: String, value: JsonElement?): JsonObject = JsonObject(if (value == null) this - key else this + (key to value))
 
 /** Replaces the node at [place], or removes it when [change] returns null. */
-private fun JsonObject.edit(place: String, change: (JsonObject) -> JsonObject?): JsonObject {
+internal fun JsonObject.edit(place: String, change: (JsonObject) -> JsonObject?): JsonObject {
     fun walk(n: JsonObject, steps: List<String>): JsonObject? {
         val step = steps.firstOrNull() ?: return change(n)
         val rest = steps.drop(1)
@@ -75,7 +75,7 @@ private fun JsonObject.edit(place: String, change: (JsonObject) -> JsonObject?):
     return with(key, templates.with(name, (templates[name] as? JsonObject)?.let { walk(it, steps) } ?: templates[name]))
 }
 
-private fun type(node: JsonObject?): String = (node?.get("type") as? JsonPrimitive)?.contentOrNull.orEmpty()
+internal fun type(node: JsonObject?): String = (node?.get("type") as? JsonPrimitive)?.contentOrNull.orEmpty()
 fun holdsChildren(type: String): Boolean = type == "fragment" || catalog.components[type]?.container == true
 /** Frames that show one child. A second one would cover it. */
 private val FRAMES = setOf("scaffold", "pullToRefresh")
@@ -88,7 +88,7 @@ private fun JsonObject.inside(place: String): String {
 }
 
 /** Removes the moved original, finds the new node, and takes the marks out again. */
-private fun JsonObject.finish(): Edited {
+internal fun JsonObject.finish(): Edited {
     var found: String? = null
     fun visit(n: JsonObject, at: String): JsonObject {
         if (n[NEW] != null) found = at
@@ -109,7 +109,7 @@ private fun JsonObject.finish(): Edited {
     return Edited(out, found)
 }
 
-private fun JsonObject.put(parent: String, index: Int, node: JsonObject): JsonObject {
+internal fun JsonObject.put(parent: String, index: Int, node: JsonObject): JsonObject {
     val fresh = node.with(NEW, YES)
     return edit(parent) { p ->
         // Only the root can be asked to hold a child without being able to.
@@ -120,9 +120,9 @@ private fun JsonObject.put(parent: String, index: Int, node: JsonObject): JsonOb
 }
 
 /** Parts with one place on a screen, wherever they are dropped. */
-private val BARS = setOf("topBar", "bottomBar", "fab")
+internal val BARS = setOf("topBar", "bottomBar", "fab")
 /** The document with a frame around its root, which holds the [BARS]. */
-private fun JsonObject.framed(): JsonObject = (this["root"] as? JsonObject).let { root ->
+internal fun JsonObject.framed(): JsonObject = (this["root"] as? JsonObject).let { root ->
     if (type(root) == "scaffold") this else with("root", JsonObject(mapOf("type" to JsonPrimitive("scaffold"), "children" to JsonArray(listOfNotNull(root)))))
 }
 
@@ -204,7 +204,7 @@ internal const val SAMPLE_PICTURE = "picture:tea"
 
 private fun JsonObject.names(): Set<String> = listOf("state", "computed", "sources").flatMapTo(mutableSetOf()) { (this[it] as? JsonObject)?.keys.orEmpty() }
 private fun JsonObject.ids(): Set<String> = buildSet { fun visit(e: JsonElement) { when (e) { is JsonObject -> { if ("type" in e) (e["id"] as? JsonPrimitive)?.contentOrNull?.let(::add); e.values.forEach(::visit) }; is JsonArray -> e.forEach(::visit); else -> Unit } }; visit(this@ids) }
-private fun unique(name: String, taken: Set<String>): String = if (name !in taken) name else generateSequence(2) { it + 1 }.map { "$name$it" }.first { it !in taken }
+internal fun unique(name: String, taken: Set<String>): String = if (name !in taken) name else generateSequence(2) { it + 1 }.map { "$name$it" }.first { it !in taken }
 
 fun move(document: JsonObject, from: String, parent: String, index: Int): Edited? {
     val node = document.node(from) ?: return null
@@ -231,7 +231,12 @@ fun duplicate(document: JsonObject, place: String): Edited? {
     val node = document.node(place) ?: return null
     val parent = parentOf(place) ?: return null
     val i = place.substringAfterLast('/').toIntOrNull() ?: return null
-    val taken = document.ids().toMutableSet(); val renamed = mutableMapOf<String, String>()
+    return document.put(parent, i + 1, document.ownIds(node)).finish()
+}
+
+/** A copy of [node] whose ids this document does not use yet. */
+internal fun JsonObject.ownIds(node: JsonObject): JsonObject {
+    val taken = ids().toMutableSet(); val renamed = mutableMapOf<String, String>()
     fun collect(e: JsonElement) { when (e) { is JsonObject -> { if ("type" in e) (e["id"] as? JsonPrimitive)?.contentOrNull?.let { id -> renamed[id] = unique(id, taken).also(taken::add) }; e.values.forEach(::collect) }; is JsonArray -> e.forEach(::collect); else -> Unit } }
     collect(node)
     // An id has to stay unique, and the copy's own actions should reach the copy.
@@ -240,7 +245,7 @@ fun duplicate(document: JsonObject, place: String): Edited? {
         is JsonArray -> JsonArray(e.map(::copy))
         else -> e
     }
-    return document.put(parent, i + 1, copy(node).jsonObject).finish()
+    return copy(node).jsonObject
 }
 
 /** Sets one entry of `props` or `modifier`, or the `id`. A null [value] removes it. */
@@ -359,8 +364,9 @@ fun describe(document: JsonObject, place: String): JsonObject? {
     return buildJsonObject {
         put("place", place); put("type", type); put("description", spec?.description ?: "")
         putJsonArray("path") { generateSequence(place) { parentOf(it) }.toList().asReversed().forEach { p -> addJsonObject { put("place", p); put("type", type(document.node(p))) } } }
-        put("up", index != null && index > 0); put("down", index != null && index < siblings - 1)
-        put("copy", index != null); put("remove", parent != null)
+        val held = isHeld(document, place); put("held", held); put("locked", isLocked(node)); put("hidden", isHidden(node))
+        put("up", !held && index != null && index > 0); put("down", !held && index != null && index < siblings - 1)
+        put("copy", index != null); put("remove", !held && parent != null)
         put("repeats", node["repeat"] != null); put("template", place.startsWith("template:"))
         putJsonArray("fields") {
             spec?.props?.sortedByDescending { it.required }?.forEach { p -> add(field("props", p.name, p.type, props[p.name], p.required, p.options)) }

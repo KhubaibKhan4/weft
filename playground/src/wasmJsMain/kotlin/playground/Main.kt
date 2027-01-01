@@ -18,8 +18,8 @@ private fun connect(edit: (String) -> String, samples: String, sample: (String) 
     js("globalThis.playgroundReady({ edit, samples: JSON.parse(samples), sample, retheme, live: JSON.parse(live), step, dark, statusBar, restart })")
 
 /** What the builder needs, kept apart because it only matters once someone turns it on. */
-private fun connectBuilder(parts: String, icons: String, build: (Boolean) -> Unit, select: (String) -> Unit, act: (String) -> Boolean, change: (String, String, String, String) -> Boolean, fill: (String) -> Boolean, add: (String) -> Boolean, over: (Double, Double) -> Boolean, drop: (String) -> Boolean, animate: (String, String) -> Boolean, picture: (String, String, String) -> Boolean, kotlin: () -> String, learn: (String) -> String, locale: (String) -> Unit): Unit =
-    js("{ globalThis.playgroundBuilder = { parts: JSON.parse(parts), icons: JSON.parse(icons), build, select, act, change, fill, add, over, drop, animate, picture, kotlin, learn, locale }; }")
+private fun connectBuilder(parts: String, icons: String, build: (Boolean) -> Unit, select: (String) -> Unit, act: (String) -> Boolean, change: (String, String, String, String) -> Boolean, fill: (String) -> Boolean, add: (String) -> Boolean, over: (Double, Double) -> Boolean, drop: (String) -> Boolean, animate: (String, String) -> Boolean, picture: (String, String, String) -> Boolean, kotlin: () -> String, learn: (String) -> String, locale: (String) -> Unit, outline: () -> String, rename: (String) -> Boolean, move: (String, String, Int) -> Boolean, copy: () -> String, paste: (String) -> Boolean): Unit =
+    js("{ globalThis.playgroundBuilder = { parts: JSON.parse(parts), icons: JSON.parse(icons), build, select, act, change, fill, add, over, drop, animate, picture, kotlin, learn, locale, outline, rename, move, copy, paste }; }")
 
 private fun send(kind: String, text: String): Unit = js("globalThis.playgroundLog(kind, text)")
 
@@ -44,6 +44,7 @@ fun main() {
         build = playground::build, select = { playground.select(it.ifEmpty { null }) }, act = playground::act, change = playground::change, fill = playground::fill,
         add = playground::add, over = playground::over, drop = playground::drop, animate = playground::animate, picture = playground::picture, kotlin = playground::kotlin,
         learn = { learn(it); parts(ownStarters) }, locale = { playground.locale = it },
+        outline = playground::outline, rename = playground::rename, move = playground::move, copy = playground::copy, paste = playground::paste,
     )
     connect(
         edit = { playground.edit(it).toJson() },

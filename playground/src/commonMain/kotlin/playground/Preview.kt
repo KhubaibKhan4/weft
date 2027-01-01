@@ -95,7 +95,10 @@ class Playground(
     /** Buttons and keys for the selected part. */
     fun act(name: String): Boolean {
         val at = selected ?: return false
+        if (name in MOVES && json?.let { isHeld(it, at) } == true) return false.also { log("status", "This part is locked. Unlock it under Layers.") }
         return when (name) {
+            "hide" -> commit { hide(it, at) }
+            "lock" -> commit { lock(it, at) }
             "remove" -> commit { remove(it, at) }
             "duplicate" -> commit { duplicate(it, at) }
             "up" -> commit { nudge(it, at, -1) }
@@ -113,6 +116,24 @@ class Playground(
     }
 
     fun fill(slot: String): Boolean { val at = selected ?: return false; return commit { insertSlot(it, at, slot) } }
+
+    // ---- Layers ----
+
+    /** The parts of the screen as a list, or nothing while the text is broken. */
+    fun outline(): String = json?.let(::outline)?.toString().orEmpty()
+    fun rename(name: String): Boolean { val at = selected ?: return false; return commit { rename(it, at, name) } }
+    /** Moves a part to another layout, unless one of them is locked. */
+    fun move(from: String, parent: String, index: Int): Boolean {
+        val now = json ?: return false
+        if (isHeld(now, from) || isHeld(now, parent) || !holdsChildren((now.node(parent)?.get("type") as? JsonPrimitive)?.content.orEmpty())) return false
+        return commit { move(it, from, parent, index) }
+    }
+    /** The selected part as text that another screen can take. */
+    fun copy(): String = selected?.let { at -> json?.let { copyOf(it, at) } }.orEmpty()
+    fun paste(text: String): Boolean = commit { paste(it, selected, text) }.also { if (it) fresh = selected }
+
+    /** The part under [point] that is not locked. A locked one lets the pointer through to what is behind it. */
+    private fun under(point: Offset): String? = json.let { now -> pick(if (now == null) spots.values else spots.values.filter { !isHeld(now, it.place) }, point) }
 
     private fun part(name: String) = starters[name] ?: ownStarters[name]
 
@@ -165,12 +186,12 @@ class Playground(
                 val event = awaitPointerEvent(PointerEventPass.Initial); val change = event.changes.first()
                 val touch = change.type == PointerType.Touch
                 when (event.type) {
-                    PointerEventType.Press -> { from = change.position; held = pick(spots.values, change.position); dragging = false; if (!touch) change.consume() }
+                    PointerEventType.Press -> { from = change.position; held = under(change.position); dragging = false; if (!touch) change.consume() }
                     PointerEventType.Exit -> hover = null
-                    PointerEventType.Move -> if (from == null && !touch) hover = pick(spots.values, change.position) else from?.let { start ->
+                    PointerEventType.Move -> if (from == null && !touch) hover = under(change.position) else from?.let { start ->
                         hover = null
                         // A press that comes without a hover first can arrive before its place is known.
-                        if (held == null) { held = pick(spots.values, change.position); from = change.position }
+                        if (held == null) { held = under(change.position); from = change.position }
                         val far = (change.position - start).getDistance() > 6 * density
                         if (touch) { if (far) from = null } else {
                             if (far && held?.let(::parentOf) != null) dragging = true
@@ -180,7 +201,7 @@ class Playground(
                     }
                     PointerEventType.Release -> {
                         val to = drop; val part = held; lifted = null
-                        if (dragging) { aim(null); if (to != null && part != null) commit { move(it, part, to.parent, to.index) } } else if (from != null) select(part ?: pick(spots.values, change.position))
+                        if (dragging) { aim(null); if (to != null && part != null) commit { move(it, part, to.parent, to.index) } } else if (from != null) select(part ?: under(change.position))
                         if (from != null) change.consume()
                         from = null; held = null; dragging = false
                     }
@@ -274,6 +295,7 @@ class Playground(
 
     private companion object {
         val MARK = Color(0xFF2F7BFF)
+        val MOVES = setOf("remove", "up", "down")
         const val BASE = "https://playground.invalid"
         val STATE = Json { prettyPrint = true }
     }

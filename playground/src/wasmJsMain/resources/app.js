@@ -217,8 +217,8 @@
     filter.type = "search"; filter.placeholder = "Find a part"; filter.setAttribute("aria-label", "Find a component");
     filter.oninput = () => {
       const query = filter.value.trim().toLowerCase();
-      let title;
-      for (const child of $("parts").children) {
+      let title; recent.hidden = !!query || !recent.childElementCount;
+      for (const child of $("part-list").children) {
         if (child.tagName === "H2") { title = child; title.hidden = true; }
         if (child.dataset.part) {
           child.hidden = ![child.dataset.part, child.textContent, title?.textContent].some(t => t?.toLowerCase().includes(query));
@@ -226,10 +226,35 @@
         }
       }
     };
-    $("parts").replaceChildren(filter, hint, ...partButtons(builder.parts));
+    const list = make("div", { id: "part-list" }, filter, recent, hint, ...partButtons(builder.parts)), tree = make("div", { id: "layers", hidden: true });
+    const tab = (label, mine) => { const b = make("button", { type: "button", textContent: label, onclick: () => { for (const [e, x] of [[list, tabs[0]], [tree, tabs[1]]]) { e.hidden = e !== mine; x.setAttribute("aria-pressed", e === mine); } $("parts").scrollTop = 0; if (mine === tree) layers.draw(form?.place ?? null); } }); b.setAttribute("aria-pressed", mine === list); return b; };
+    const tabs = [tab("Add", list), tab("Layers", tree)], both = make("div", { className: "switch", id: "part-tabs" }, ...tabs); both.setAttribute("role", "group"); both.setAttribute("aria-label", "Left panel");
+    layers = weftLayers(tree, { make, status, builder: () => builder, edit: (change) => { flush(); forget(); return change(); }, name: (type) => labels.get(type) ?? type });
+    $("parts").replaceChildren(both, list, tree); drawRecent();
   }
+  let layers = null; const labels = new Map();
+  // ---- The parts someone added last ----
+  const RECENT = "weft.parts", recent = document.createElement("div"); recent.id = "recent"; let lately = [];
+  try { lately = JSON.parse(localStorage.getItem(RECENT)) ?? []; if (!Array.isArray(lately)) lately = []; } catch { /* not kept */ }
+  function added(id) { lately = [id, ...lately.filter((x) => x !== id)].slice(0, 5); try { localStorage.setItem(RECENT, JSON.stringify(lately)); } catch { /* not kept */ } drawRecent(); }
+  function drawRecent() {
+    const known = lately.filter((id) => labels.has(id)); recent.hidden = !known.length;
+    if (!known.length) return recent.replaceChildren();
+    const buttons = partButtons(known.map((id) => ({ id, label: labels.get(id), group: "Recent" }))); for (const b of buttons) if (b.dataset.part) { b.dataset.recent = b.dataset.part; delete b.dataset.part; }
+    recent.replaceChildren(...buttons);
+  }
+  // ---- Copying parts, also to other screens and projects of this portal ----
+  const CLIP = "weft.clip"; let clip = "";
+  const clipped = () => { try { return localStorage.getItem(CLIP) ?? clip; } catch { return clip; } };
+  function copyPart() {
+    flush(); const text = builder.copy(); if (!text) return status("Select a part first."), false;
+    clip = text; try { localStorage.setItem(CLIP, text); } catch { /* only this page then */ }
+    navigator.clipboard?.writeText(text).catch(() => {}); status("Copied. Paste it here or in another screen."); drawForm(form); return true;
+  }
+  function pastePart() { const text = clipped(); if (!text) return status("Copy a part first."); flush(); forget(); if (!builder.paste(text)) status("This could not be pasted here."); }
   function partButtons(parts) {
     const all = [];
+    for (const { id, label } of parts) labels.set(id, label);
     for (const group of new Set(parts.map((p) => p.group))) {
       const h = document.createElement("h2"); h.textContent = group; all.push(h);
       for (const { id, label } of parts.filter((p) => p.group === group)) {
@@ -243,10 +268,10 @@
           clearTimeout(rest);
           if (!drag?.ghost) { drag = null; return; }
           const { id } = drag; endDrag(); b.dataset.dragged = "1"; setTimeout(() => delete b.dataset.dragged);
-          forget(); wanting = id; if (!builder.drop(id)) wanting = "";
+          forget(); wanting = id; if (builder.drop(id)) added(id); else wanting = "";
         };
         b.onpointercancel = () => { clearTimeout(rest); endDrag(); builder.over(-1, -1); };
-        b.onclick = () => { if (!b.dataset.dragged) { flush(); forget(); wanting = id; if (!builder.add(id)) wanting = ""; } };
+        b.onclick = () => { if (!b.dataset.dragged) { flush(); forget(); wanting = id; if (builder.add(id)) added(id); else wanting = ""; } };
         all.push(b);
       }
     }
@@ -317,11 +342,15 @@
     const focus = same && key ? { key, start: active.selectionStart, end: active.selectionEnd, value: active.value } : null, top = same ? box.scrollTop : 0;
     const open = same && box.querySelector("details")?.open;
     form = next; const first = next && wanting === next.type && FIRST[next.type]; if (next) wanting = "";
+    if (building && !$("layers").hidden) layers.draw(next?.place ?? null);
     if (!next) pick?.close();
-    if (!next) return box.replaceChildren(make("p", { className: "hint", textContent: "Click a part of the screen to change it. Drag it to move it." }));
+    const paste = clipped() && make("button", { type: "button", className: "quiet", textContent: "Paste", onclick: pastePart });
+    if (!next) return box.replaceChildren(make("p", { className: "hint", textContent: "Click a part of the screen to change it. Drag it to move it." }), ...(paste ? [make("div", { className: "tools" }, paste)] : []));
     const path = make("div", { className: "path" }, ...next.path.map(({ place, type }) => { const b = make("button", { type: "button", textContent: type, onclick: () => builder.select(place) }); b.setAttribute("aria-current", place === next.place); return b; }));
     const tool = (name, label, on) => make("button", { type: "button", className: "quiet", textContent: label, disabled: !on, onclick: () => act(name) });
-    const parts = [path, make("div", { className: "tools" }, tool("up", "Move up", next.up), tool("down", "Move down", next.down), tool("duplicate", "Duplicate", next.copy), tool("remove", "Delete", next.remove))];
+    const parts = [path, make("div", { className: "tools" }, tool("up", "Move up", next.up), tool("down", "Move down", next.down), tool("duplicate", "Duplicate", next.copy), make("button", { type: "button", className: "quiet", textContent: "Copy", onclick: copyPart }), ...(paste ? [paste] : []), tool("remove", "Delete", next.remove))];
+    if (next.held) parts.push(make("p", { className: "hint" }, "This part is locked, so it cannot be moved or deleted. ", ...(next.locked ? [make("button", { type: "button", className: "quiet", textContent: "Unlock", onclick: () => act("lock") })] : ["Unlock the layout around it under Layers."])));
+    if (next.hidden) parts.push(make("p", { className: "hint" }, "This part is hidden, in the app too. ", make("button", { type: "button", className: "quiet", textContent: "Show", onclick: () => act("hide") })));
     if (next.description) parts.push(make("p", { className: "hint", textContent: next.description }));
     if (next.repeats) parts.push(make("p", { className: "hint", textContent: "This part repeats for every item in a list. A change shows in all of them." }));
     else if (next.template) parts.push(make("p", { className: "hint", textContent: "This part belongs to a template. A change shows wherever the template is used." }));
@@ -532,6 +561,9 @@
     if (e.target.closest?.("input, textarea, select")) return;
     if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) { e.preventDefault(); e.stopPropagation(); return act(e.key === "ArrowUp" ? "up" : "down"); }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "d") { e.preventDefault(); e.stopPropagation(); return act("duplicate"); }
+    const letter = (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase(), reading = String(getSelection() ?? "").trim();
+    if ((letter === "c" || letter === "x") && form && !reading) { e.preventDefault(); e.stopPropagation(); if (copyPart() && letter === "x") act("remove"); return; }
+    if (letter === "v" && clipped()) { e.preventDefault(); e.stopPropagation(); return pastePart(); }
     if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); e.stopPropagation(); act("remove"); }
   }, true);
 
@@ -606,7 +638,7 @@
     if (!embedded || e.source !== parent || e.origin !== location.origin || !weft) return;
     if (e.data?.weft === "open") {
       served = e.data.pictures === true; keeps = e.data.uploads === true;
-      const own = JSON.parse(builder.learn(JSON.stringify(e.data.components ?? []))); $("parts").firstElementChild.after(...partButtons(own));
+      const own = JSON.parse(builder.learn(JSON.stringify(e.data.components ?? []))); document.querySelector("#part-list > input").after(...partButtons(own)); drawRecent();
       given = e.data.text; past.length = 0; at = -1; lastKind = ""; source.readOnly = !e.data.edit; $("build").disabled = $("format").disabled = $("look").disabled = !e.data.edit;
       if (typeof e.data.dark === "boolean") setDark(e.data.dark);
       setText(given); restart(); $("loading").hidden = true; if (e.data.edit && !building) setBuilding(true);
