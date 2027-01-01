@@ -181,7 +181,19 @@ public fun Route.weftDashboards(limits: Limits = Limits(), find: suspend (Applic
         val filters = listOf("build", "platform", "screen", "source", "device", "country", "campaign", "os", "network", "revision").associateWith { query[it].orEmpty() }
         val steps = query.getAll("step") ?: listOf("screen_view", "tap", "purchase")
         if (steps.size !in 2..5 || steps.any { it.length !in 1..64 || !SAFE.matches(it) }) refuse(400, "Invalid funnel.")
-        api.workspace.insights.snapshot(query["minutes"]?.toIntOrNull() ?: 60, filters, steps)
+        fun time(key: String) = query[key]?.let { it.toLongOrNull() ?: refuse(400, "Invalid time.") }
+        api.workspace.insights.snapshot(query["minutes"]?.toIntOrNull() ?: 60, filters, steps, time("from"), time("to"))
+    }
+    write("/api/insights/validate", HttpMethod.Post, { true }, 100_000) { _, _, body ->
+        val session = body.str("session")
+        if (session.length !in 1..64 || body.str("event") in setOf("screen_opened", "problem"))
+            refuse(400, "Use a session of 1–64 characters and a non-reserved event name.")
+        for (key in (Insights.dimensions - "revision") + listOf("session", "token", "code"))
+            if (key in body && (body[key] as? JsonPrimitive)?.isString != true) refuse(400, "Expected text for $key.")
+        for (key in listOf("durationMs", "revenueCents"))
+            if (key in body && body.long(key) == null) refuse(400, "Expected an integer for $key.")
+        Insights().add(session, body)
+        buildJsonObject { put("valid", true) }
     }
     write("/api/issues", HttpMethod.Post, { it.canEdit || it.canRelease }, 2048) { api, person, body ->
         val item = api.workspace.insights.triage(body.str("key"),body.str("status"),body.long("last"),

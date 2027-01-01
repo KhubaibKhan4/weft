@@ -102,10 +102,15 @@ internal class Accounts(private val store: PortalStore, private val clock: () ->
     }
     suspend fun tokens(app: String): List<Pair<String, Access>> = store.all("access").map { it.id to Json.decodeFromString<Access>(it.data) }.filter { it.second.app == app }.sortedBy { it.second.at }
     suspend fun access(token: String): Access? {
-        val id = digest(token.takeIf { it.length in 20..100 } ?: return null); val (access, version) = read("access", id, Access.serializer()) ?: return null
-        // Close enough to tell which ones are still in use.
-        if (clock() - access.used > 3_600_000) store.put("access", id, version, Json.encodeToString(access.copy(used = clock())))
-        return access
+        val id = digest(token.takeIf { it.length in 20..100 } ?: return null)
+        repeat(8) {
+            val (access, version) = read("access", id, Access.serializer()) ?: return null
+            val now = clock()
+            if (access.expires != 0L && now >= access.expires) return null
+            val updated = access.copy(used = now, uses = access.uses + 1)
+            if (store.put("access", id, version, Json.encodeToString(updated))) return updated
+        }
+        refuse(503, "Token busy. Try again.")
     }
     suspend fun revoke(app: String, id: String) { if (tokens(app).none { it.first == id } || !store.delete("access", id)) refuse(404, "There is no such token.") }
 
@@ -179,7 +184,7 @@ internal class Accounts(private val store: PortalStore, private val clock: () ->
 }
 
 /** What a token may do in one app. */
-@Serializable internal data class Access(val app: String, val name: String, val role: Role, val by: String, val at: Long, val used: Long = 0)
+@Serializable internal data class Access(val app: String, val name: String, val role: Role, val by: String, val at: Long, val used: Long = 0, val expires: Long = 0, val uses: Long = 0)
 
 internal class Refused(val status: Int, message: String) : Exception(message)
 internal fun refuse(status: Int, message: String): Nothing = throw Refused(status, message)

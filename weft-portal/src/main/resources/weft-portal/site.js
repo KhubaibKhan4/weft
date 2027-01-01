@@ -116,8 +116,18 @@ const weftSite = (make, open, charts, pictures, looks) => {
       const section = make("section", { className: "template" }, look, make("div", { className: "about" }, h(3, t.name), p(t.about, "soft"), make("button", { type: "button", className: "primary", textContent: "Use this", ariaLabel: `Use ${t.name}`, onclick: use(t) })));
       const go = (on) => { if (!pictures.still.matches) pictures.play(img, on); }; section.onpointerenter = (e) => { if (e.pointerType === "mouse") go(true); }; section.onpointerleave = () => go(false); look.onfocus = () => { if (look.matches(":focus-visible")) go(true); }; look.onblur = () => go(false); return section;
     };
+    const categories = {
+      "Getting started": ["welcome","splash","sign-in"],
+      "Commerce": ["offer","plans","order"],
+      "Account and support": ["activity","settings","help","feedback"],
+      "Social": ["short-videos","social-feed","photo-profile","chats","conversation"]
+    };
+    const filter = make("select", { ariaLabel: "Template category" }, new Option("All categories", ""),
+      ...Object.keys(categories).map(name => new Option(name,name)));
+    const grid = make("div", { className:"templates" }, ...all.map(tile));
+    filter.onchange = () => grid.replaceChildren(...all.filter(t => !filter.value || categories[filter.value].includes(t.id)).map(tile));
     return [band("top lead starters", make("div", { className: "pitch" }, h(1, "Begin with a screen that works"), p("Choose a template, and it becomes a draft in your project. Change its words, colors and parts, then release it to your app."), begin()), make("div", { className: "fan" }, ...fan, pictures.films(images))),
-      make("section", { className: "band" }, make("div", { className: "inner" }, h(2, `${all.length} templates`), p("Point at one to see it move, or open it for a closer look.", "soft"), make("div", { className: "templates" }, ...all.map(tile)))),
+      make("section", { className: "band" }, make("div", { className: "inner" }, h(2, `${all.length} templates`), p("Point at one to see it move, or open it for a closer look.", "soft"), filter, grid)),
       band("tint", h(2, "Then make it yours"), p("Drag in more parts, change the colors, and see the result on a phone as you work. Nobody else sees it until you release it."), pictures.film("f-builder", "Someone drags a picture and a button onto a phone and makes the screen green.", { width: 1400, height: 875 })), foot()];
   }
 

@@ -55,6 +55,7 @@ final class dev.weft.ktor/WeftAppClient { // dev.weft.ktor/WeftAppClient|null[0]
 
     final suspend fun configuration(): kotlinx.serialization.json/JsonObject // dev.weft.ktor/WeftAppClient.configuration|configuration(){}[0]
     final suspend fun report(kotlin/Throwable, kotlin/Boolean, kotlin/String, kotlin/Long? = ...): kotlin/Boolean // dev.weft.ktor/WeftAppClient.report|report(kotlin.Throwable;kotlin.Boolean;kotlin.String;kotlin.Long?){}[0]
+    final suspend fun reportWithFrames(kotlin/String, kotlin/Boolean, kotlin/String, kotlin.collections/List<kotlin/String>, kotlin/Long? = ...): kotlin/Boolean // dev.weft.ktor/WeftAppClient.reportWithFrames|reportWithFrames(kotlin.String;kotlin.Boolean;kotlin.String;kotlin.collections.List<kotlin.String>;kotlin.Long?){}[0]
     final suspend fun track(kotlin/String, kotlin/String? = ..., kotlin/Long? = ..., kotlin/Long? = ..., kotlin/Long? = ..., kotlin/String? = ..., kotlin/String = ...): kotlin/Boolean // dev.weft.ktor/WeftAppClient.track|track(kotlin.String;kotlin.String?;kotlin.Long?;kotlin.Long?;kotlin.Long?;kotlin.String?;kotlin.String){}[0]
 }
 

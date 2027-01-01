@@ -36,8 +36,18 @@ public class WeftAppClient(
         revenueCents: Long? = null,
         code: String? = null,
         token: String = Random.nextLong().toULong().toString(36),
-    ): Boolean {
+    ): Boolean = send(event, screen, revision, durationMs, revenueCents, code, token, emptyList())
+
+    /** Only after opt-in. Supply at most 16 reviewed function names, without messages, paths or user data. */
+    public suspend fun reportWithFrames(code: String, fatal: Boolean, screen: String, frames: List<String>, revision: Long? = null): Boolean {
+        require(frames.size in 1..16 && frames.all { it.matches(Regex("[A-Za-z0-9_-][A-Za-z0-9._-]{0,95}")) })
+        return send(if (fatal) "crash" else "error", screen, revision, null, null, code, Random.nextLong().toULong().toString(36), frames)
+    }
+
+    private suspend fun send(event: String, screen: String?, revision: Long?, durationMs: Long?, revenueCents: Long?,
+                             code: String?, token: String, frames: List<String>): Boolean {
         val payload = buildJsonObject {
+            if (frames.isNotEmpty()) putJsonArray("frames") { frames.forEach { add(it) } }
             put("session", session); put("token", token); put("event", event)
             put("platform", platform); put("build", build); put("device", device); put("os", os)
             put("country", country); put("source", source); put("campaign", campaign); put("network", network)

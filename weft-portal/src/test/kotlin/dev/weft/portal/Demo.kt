@@ -25,9 +25,9 @@ fun main(): Unit = runBlocking(Dispatchers.Default) {
     portal.edit(tea.id) { it.copy(members = it.members + (ed.email to Role.Editor), goals = listOf("ordered"), facts = it.facts + ("country" to listOf("PK", "IN", "GB"))) }
     val r = portal.running(tea.id)
     fun screen(id: String, title: String, vararg to: Pair<String, String>) = document(id) { content { column(spacing = 12) { modifier("padding" to 16); text(title, "headlineSmall"); to.forEach { (label, route) -> button(label) { on("click") { navigate(route) } } } } } }
-    r.rollouts.publish(screen("home", "Good morning", "See all teas" to "teas", "Your basket" to "basket", "Help" to "help"), by = ann.email)
+    val home = r.rollouts.publish(screen("home", "Good morning", "See all teas" to "teas", "Your basket" to "basket", "Help" to "help"), by = ann.email)
     r.rollouts.publish(screen("teas", "All teas", "Sencha" to "tea", "Earl Grey" to "tea"), by = ann.email)
-    r.rollouts.publish(screen("tea", "Sencha", "Add to basket" to "basket", "Back to all teas" to "teas"), by = ann.email)
+    val sencha = r.rollouts.publish(screen("tea", "Sencha", "Add to basket" to "basket", "Back to all teas" to "teas"), by = ann.email)
     r.rollouts.publish(screen("basket", "Your basket", "Pay" to "pay"), by = ann.email); r.rollouts.publish(screen("help", "How can we help?", "Write to us" to "contact"), by = ann.email)
     r.screens.saveDraft(ScreenDraft("pay", screen("pay", "Pay", "Done" to "home").encode(), ed.email, System.currentTimeMillis(), 1)); r.screens.saveDraft(ScreenDraft("autumn-sale", screen("autumn-sale", "Autumn sale").encode(), ed.email, System.currentTimeMillis(), 1))
     r.rollouts.start(screen("home", "Good morning", "Order your usual tea" to "basket", "See all teas" to "teas", "Help" to "help"), 50, by = ann.email, goal = "ordered")
@@ -36,8 +36,8 @@ fun main(): Unit = runBlocking(Dispatchers.Default) {
         listOf(EventCount(day, "screen_opened", "home", n.toLong()), EventCount(day, "screen_opened", "teas", n / 2L), EventCount(day, "screen_opened", "tea", n / 3L), EventCount(day, "screen_opened", "basket", n / 4L), EventCount(day, "ordered", "basket", n / 8L), EventCount(day, "searched", "teas", n / 5L), EventCount(day, "problem", "tea", luck.nextInt(3).toLong())) })
     launch { var n = 0; while (true) { val who = "user${n++}"; r.rollouts.current("home", who); portal.count(tea.id, Portal.OPENED, "home"); if (n % 100 < if (r.rollouts.included("home", who)) 26 else 12) { r.rollouts.reached("ordered", who); portal.count(tea.id, "ordered", "basket") }; delay(60) } }
     fun trouble(times: Int, version: String, platform: String, report: ProblemReport) = repeat(times) { portal.troubles.add(tea.id, report, mapOf("app_version" to version, "platform" to platform)) }
-    trouble(9, "2.3", "android", ProblemReport("home", 1, "Unknown component \"map\". It was left out.", "root/2")); trouble(4, "2.4", "ios", ProblemReport("home", 2, "Unknown component \"map\". It was left out.", "root/2"))
-    trouble(3, "2.4", "ios", ProblemReport("basket", 0, "The screen could not be loaded: it needs a newer version of the app.")); trouble(1, "2.4", "web", ProblemReport("tea", 3, "The picture could not be loaded.", "root/0"))
+    trouble(9, "2.3", "android", ProblemReport("home", 1, "Unknown component \"map\". It was left out.", "root/2")); trouble(4, "2.4", "ios", ProblemReport("home", home.revision, "Unknown component \"map\". It was left out.", "root/2"))
+    trouble(3, "2.4", "ios", ProblemReport("basket", 0, "The screen could not be loaded: it needs a newer version of the app.")); trouble(1, "2.4", "web", ProblemReport("tea", sencha.revision, "The picture could not be loaded.", "root/0"))
     // Phones only reach the pages that need a secret link. The portal itself, with its known password, stays on this computer.
     phones()?.let { embeddedServer(Netty, port = PORT + 1, host = "0.0.0.0") { routing { weftPreviews(portal) } }.start(wait = false); println("Phones in this network can open previews at $it") }
     embeddedServer(Netty, port = PORT, host = "127.0.0.1") { routing { standIn(); standInAi(); weftPortal(portal) } }.start(wait = true)

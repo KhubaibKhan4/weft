@@ -12,12 +12,16 @@ import java.time.*
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.seconds
 
+@Serializable
+internal data class TeamRole(val level: Role, val approve: Boolean)
+
 /** [key] is inside every copy of the app, so it is no secret: it only keeps the counts of one app apart from those of others. */
 @Serializable
 internal data class App(
     val id: String, val name: String, val key: String, val members: Map<String, Role>, val goals: List<String> = emptyList(),
     val facts: Map<String, List<String>> = mapOf("platform" to listOf("android", "ios", "web", "desktop"), "country" to emptyList(), "language" to emptyList(), "app_version" to emptyList()),
-    val needsApproval: Boolean = false, val start: String? = null, val closed: Boolean = false, val at: Long = 0,
+    val roles: Map<String, TeamRole> = emptyMap(), val assignments: Map<String, String> = emptyMap(),
+    val environment: String = "", val needsApproval: Boolean = false, val start: String? = null, val closed: Boolean = false, val at: Long = 0,
     /** User ids that get drafts, by the name someone gave them. */
     val testers: Map<String, String> = emptyMap(),
     /** Hears about releases. Whoever has this address can write to the channel, so it never leaves the server. */
@@ -63,7 +67,9 @@ public class Portal(
     internal val links by lazy { Previews(this, previews ?: url) }
     internal val accounts = Accounts(store, clock, hashRounds); internal val troubles = Troubles(store, clock)
 
-    internal class Running(val rollouts: SavedRollouts, val screens: ScreenStore, val drafts: LiveDocuments, val workspace: DashboardWorkspace)
+    internal class Running(val rollouts: SavedRollouts, val screens: ScreenStore, val drafts: LiveDocuments, val workspace: DashboardWorkspace) {
+        val streams = java.util.concurrent.atomic.AtomicInteger()
+    }
     private val running = ConcurrentHashMap<String, Running>(); private val starting = Mutex()
     private val versions = object : ScreenStore by store.screens {
         // Every app looks for changes each second. They share one look at the database.
@@ -124,7 +130,7 @@ public class Portal(
     /** Leaves every team, and then deletes the account. An app never stays behind without an owner. */
     internal suspend fun delete(email: String) {
         val apps = appsOf(email); apps.find { a -> a.members.none { it.key != email && it.value == Role.Owner } }?.let { refuse(409, "${it.name} would have no owner. Make someone else its owner first.") }
-        apps.forEach { a -> edit(a.id) { it.copy(members = it.members - email) } }
+        apps.forEach { a -> edit(a.id) { it.copy(members = it.members - email, assignments = it.assignments - email) } }
         val google = accounts.find(email)?.google
         if (!store.delete("account", email)) refuse(404, "There is no such account.")
         if (google != null) accounts.forget(google); store.all("session").forEach { if (Json.decodeFromString<Session>(it.data).email == email) store.delete("session", it.id) }
@@ -139,12 +145,12 @@ public class Portal(
         refuse(409, "There are too many apps with this name.")
     }
     /** A new app with the same screens, as drafts, and the same settings. The team, the numbers and the key stay behind. */
-    internal suspend fun copy(from: App, name: String, owner: Account): App {
+    internal suspend fun copy(from: App, name: String, owner: Account, environment: String = ""): App {
         val old = running(from.id).screens; val drafts = old.drafts().associateBy { it.screen }; val pretty = Json { prettyPrint = true }
         val texts = (old.versions().keys + drafts.keys).sorted().mapNotNull { id ->
             (drafts[id]?.text ?: old.load(id)?.let { s -> pretty.encodeToString(JsonElement.serializer(), JsonObject(Json.parseToJsonElement((s.next?.document ?: s.published).encode()).jsonObject - "revision")) })?.let { id to it }
         }
-        val made = create(name, owner, from.platforms); val app = edit(made.id) { it.copy(goals = from.goals, facts = from.facts, needsApproval = from.needsApproval, start = from.start) }
+        val made = create(name, owner, from.platforms); val app = edit(made.id) { it.copy(environment = environment, goals = from.goals, facts = from.facts, needsApproval = from.needsApproval, start = from.start) }
         // The copies on the screens come along with the texts, and the components they belong to with this.
         store.get("workspace", "${from.id}/shared")?.let { store.put("workspace", "${app.id}/shared", 0, it.data) }
         val new = running(app.id).screens; texts.forEach { (id, text) -> new.saveDraft(ScreenDraft(id, text, owner.email, clock(), 1, setOf(owner.email))) }

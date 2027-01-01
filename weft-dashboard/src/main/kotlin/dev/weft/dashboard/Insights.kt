@@ -10,7 +10,7 @@ internal fun JsonObject.long(key: String): Long? = (get(key) as? JsonPrimitive)?
 internal class Insights(private val clock: () -> Long = System::currentTimeMillis) {
     internal data class Hit(
         val time: Long, val session: String, val dimension: Map<String, String>,
-        val latency: Long?, val value: Long?, val issue: String?, val token: String,
+        val latency: Long?, val value: Long?, val issue: String?, val token: String, val frames: List<String> = emptyList(),
     )
     companion object { val dimensions = listOf("event", "screen", "platform", "device", "os", "build", "country", "source", "campaign", "revision", "network") }
     var log: AnalyticsLog? = null
@@ -82,6 +82,18 @@ internal class Insights(private val clock: () -> Long = System::currentTimeMilli
             if (!SAFE.matches(code) || code.length > 64) refuse(400, "Use a short issue code without personal details.")
             "$name/$code"
         } else null
+        val frames = when (val rawFrames = event["frames"]) {
+            null -> emptyList()
+            is JsonArray -> {
+                if (issue == null || rawFrames.size > 16) refuse(400, "Use up to 16 frames on an issue.")
+                rawFrames.map {
+                    val symbol = (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content.orEmpty()
+                    if (symbol.length !in 1..96 || !SAFE.matches(symbol)) refuse(400, "Use symbolic frame names only.")
+                    symbol
+                }
+            }
+            else -> refuse(400, "Expected a list of frames.")
+        }
         val latency = event.long("durationMs")
         val revenue = event.long("revenueCents")
         if (latency != null && latency !in 0..86400000 || revenue != null && revenue !in 0..1000000000)
@@ -95,7 +107,7 @@ internal class Insights(private val clock: () -> Long = System::currentTimeMilli
             dropped++
         }
         if (token in tokens) return false
-        val hit = Hit(now, hashed("session:$session") ?: session, fields, latency, revenue, issue, token)
+        val hit = Hit(now, hashed("session:$session") ?: session, fields, latency, revenue, issue, token, frames)
         log?.append(hit,rows)
         if (salt != null) { outbox.addLast(hit); if (outbox.size > 20000) outbox.removeFirst() }
         if (token.isNotEmpty()) tokens.add(token)
@@ -160,12 +172,16 @@ internal class Insights(private val clock: () -> Long = System::currentTimeMilli
         return item
     }
 
-    fun snapshot(minutes: Int, filters: Map<String, String>, steps: List<String> = listOf("screen_view", "tap", "purchase")): JsonObject {
-        val duration = minutes.coerceIn(1, 1440) * 60000L
-        val now = clock()
-        val start = now - duration
+    fun snapshot(minutes: Int, filters: Map<String, String>, steps: List<String> = listOf("screen_view", "tap", "purchase"),
+                 from: Long? = null, to: Long? = null): JsonObject {
+        val current = clock()
+        val now = to ?: current
+        val start = from ?: (now - minutes.coerceIn(1, 1440) * 60000L)
+        if ((from == null) != (to == null) || start < current - 86400000L || now > current || start >= now)
+            refuse(400, "Choose a start and end within the last 24 hours.")
+        val duration = now - start
         val (all, status, discarded) = synchronized(this) {
-            Triple(rows.filter { it.time >= start }, states.toMap(), dropped)
+            Triple(rows.filter { it.time in start..now }, states.toMap(), dropped)
         }
         val data = all.filter { hit -> filters.all { (key, value) -> value.isEmpty() || hit.dimension[key] == value } }
         val sessions = data.groupBy { it.session }
@@ -235,6 +251,7 @@ internal class Insights(private val clock: () -> Long = System::currentTimeMilli
                         val latest = reports.last()
                         for (field in listOf("screen", "device", "os", "build", "revision", "platform", "network"))
                             put(field, latest.dimension[field])
+                        putJsonArray("frames") { latest.frames.forEach { add(it) } }
                         putJsonArray("trail") {
                             sessions.getValue(latest.session).takeWhile { it !== latest }.takeLast(5).forEach { prior ->
                                 addJsonObject {
@@ -246,10 +263,20 @@ internal class Insights(private val clock: () -> Long = System::currentTimeMilli
                     }
                 }
             }
+            putJsonArray("performance") {
+                data.groupBy { it.dimension["screen"] }.entries.sortedByDescending { it.value.size }.take(20).forEach { (screen, hits) ->
+                    val timings = hits.mapNotNull { it.latency }.sorted()
+                    addJsonObject {
+                        put("screen", screen); put("events", hits.size); put("timed", timings.size)
+                        put("p95", timings.getOrNull((timings.size * 95 + 99) / 100 - 1))
+                    }
+                }
+            }
             putJsonArray("recent") {
                 data.takeLast(12).asReversed().forEach { h -> addJsonObject {
                     put("at", h.time)
-                    for (field in listOf("screen", "event", "platform", "build")) put(field, h.dimension[field])
+                    for (field in dimensions) put(field, h.dimension[field])
+                    put("durationMs", h.latency); put("revenueCents", h.value)
                 } }
             }
         }

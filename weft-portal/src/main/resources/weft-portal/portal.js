@@ -141,7 +141,9 @@
   }
   function showTemplate(t) {
     const link = "#/templates/" + t.id, film = pictures.film("t-" + t.id, `The template ${t.name} on a phone`, { width: 320, height: 560 }), parts = new Set(); (function walk(n) { parts.add(n.type); [...(n.children ?? []), ...Object.values(n.slots ?? {})].forEach(walk); })(t.root);
-    dialog(t.name, "", null, make("div", { className: "closer" }, film, make("div", {}, text(t.about), make("h3", { textContent: "Made of" }), make("p", { className: "props" }, [...parts].map((x) => make("a", { href: "#/components/" + x, textContent: x }))), text("These are built-in parts, so it works in any app that has Weft.", "soft small"), make("button", { type: "button", className: "primary", textContent: "Use this", onclick: () => { $("dialog").close(); run(() => useTemplate(t))(); } }))));
+    dialog(t.name, "", null, make("div", { className: "closer" }, film, make("div", {}, text(t.about), make("h3", { textContent: "State bindings" }),
+      text(Object.keys(t.state ?? {}).join(", ") || "No initial state needed", "soft"),
+      make("h3", { textContent: "Made of" }), make("p", { className: "props" }, [...parts].map((x) => make("a", { href: "#/components/" + x, textContent: x }))), text("These are built-in parts, so it works in any app that has Weft.", "soft small"), make("button", { type: "button", className: "primary", textContent: "Use this", onclick: () => { $("dialog").close(); run(() => useTemplate(t))(); } }))));
     $("dialog").className = "part-dialog template-dialog"; history.replaceState(null, "", link); $("dialog").addEventListener("close", () => { if (location.hash === link) history.replaceState(null, "", "#/templates"); }, { once: true });
   }
   const showTemplates = (id) => { show(...site().templates(templates, (t) => run(() => useTemplate(t)), showTemplate)); $("page").classList.add("site"); arrive($("page")); const t = templates.all.find((x) => x.id === id); if (t) showTemplate(t); };
@@ -193,17 +195,79 @@
 
   // ---- Overview ----
   const DID = { restore: "released again", publish: "released to everyone", start: "began a rollout of", percent: "changed the share of", finish: "gave everyone the new version of", rollback: "took back the new version of", test: "started an A/B test on", plan: "planned a release of", unplan: "dropped the plan for", begin: "began the planned version of", end: "ended the planned version of", miss: "missed the planned time of", offline: "took offline", online: "brought back" };
+  function recentProjects() {
+    const key = JSON.stringify(["weft.visits", me.email]);
+    try {
+      const ids = JSON.parse(localStorage.getItem(key) || "[]");
+      const recent = ids.map(id => apps.find(a => a.id === id && id !== app.id)).filter(Boolean).slice(0,4);
+      localStorage.setItem(key, JSON.stringify([app.id, ...recent.map(a => a.id)]));
+      return recent.length ? card(make("h2", { textContent: "Recently visited" }), make("div", { className: "row" },
+        recent.map(a => make("a", { href: "#/apps/" + at(a.id), textContent: a.name })))) : null;
+    } catch { return null; }
+  }
+
+  function telemetry(overview) {
+    const pageRound = round;
+    const body = make("div", {}, text("Checking telemetry…", "soft"));
+    const panel = card(make("h2", { textContent: overview ? "SDK activity" : "Live event inspector" }), body);
+    let paused = false;
+    async function refresh() {
+      if (!panel.isConnected || pageRound !== round) return;
+      if (!paused && !document.hidden) {
+        try {
+          const [d, live] = await Promise.all([screens("GET", "insights?minutes=15"), overview && ask("GET", here("/connections"))]);
+          if (!panel.isConnected || paused) return;
+          if (overview) {
+            body.replaceChildren(text(live.streams + " open screen streams on this server · " + d.active + " active sessions in the last minute"),
+              text(d.sessions ? d.crashed + " of " + d.sessions + " sessions reported crashes in 15 minutes." : "No detailed SDK events in 15 minutes.", "soft"));
+          } else {
+            body.replaceChildren(...d.recent.map(e => make("div", { className: "row" },
+              make("span", { className: "soft", textContent: new Date(e.at).toLocaleTimeString() }),
+              button(e.event, () => dialog(e.event, "", null, make("pre", { textContent: JSON.stringify(e,null,2) })), "link"),
+              text([e.screen,e.platform,e.build].join(" · "), "soft"))));
+            if (!d.recent.length) body.append(text("No detailed events in the last 15 minutes.", "soft"));
+          }
+        } catch { body.replaceChildren(text("Telemetry unavailable. Retrying…", "soft")); }
+      }
+      if (panel.isConnected) setTimeout(refresh, overview ? 15000 : 4000);
+    }
+    if (!overview) {
+      const pause = button("Pause", () => { paused = !paused; pause.textContent = paused ? "Resume" : "Pause"; });
+      panel.append(make("div", { className: "row" }, pause, button("Validate event", () => {
+        const payload = make("textarea", { rows: 8, value: JSON.stringify({session:"example", event:"tap", screen:"home"},null,2) });
+        const result = text("", "good");
+        payload.oninput = () => { result.textContent = ""; };
+        dialog("Validate event", "", null, field("Sample JSON", payload, "Use sample values only. This check records no events."),
+          button("Check schema", async () => {
+            result.textContent = "";
+            const sample = payload.value;
+            try {
+              await screens("POST", "insights/validate", JSON.parse(sample));
+              if (sample === payload.value) { result.className = "good"; result.textContent = "Valid event"; }
+            } catch (e) { if (sample === payload.value) { result.className = "bad"; result.textContent = e.message; } }
+          }), result);
+      })));
+    }
+    setTimeout(refresh);
+    return panel;
+  }
+
   async function showOverview() {
     const mine = round, [flow, d, tests, log] = await Promise.all([ask("GET", here("/flow")), ask("GET", here("/events?days=14")), ask("GET", here("/tests")), screens("GET", "activity")]); if (mine !== round) return;
     const to = (tab) => `#/apps/${at(app.id)}/${tab}`, counts = (name) => d.events.find((e) => e.name === name)?.counts ?? d.days.map(() => 0), sum = (list) => list.reduce((a, b) => a + b, 0), week = (name) => sum(counts(name).slice(-7));
     const than = (name) => { const now = week(name), then = sum(counts(name).slice(0, 7)); return then ? `Last 7 days, ${now >= then ? "+" : ""}${Math.round(100 * (now - then) / then)}% on the 7 before` : "Last 7 days"; };
     const live = flow.screens.filter((s) => s.released).length, drafts = flow.screens.filter((s) => s.draft).length, opened = week("screen_opened"), problems = week("problem");
     const stat = (tab, name, value, about) => make("a", { className: "card stat", href: to(tab) }, make("span", { className: "name" }, icon(tab), name), big(value), make("span", { className: "soft", textContent: about })), big = (n) => { const b = make("b"); charts.count(b, n); return b; };
+    const releases = (await screens("GET","screens")).screens.filter(s => s.rollout || s.plan?.running);
+    if (mine !== round) return;
     const steps = [[flow.screens.length > 0, "screens", "Make your first screen", "Draw it in the builder. Nobody sees it until you release it."], [live > 0, "screens", "Release a screen", "Open it and choose Release."], [counts("screen_opened").some(Boolean), "settings", "Connect your app", "Paste the code from Settings into your app."], [app.members.length > 1, "team", "Invite your team", "Choose what each person may do."]];
     const left = steps.filter(([done]) => !done).length;
     show(head(app.name, `${ROLES[app.role]} · ${count(app.members.length, "person", "people")}${app.closed ? " · closed" : ""}`, make("a", { className: "side-cta", href: to("releases") }, icon("releases"), "Releases"), may("Editor") && make("a", { className: "cta small", href: to("screens"), textContent: "Open screens" })),
       left > 0 && card(make("h2", { textContent: left === steps.length ? "Set up your project" : `${count(left, "step")} left` }), make("ul", { className: "todo" }, steps.map(([done, tab, name, about]) => make("li", { className: done ? "done" : "" }, make("span", { className: "tickbox", textContent: done ? "✓" : "", ariaHidden: "true" }), done ? make("span", { textContent: name + " (done)" }) : make("div", {}, make("a", { href: to(tab), textContent: name }), make("div", { className: "soft", textContent: about })))))),
       make("div", { className: "stats" }, stat("events", "Screens opened", opened, than("screen_opened")), stat("screens", "Live screens", live, drafts ? `${count(drafts, "draft")} waiting` : "No drafts waiting"), stat("tests", "A/B tests", tests.running.length, "Running now"), stat("problems", "Problems", problems, than("problem"))),
+      make("div", { className: "two" }, telemetry(true), recentProjects()),
+      releases.length > 0 && card(make("h2", {textContent:"Active releases"}), make("div",{className:"row"},
+        releases.map(s => make("a",{href:to("screens/" + at(s.id)),textContent:s.id + " · " + (s.rollout ? s.rollout.percent + "%" : "Scheduled")})))) ,
       make("div", { className: "two" }, card(make("h2", { textContent: "Screens opened, per day" }), opened || counts("screen_opened").some(Boolean) ? charts.chart(d.days, counts("screen_opened"), "Screens opened") : text("Nothing yet. This fills once your app is connected and someone opens a screen.", "soft")),
         card(make("h2", { textContent: "Lately" }), log.events.length ? make("ul", { className: "plain people" }, log.events.slice(0, 6).map((e) => { const name = app.members.find((m) => m.email === e.by)?.name ?? e.by; return make("li", {}, sign(name), make("div", {}, make("b", { textContent: name }), ` ${DID[e.action] ?? word(e.action)} `, make("a", { href: to("screens/" + at(e.screen)), textContent: e.screen }), make("div", { className: "soft", textContent: ago(e.at) }))); })) : text("Releases show up here.", "soft"), make("a", { href: to("activity"), textContent: "All activity" }))));
   }
@@ -354,6 +418,14 @@
 
   // ---- Tests ----
   const VERDICTS = { TooEarly: "Too early to say. It takes 100 people with each version, and 20 who did it.", NoClearDifference: "No clear difference so far.", Better: "The new version does better. This is unlikely to be luck.", Worse: "The new version does worse. This is unlikely to be luck." };
+  // Wilson score interval for each conversion proportion.
+  function confidence(success, total) {
+    if (!total) return "—";
+    const p = success / total, z = 1.96, scale = 1 + z*z/total;
+    const center = (p + z*z/(2*total)) / scale;
+    const half = z * Math.sqrt((p*(1-p) + z*z/(4*total))/total) / scale;
+    return [center-half, center+half].map(n => (100*Math.max(0,n)).toFixed(1) + "%").join("–");
+  }
   async function showTests() {
     const mine = round, t = await ask("GET", here("/tests")); if (mine !== round) return;
     const rate = (n, of) => (of ? n / of : 0), show100 = (n, of) => (of ? `${(100 * n / of).toFixed(1)}%` : "–");
@@ -361,7 +433,8 @@
       const most = Math.max(rate(r.reached, r.people), rate(r.oldReached, r.oldPeople), 0.0001), row = (name, n, of, old) => { const bar = make("i"); bar.style.width = `${100 * rate(n, of) / most}%`; return make("tr", {}, make("th", { textContent: name, scope: "row" }), make("td", { className: "n", textContent: of.toLocaleString("en") }), make("td", { className: "n", textContent: n.toLocaleString("en") }), make("td", { className: "n", textContent: show100(n, of) }), make("td", {}, make("div", { className: old ? "track old" : "track" }, bar))); };
       return card(make("div", { className: "row" }, make("h2", { className: "grow" }, make("a", { href: `#/apps/${at(app.id)}/screens/${at(r.screen)}`, textContent: r.screen })), make("span", { className: "chip on", textContent: "Running" })), text(`${Number(r.percent.toFixed(2))}% see the new version${r.audience ? `, only if ${word(r.audience)}` : ""}.`, "soft"),
         make("table", {}, make("thead", {}, make("tr", {}, ["Version", "People", word(r.goal), "Share", ""].map((h, i) => make("th", { textContent: h, scope: "col", className: i > 0 && i < 4 ? "n" : "" })))), make("tbody", {}, row("New", r.reached, r.people), row("Before", r.oldReached, r.oldPeople, true))),
-        make("br"), text(VERDICTS[r.verdict], r.verdict === "Worse" ? "bad" : r.verdict === "Better" ? "good" : ""), r.failing ? text(`${count(r.failing, "person", "people")} had a problem with the new version.`, "bad") : null);
+        text("95% conversion intervals · New " + confidence(r.reached,r.people) + " · Before " + confidence(r.oldReached,r.oldPeople), "soft"),
+        text(VERDICTS[r.verdict], r.verdict === "Worse" ? "bad" : r.verdict === "Better" ? "good" : ""), r.failing ? text(`${count(r.failing, "person", "people")} had a problem with the new version.`, "bad") : null);
     });
     const goal = input({ required: true, maxLength: 64, placeholder: "ordered", pattern: "[A-Za-z0-9_][A-Za-z0-9_.:\\-]*", title: "Letters, digits, dots, dashes and underscores" }); goal.setAttribute("aria-label", "Name of an event");
     const toggle = (name, on) => async () => { await ask("POST", here("/goals"), { name, on }); app.goals = on ? [...app.goals, name] : app.goals.filter((g) => g !== name); await showTests(); };
@@ -378,10 +451,10 @@
     const mine = round, d = await ask("GET", here(`/events?days=${days}`)); if (mine !== round) return;
     const span = choose([[7, "Last 7 days"], [14, "Last 14 days"], [30, "Last 30 days"], [90, "Last 90 days"]], days); span.setAttribute("aria-label", "Time"); span.onchange = run(async () => { days = Number(span.value); await showEvents(); });
     const top = head("Events", "How often something happened in your app.", span);
-    if (!d.events.length) return show(top, empty("events", "Nothing was counted in this time", "Opened screens and problems count by themselves once your app is connected, and so does everything a screen sends with track.", make("a", { className: "cta small", href: `#/apps/${at(app.id)}/settings`, textContent: "How to connect your app" })));
+    if (!d.events.length) return show(top, telemetry(false), empty("events", "Nothing was counted in this time", "Opened screens and problems count by themselves once your app is connected, and so does everything a screen sends with track.", make("a", { className: "cta small", href: `#/apps/${at(app.id)}/settings`, textContent: "How to connect your app" })));
     const one = d.events.find((e) => e.name === event) ?? d.events[0]; event = one.name; const sum = (e) => e.counts.reduce((a, b) => a + b, 0);
     const places = Object.entries(one.screens).filter(([s]) => s);
-    show(top, card(make("h2", { textContent: `${word(one.name)}, per day` }), charts.chart(d.days, one.counts, word(one.name)), places.length ? make("p", { className: "soft", textContent: `By screen: ${places.map(([s, n]) => `${s} ${n.toLocaleString("en")}`).join(", ")}` }) : null),
+    show(top, telemetry(false), card(make("h2", { textContent: `${word(one.name)}, per day` }), charts.chart(d.days, one.counts, word(one.name)), places.length ? make("p", { className: "soft", textContent: `By screen: ${places.map(([s, n]) => `${s} ${n.toLocaleString("en")}`).join(", ")}` }) : null),
       card(make("table", {}, make("thead", {}, make("tr", {}, make("th", { textContent: "Event", scope: "col" }), make("th", { className: "n", textContent: "Times", scope: "col" }), make("th", { className: "n", textContent: "Today", scope: "col" }), make("th", { textContent: "Goal for tests", scope: "col" }))), make("tbody", {}, d.events.map((e) => {
         const auto = e.name === "screen_opened" || e.name === "problem", on = d.goals.includes(e.name), tick = make("input", { type: "checkbox", checked: on, disabled: !may("Releaser"), onchange: run(async () => { await ask("POST", here("/goals"), { name: e.name, on: !on }); await showEvents(); }) }); tick.setAttribute("aria-label", `Use ${word(e.name)} as a goal`);
         const r = make("tr", {}, make("td", {}, make("button", { type: "button", className: "link", textContent: word(e.name), onclick: run(async () => { event = e.name; await showEvents(); }) })), make("td", { className: "n", textContent: sum(e).toLocaleString("en") }), make("td", { className: "n", textContent: e.counts.at(-1).toLocaleString("en") }), make("td", {}, auto ? make("span", { className: "soft", textContent: "Counted by itself" }) : tick)); r.setAttribute("aria-selected", e === one); return r;
@@ -394,7 +467,10 @@
     const time = (t) => new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(t), days = d.events.find((e) => e.name === "problem")?.counts, about = (p) => [p.revision ? `Version ${p.revision}` : "While it loaded", p.versions.length && `app ${p.versions.join(", ")}`, p.platforms.length && p.platforms.join(", "), p.node && `at ${p.node}`].filter(Boolean).join(" · ");
     show(head("Screen problems", "Why a screen, or a part of it, did not show. Crashes of the app itself are under Crash reports."),
       days && card(make("h2", { textContent: "Problems, per day" }), charts.chart(d.days, days, "Problems")),
-      problems.length ? problems.map((p) => { const e = card(make("div", { className: "row" }, make("h2", { className: "grow", textContent: p.message }), make("span", { className: "chip bad times", textContent: count(p.count, "time") })), make("p", {}, make("a", { href: `#/apps/${at(app.id)}/screens/${at(p.screen)}`, textContent: p.screen }), make("span", { className: "soft", textContent: ` · ${about(p)}` })), make("div", { className: "row" }, make("span", { className: "soft grow", textContent: p.first === p.last ? time(p.last) : `First ${time(p.first)}, last ${time(p.last)}` }), may("Editor") && button("Mark as fixed", async () => { await ask("POST", here("/problems/solved"), { key: p.key }); await showProblems(); }))); e.classList.add("trouble"); return e; }) : empty("problems", "No problems to look at", "Your app reports them once it is connected with onProblem = portal::report. A problem you marked as fixed comes back if it happens again."));
+      problems.length ? problems.map((p) => { const e = card(make("div", { className: "row" }, make("h2", { className: "grow", textContent: p.message }), make("span", { className: "chip bad times", textContent: count(p.count, "time") })), make("p", {}, make("a", { href: `#/apps/${at(app.id)}/screens/${at(p.screen)}`, textContent: p.screen }), make("span", { className: "soft", textContent: ` · ${about(p)}` })), make("div", { className: "row" }, make("span", { className: "soft grow", textContent: p.first === p.last ? time(p.last) : `First ${time(p.first)}, last ${time(p.last)}` }), p.revision && button("View revision", async () => {
+        const version = await screens("GET", "screens/" + at(p.screen) + "/versions/" + at(p.revision));
+        if (mine === round) dialog(p.screen + " · " + p.revision, "", null, make("pre", { textContent: version.text }));
+      }, "link"), may("Editor") && button("Mark as fixed", async () => { await ask("POST", here("/problems/solved"), { key: p.key }); await showProblems(); }))); e.classList.add("trouble"); return e; }) : empty("problems", "No problems to look at", "Your app reports them once it is connected with onProblem = portal::report. A problem you marked as fixed comes back if it happens again."));
   }
 
   // ---- Access for scripts ----
@@ -403,9 +479,9 @@
     const url = `${whole.url}/apps/${at(app.id)}/screens/api`, auth = `  -H "Authorization: Bearer $WEFT_TOKEN" -H "Weft-Dashboard: 1"`;
     const release = `jq '{release: true, document: .}' home.json |\n  curl --fail-with-body -X PUT "${url}/screens/home" \\\n${auth} \\\n  -H "Content-Type: application/json" --data-binary @-`, save = `curl --fail-with-body "${url}/export" \\\n${auth} -o screens.json`;
     const example = (title, about, code) => card(make("h2", { textContent: title }), text(about, "soft"), make("pre", { textContent: code }), copier(() => code)), NAMES = { Viewer: "Can look", Editor: "Can edit", Releaser: "Can release" };
-    const add = () => { const name = input({ required: true, maxLength: 60, placeholder: "GitHub Actions" }), role = choose(Object.entries(NAMES), "Releaser"); dialog("New token", "Make a token", async () => { const { token } = await ask("POST", here("/tokens"), { name: name.value, role: role.value }); setTimeout(async () => { await showTokens(); shareLink("Copy your token", token, "It is only shown now. Keep it like a password, for example as a secret of your build server.", "Token"); }); }, field("Name", name, "What uses it, so you know later whether you still need it."), field("It", role)); };
+    const add = () => { const name = input({ required: true, maxLength: 60, placeholder: "GitHub Actions" }), role = choose(Object.entries(NAMES), "Releaser"), lifetime = choose([[7,"7 days"],[30,"30 days"],[90,"90 days"],[365,"1 year"],[0,"No expiration"]], 90); dialog("New token", "Make a token", async () => { const { token } = await ask("POST", here("/tokens"), { name: name.value, role: role.value, days: Number(lifetime.value) }); setTimeout(async () => { await showTokens(); shareLink("Copy your token", token, "It is only shown now. Keep it like a password, for example as a secret of your build server.", "Token"); }); }, field("Name", name, "What uses it, so you know later whether you still need it."), field("It", role), field("Expires after", lifetime)); };
     show(head("API access", "Keep screens in your repository, and let your build server save and release them here.", owner && make("button", { type: "button", className: "primary", textContent: "New token", onclick: add })),
-      owner ? card(make("h2", { textContent: "Tokens" }), tokens.length ? make("ul", { className: "plain" }, tokens.map((t) => make("li", { className: "row" }, make("span", { className: "grow" }, t.name, make("div", { className: "soft", textContent: `${NAMES[t.role]} · ${t.used ? `used ${when(t.used)}` : "never used"} · made by ${t.by}` })), make("button", { type: "button", className: "link", textContent: "Delete", onclick: () => dialog(`Delete “${t.name}”?`, "Delete", async () => { await ask("POST", here("/tokens/revoke"), { id: t.id }); await showTokens(); }, text("Scripts that use it stop working at once.")) })))) : text("There are none yet.", "soft")) : card(text("Only an owner of this project can make tokens.", "soft")),
+      owner ? card(make("h2", { textContent: "Tokens" }), tokens.length ? make("ul", { className: "plain" }, tokens.map((t) => make("li", { className: "row" }, make("span", { className: "grow" }, t.name, make("div", { className: "soft", textContent: `${NAMES[t.role]} · ${t.uses} authentications · ${t.expires ? (t.expires <= Date.now() ? "expired " : "expires ") + new Date(t.expires).toLocaleString() : "no expiration"} · ${t.used ? `used ${when(t.used)}` : "never used"} · made by ${t.by}` })), make("button", { type: "button", className: "link", textContent: "Delete", onclick: () => dialog(`Delete “${t.name}”?`, "Delete", async () => { await ask("POST", here("/tokens/revoke"), { id: t.id }); await showTokens(); }, text("Scripts that use it stop working at once.")) })))) : text("There are none yet.", "soft")) : card(text("Only an owner of this project can make tokens.", "soft")),
       example("Release a screen", "Sends a whole screen and shows it to everyone. Without release it only becomes a draft. If someone is working on a draft, it stops, unless you add replace: true. Needs jq.", release),
       example("Save all screens to a file", "Import in the Screens page reads this file again.", save));
   }
@@ -427,10 +503,25 @@
     store.append(make("h2", { textContent: "Products" }), text("The ids from the Play Console, App Store Connect or RevenueCat, one per line. Names and prices come from the store, in each person's currency.", "soft"), field("Product ids", products));
     rc.append(make("h2", { textContent: "RevenueCat" }), text("The public keys, from Project settings, API keys. Never paste a key that begins with sk_.", "soft"), field("Key for Android", droid), field("Key for iOS", apple));
     stripe.append(make("h2", { textContent: "Stripe" }), text("Make a payment link in Stripe for each product. People pay on Stripe's page, and Stripe tells your server. The app itself cannot see whether they paid.", "soft"), links, owner && make("div", {}, make("button", { type: "button", className: "link", textContent: "Add a product", onclick: () => add() })));
-    const form = make("form", { className: "pay", onsubmit: run(async () => { said.textContent = ""; const use = used(), keys = {}; if (use.android === "RevenueCat") keys.android = droid.value.trim(); if (use.ios === "RevenueCat") keys.ios = apple.value.trim();
-      await ask("PUT", here("/payments"), { use, products: [...new Set(products.value.split(/[\s,]+/).filter(Boolean))], revenueCat: keys, stripe: rows.filter((r) => r.id.value.trim() || r.url.value.trim()).map((r) => ({ url: r.url.value.trim(), product: { id: r.id.value.trim(), title: r.title.value.trim(), price: r.price.value.trim(), description: r.about, subscription: r.sub } })) }); said.textContent = "Saved."; }) },
+    const settings = () => { const use = used(), keys = {}; if (use.android === "RevenueCat") keys.android = droid.value.trim(); if (use.ios === "RevenueCat") keys.ios = apple.value.trim();
+      return { use, products: [...new Set(products.value.split(/[\s,]+/).filter(Boolean))], revenueCat: keys, stripe: rows.filter((r) => r.id.value.trim() || r.url.value.trim()).map((r) => ({ url: r.url.value.trim(), product: { id: r.id.value.trim(), title: r.title.value.trim(), price: r.price.value.trim(), description: r.about, subscription: r.sub } })) };
+    };
+    const sandbox = async () => {
+      const config = settings();
+      await ask("POST", here("/payments/sandbox"), config);
+      if (mine !== round) return;
+      const routes = Object.entries(config.use).flatMap(([platform,provider]) =>
+        (provider === "Stripe" ? config.stripe.map(s => s.product.id) : config.products).map(id => [platform,provider,id].join(" · ")));
+      const item = choose(routes.map(r => [r,r]),routes[0]);
+      const result = text("", "soft");
+      dialog("Payment sandbox","",null,text("Configuration validated. Simulate an outcome without saving, contacting a provider or charging anyone.", "soft"),
+        field("Checkout",item),make("div",{className:"row"},["Purchased","Cancelled","Declined"].map(status =>
+          button(status, () => { result.textContent = item.value + " · " + status; }))),result);
+    };
+    const form = make("form", { className: "pay", onsubmit: run(async () => {
+      said.textContent = ""; await ask("PUT", here("/payments"), settings()); said.textContent = "Saved."; }) },
       card(make("h2", { textContent: "Who takes the money" }), text("Choose one for each platform.", "soft"), pick.map(([, label, s]) => field(label, s)), text("For digital goods, Google and Apple usually ask apps to use their own payments. Check their rules before you choose Stripe on a phone.", "soft small")), store, rc, stripe,
-      owner && make("div", { className: "row saves" }, make("button", { className: "primary", textContent: "Save" }), said));
+      owner && make("div", { className: "row saves" }, button("Test in sandbox",sandbox), make("button", { className: "primary", textContent: "Save" }), said));
     if (!owner) form.querySelectorAll("input, select, textarea").forEach((e) => { e.disabled = true; });
     follow(); show(head("Payments", "Sell in your app with Google Play, RevenueCat or Stripe. A button on any screen can then use the purchase action."), !owner && text("Only an owner can change this.", "soft"), form,
       card(make("h2", { textContent: "In your app" }), text("Your app gets these settings from the portal. Everything here is public. Let your own server check each purchase before it unlocks something valuable.", "soft"), code, copier(() => code.textContent)));
@@ -469,38 +560,55 @@
   // ---- Team ----
   async function showTeam() {
     const mine = round; app = await ask("GET", here("")); if (mine !== round) return; const owner = app.role === "Owner";
-    const change = (email, role) => async () => { await ask("POST", here("/members"), { email, role }); if (email === me.email && !role) location.hash = "#/"; else await showTeam(); };
-    const invite = () => { const role = choose(ORDER.map((r) => [r, ROLES[r]]), "Editor"); dialog("Invite someone", "Make a link", async () => { const { link } = await ask("POST", here("/invites"), { role: role.value }); setTimeout(() => shareLink("Send this link", link, "It works once, for 7 days. Whoever opens it joins the team, so only send it to the person you mean.")); }, field("They", role)); };
+    const pending = owner ? (await ask("GET", here("/invites"))).pending : [];
+    if (mine !== round) return;
+    const change = (email, role) => async () => { await ask("POST", here("/members"), role?.startsWith("@") ? {email, custom:role.slice(1)} : { email, role }); if (email === me.email && !role) location.hash = "#/"; else await showTeam(); };
+    const invite = () => { const role = choose(ORDER.map((r) => [r, ROLES[r]]), "Editor"); dialog("Invite someone", "Make a link", async () => { const { link } = await ask("POST", here("/invites"), { role: role.value }); await showTeam(); setTimeout(() => shareLink("Send this link", link, "It works once, for 7 days. Whoever opens it joins the team, so only send it to the person you mean.")); }, field("They", role)); };
     const CAN = [["See screens, flows, tests and events", 0], ["Comment on drafts and approve them", 1], ["Change drafts", 2], ["Release, and run tests", 3], ["Change the team and the settings", 4]];
     show(head("Team", `${count(app.members.length, "person", "people")} can open this project.`, owner && make("button", { type: "button", className: "primary", textContent: "Invite someone", onclick: invite })),
       card(make("table", { className: "members" }, make("thead", {}, make("tr", {}, ["Person", "Role", ""].map((h) => make("th", { scope: "col", textContent: h })))), make("tbody", {}, app.members.map((m) => {
-        const role = choose(ORDER.map((r) => [r, ROLES[r]]), m.role); role.setAttribute("aria-label", `Role of ${m.name}`); role.onchange = run(async () => { try { await change(m.email, role.value)(); } catch (x) { role.value = m.role; throw x; } });
+        const role = choose([...ORDER.map(r => [r, ROLES[r]]), ...app.customRoles.map(r => ["@" + r.name, r.name])], m.custom ? "@" + m.custom : m.role); role.setAttribute("aria-label", `Role of ${m.name}`); role.onchange = run(async () => { try { await change(m.email, role.value)(); } catch (x) { role.value = m.custom ? "@" + m.custom : m.role; throw x; } });
         const out = m.email === me.email ? "Leave" : "Remove";
-        return make("tr", {}, make("td", {}, make("div", { className: "person" }, sign(m.name, "", m.photo), make("div", {}, make("b", { textContent: m.name }), make("div", { className: "soft", textContent: m.title ? `${m.title} · ${m.email}` : m.email })))), make("td", {}, owner ? role : ROLES[m.role]), make("td", { className: "n" }, (owner || m.email === me.email) && make("button", { type: "button", className: "link", textContent: out, onclick: () => dialog(m.email === me.email ? "Leave this team?" : `Remove ${m.name}?`, out, change(m.email, null), text("They can be invited again.")) })));
+        return make("tr", {}, make("td", {}, make("div", { className: "person" }, sign(m.name, "", m.photo), make("div", {}, make("b", { textContent: m.name }), make("div", { className: "soft", textContent: m.title ? `${m.title} · ${m.email}` : m.email })))), make("td", {}, owner ? role : m.custom || ROLES[m.role]), make("td", { className: "n" }, (owner || m.email === me.email) && make("button", { type: "button", className: "link", textContent: out, onclick: () => dialog(m.email === me.email ? "Leave this team?" : `Remove ${m.name}?`, out, change(m.email, null), text("They can be invited again.")) })));
       })))), may("Editor") && card(make("h2", { textContent: "Testers" }), text("These phones show drafts, before anyone else sees them. The id is the one your app gives as user, so let the app show it on a hidden page.", "soft"),
         app.testers.length ? make("ul", { className: "plain" }, app.testers.map((t) => make("li", { className: "row" }, make("span", { className: "grow" }, t.name, make("div", { className: "soft", textContent: t.id })), button("Remove", async () => { await ask("POST", here("/testers"), { name: t.name }); await showTeam(); }, "link")))) : null,
         button("Add a tester", async () => { const name = input({ required: true, maxLength: 60, placeholder: "Ann's phone" }), id = input({ required: true, minLength: 6, maxLength: 200 }); dialog("Add a tester", "Add", async () => { await ask("POST", here("/testers"), { name: name.value, id: id.value }); await showTeam(); }, field("Name", name), field("User id", id)); })),
+      owner && pending.length > 0 && card(make("h2", {textContent:"Pending invitations"}), pending.map(t =>
+        make("div", {className:"row"}, text(ROLES[t.role] + " · " + t.by + " · expires " + when(t.until)),
+          button("Revoke", async () => { await ask("POST",here("/invites/revoke"),{id:t.id}); await showTeam(); })))),
+      (owner || app.customRoles.length > 0) && card(make("h2", {textContent:"Custom roles"}),
+        text("Assign a custom role after the person joins. Invite them as a viewer first.", "soft"),
+        app.customRoles.map(r => make("div",{className:"row"}, text(r.name + " · " + ROLES[r.level] + (r.approve ? " · Can approve" : " · Cannot approve")),
+          owner && button("Delete role",async () => { await ask("POST",here("/roles"),{name:r.name,remove:true}); await showTeam(); }))),
+        owner && button("New role", () => {
+          const name = input({required:true,maxLength:40}), level = choose([["Viewer","View"],["Editor","View and edit"],["Releaser","View, edit and release"]],"Viewer"), approve = input({type:"checkbox"});
+          dialog("New role","Create",async () => {
+            await ask("POST",here("/roles"),{name:name.value,level:level.value,approve:approve.checked}); await showTeam();
+          },field("Name",name),field("Access",level),make("label",{className:"tick"},approve,"Approve drafts"));
+        })),
       card(make("h2", { textContent: "What each role can do" }), make("div", { className: "scroll" }, make("table", { className: "roles" }, make("thead", {}, make("tr", {}, ["", ...ORDER.map((r) => ROLES[r])].map((h) => make("th", { scope: "col", textContent: h })))), make("tbody", {}, CAN.map(([what, from]) => make("tr", {}, make("th", { scope: "row", textContent: what }), ORDER.map((_, i) => make("td", { className: i >= from ? "good" : "soft", textContent: i >= from ? "✓" : "–", ariaLabel: i >= from ? "Yes" : "No" })))))))));
   }
 
   // ---- Settings ----
+  const environmentPicker = value => choose([["","Unassigned"], ...["Development","Staging","Production"].map(s => [s,s])], value);
   async function showSettings() {
     const mine = round; app = await ask("GET", here("")); if (mine !== round) return; const owner = app.role === "Owner";
     const runs = placeNames(app.platforms), code = snippet(app, runs[0] ?? "Android");
+    const environment = environmentPicker(app.environment);
     const parts = [head("Settings", `How ${app.name} is set up, and how your app reaches it.`), part("Connect your app", "Add weft-ktor and weft-compose, and paste this. The app then shows what you release here.", make("pre", { textContent: code }), make("div", { className: "row" }, make("button", { type: "button", textContent: "Copy", onclick: async (e) => { await navigator.clipboard.writeText(code).catch(() => {}); e.target.textContent = "Copied"; } }),
       owner && make("button", { type: "button", textContent: "Change the key", onclick: () => dialog("Change the key?", "Change it", async () => { await ask("POST", here("/key")); await showSettings(); }, text("Copies of the app with the old key stop getting changes until they are updated. They keep showing the screens they have saved.")) })))];
     if (owner) {
       const [places, ticked] = placesOf(app.platforms.length ? app.platforms : PLACES.map(([k]) => k)), name = input({ value: app.name, required: true, maxLength: 60 }), start = input({ value: app.start ?? "", placeholder: "home" }), ok = make("input", { type: "checkbox", checked: app.needsApproval }), slack = input({ type: "url", maxLength: 300, placeholder: app.slack ? "Connected. Paste another address to replace it." : "https://hooks.slack.com/services/..." }), noSlack = make("input", { type: "checkbox" }), facts = make("div"), rows = [];
       const add = (k = "", v = []) => { const n = input({ value: k, placeholder: "plan" }), values = input({ value: v.join(", "), placeholder: "Any value, or a list: free, plus" }), row = { n, values }; n.setAttribute("aria-label", "Name of the fact"); values.setAttribute("aria-label", "Its values"); values.className = "grow"; const e = make("div", { className: "row" }, n, values, make("button", { type: "button", className: "link", textContent: "Remove", onclick: () => { rows.splice(rows.indexOf(row), 1); e.remove(); } })); e.style.marginBottom = "8px"; rows.push(row); facts.append(e); }; for (const [k, v] of Object.entries(app.facts)) add(k, v);
       const said = make("span", { className: "good" }); said.setAttribute("role", "status");
-      parts.push(make("form", { className: "settings", onsubmit: run(async () => { said.textContent = ""; await ask("PUT", here("/settings"), { platforms: ticked(), name: name.value, start: start.value.trim(), needsApproval: ok.checked, ...(noSlack.checked ? { slack: "" } : slack.value.trim() ? { slack: slack.value.trim() } : {}), facts: Object.fromEntries(rows.filter((r) => r.n.value.trim()).map((r) => [r.n.value.trim(), r.values.value.split(",").map((v) => v.trim()).filter(Boolean)])) }); await list(); if (noSlack.checked || slack.value.trim()) { await showSettings(); return; } said.textContent = "Saved"; }) }, part("General", "The name your team sees, and where the app starts.", field("Name", name), places, field("First screen", start, "Where the app starts. Flows begins there.")), part("Releases", "Who has to agree, and who hears about it.", make("label", { className: "tick" }, ok, "Someone else has to approve a draft before it is released"),
+      parts.push(make("form", { className: "settings", onsubmit: run(async () => { said.textContent = ""; await ask("PUT", here("/settings"), { environment: environment.value, platforms: ticked(), name: name.value, start: start.value.trim(), needsApproval: ok.checked, ...(noSlack.checked ? { slack: "" } : slack.value.trim() ? { slack: slack.value.trim() } : {}), facts: Object.fromEntries(rows.filter((r) => r.n.value.trim()).map((r) => [r.n.value.trim(), r.values.value.split(",").map((v) => v.trim()).filter(Boolean)])) }); await list(); if (noSlack.checked || slack.value.trim()) { await showSettings(); return; } said.textContent = "Saved"; }) }, part("General", "The name your team sees, and where the app starts.", field("Name", name), field("Environment", environment, "Each environment uses a separate project and key. Use Copy below to create another. Changing this label keeps all data in place."), places, field("First screen", start, "Where the app starts. Flows begins there.")), part("Releases", "Who has to agree, and who hears about it.", make("label", { className: "tick" }, ok, "Someone else has to approve a draft before it is released"),
         field("Slack", slack, "Tells a channel about releases, and when one is taken back because of problems. Make an incoming webhook in Slack and paste its address."), app.slack && make("label", { className: "tick" }, noSlack, "Disconnect Slack")),
         part("What releases can be aimed at", "Your app sends these facts about the person using it. A list of values helps to avoid typing mistakes.", facts, make("div", {}, make("button", { type: "button", className: "link", textContent: "Add a fact", onclick: () => add() }))), make("div", { className: "row saves" }, make("button", { className: "primary", textContent: "Save" }), said)),
         part(app.closed ? "This app is closed" : "Close this app", app.closed ? "It gets no screens, and nobody can change it. Nothing was deleted." : "It stops getting screens, and nobody can change it. Nothing is deleted, and you can open it again.",
           make("button", { type: "button", className: app.closed ? "" : "danger", textContent: app.closed ? "Open it again" : "Close", onclick: () => dialog(app.closed ? "Open it again?" : `Close ${app.name}?`, app.closed ? "Open it" : "Close it", async () => { await ask("POST", here("/closed"), { closed: !app.closed }); await showSettings(); }, text(app.closed ? "It gets its screens again." : "People who use the app now only see what their phone has saved.")) })));
     }
     if (ORDER.indexOf(app.role) >= ORDER.indexOf("Editor")) parts.splice(owner ? parts.length - 1 : parts.length, 0, part("Copy this project", "Makes a new project with the same screens, as drafts, and the same settings. Useful for trying things out before your users see them. The team, the numbers and the key are not copied.",
-      make("button", { type: "button", textContent: "Copy", onclick: () => { const name = input({ value: `${app.name} staging`.slice(0, 60), required: true, maxLength: 60 }); dialog("Copy this project", "Make the copy", async () => { const { id } = await ask("POST", here("/copy"), { name: name.value }); location.hash = "#/apps/" + at(id); }, field("Name of the copy", name)); } })));
+      make("button", { type: "button", textContent: "Copy", onclick: () => { const target = environmentPicker("Staging"), name = input({ value: `${app.name} staging`.slice(0, 60), required: true, maxLength: 60 }); dialog("Copy this project", "Make the copy", async () => { const { id } = await ask("POST", here("/copy"), { name: name.value, environment: target.value }); location.hash = "#/apps/" + at(id); }, field("Name of the copy", name), field("Environment", target)); } })));
     show(...parts);
   }
 
@@ -526,6 +634,7 @@
   }
   async function showAccount(wish) {
     const now = selves().find(([id]) => id === wish)?.[0] ?? "profile", mine = round; selfside(now); document.title = `${SELF.find(([id]) => id === now)[1]} · Your account · Weft`;
+    try { localStorage.setItem("weft.panel." + me.email, now); } catch {}
     const showAccount = () => open(), all = now === "people" ? (await ask("GET", "accounts")).accounts : null, { devices } = now === "devices" ? await ask("GET", "me/devices") : { devices: [] }; if (mine !== round) return;
     const myName = input({ value: me.name, required: true, maxLength: 80, autocomplete: "name" }), myTitle = input({ value: me.title ?? "", maxLength: 80, placeholder: "Designer", autocomplete: "organization-title" }), kept = make("span", { className: "good" }), file = make("input", { type: "file", accept: "image/png,image/jpeg,image/webp", hidden: true }); kept.setAttribute("role", "status");
     const again = () => open();
@@ -560,7 +669,7 @@
   const PAGES = MENU.flatMap(([, pages]) => pages), SITE = { home: "", features: "Features", start: "Get started", platforms: "Platforms", questions: "Questions" }, DOORS = ["sign-in", "sign-up", "forgot"];
   const OPEN = { templates: ["Templates", showTemplates], components: ["Components", showComponents], docs: ["Docs", showDocs], changelog: ["Changelog", showChangelog] }, LINKS = [["features", "Features"], ["platforms", "Platforms"], ["templates", "Templates"], ["components", "Components"], ["docs", "Docs"], ["changelog", "Changelog"]];
   let opened = false;
-  async function list() { ({ apps } = await ask("GET", "apps")); $("switch").replaceChildren(...apps.map((a) => new Option(a.name, a.id)), new Option("All projects", "")); if (app) $("switch").value = app.id; }
+  async function list() { ({ apps } = await ask("GET", "apps")); $("switch").replaceChildren(...apps.map((a) => new Option(a.environment ? a.name + " · " + a.environment : a.name, a.id)), new Option("All projects", "")); if (app) $("switch").value = app.id; }
   $("switch").onchange = () => { location.hash = $("switch").value ? `#/apps/${at($("switch").value)}` : "#/"; };
   const mark = (tab) => { for (const a of $("side").querySelectorAll("a")) if (a.dataset.tab === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); };
   function sidebar(tab) {
@@ -619,7 +728,9 @@
 
   /** The person's own menu. It is drawn again with every page, which also closes it. */
   function account() {
-    const menu = make("div", { id: "mine", hidden: true }, make("div", { className: "who" }, make("b", { textContent: me.name }), make("div", { className: "soft", textContent: me.email })), make("a", { href: "#/", textContent: "Your projects" }), make("a", { href: "#/account", textContent: "Your account" }), make("a", { href: "#/docs", textContent: "Docs" }),
+    let panel;
+    try { panel = localStorage.getItem("weft.panel." + me.email); } catch {}
+    const menu = make("div", { id: "mine", hidden: true }, make("div", { className: "who" }, make("b", { textContent: me.name }), make("div", { className: "soft", textContent: me.email })), make("a", { href: "#/", textContent: "Your projects" }), make("a", { href: selves().some(([id]) => id === panel) ? selfAt(panel) : "#/account", textContent: "Your account" }), make("a", { href: "#/docs", textContent: "Docs" }),
       button("Sign out", async () => { await ask("POST", "sign-out"); $("frame").removeAttribute("src"); app = null; await inside(); }));
     const b = make("button", { id: "me", type: "button", title: me.name, onclick: () => { menu.hidden = !menu.hidden; b.setAttribute("aria-expanded", !menu.hidden); } }, sign(me.name, "", me.photo)); b.setAttribute("aria-label", `${me.name}, your menu`); b.setAttribute("aria-expanded", "false"); b.setAttribute("aria-controls", "mine");
     menu.onclick = (e) => { if (e.target.closest("a")) shut(); }; return [b, menu];

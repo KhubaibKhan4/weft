@@ -30,9 +30,9 @@ public fun WeftAppGate(
             modifier = Modifier.padding(horizontal = 16.dp),
             icon = { GateIcon("download") },
             onDismissRequest = { if (!required) later = true },
-            title = { Text(if (required) "Update required" else "Update available") },
+            title = { Text(update["title"]?.jsonPrimitive?.contentOrNull ?: if (required) "Update required" else "Update available") },
             text = { Text(update.getValue("message").jsonPrimitive.content, Modifier.verticalScroll(rememberScrollState())) },
-            confirmButton = { Button(onClick = { openStore(url) }) { Text("Update now") } },
+            confirmButton = { Button(onClick = { openStore(url) }) { Text(update["button"]?.jsonPrimitive?.contentOrNull ?: "Update now") } },
             dismissButton = if (required) null else ({ TextButton(onClick = { later = true }) { Text("Later") } }),
         )
     } else {

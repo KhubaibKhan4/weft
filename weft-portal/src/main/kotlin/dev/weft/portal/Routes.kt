@@ -46,7 +46,10 @@ public fun Route.weftPortal(portal: Portal) {
     suspend fun joined(ticket: Ticket, account: Account): App {
         val app = portal.edit(ticket.app ?: refuse(400, "This link is not an invitation.")) { a ->
             // An old link must not take rights away.
-            a.copy(members = a.members + (account.email to maxOf(a.members[account.email] ?: Role.Viewer, ticket.role ?: Role.Viewer)))
+            val current = a.members[account.email]
+            val invited = ticket.role ?: Role.Viewer
+            if (current != null && current >= invited) a else
+                a.copy(members = a.members + (account.email to invited), assignments = a.assignments - account.email)
         }
         return app
     }
@@ -176,18 +179,21 @@ public fun Route.weftPortal(portal: Portal) {
     // ---- Apps ----
     read("apps") { call ->
         val me = call.person()
-        buildJsonObject { putJsonArray("apps") { portal.appsOf(me.email).sortedBy { it.name.lowercase() }.forEach { a -> addJsonObject { put("id", a.id); put("name", a.name); put("role", a.members[me.email]?.name); put("people", a.members.size); put("closed", a.closed); putJsonArray("platforms") { a.platforms.forEach { add(it) } } } } } }
+        buildJsonObject { putJsonArray("apps") { portal.appsOf(me.email).sortedBy { it.name.lowercase() }.forEach { a -> addJsonObject { put("id", a.id); put("name", a.name); put("role", a.members[me.email]?.name); put("environment", a.environment); put("people", a.members.size); put("closed", a.closed); putJsonArray("platforms") { a.platforms.forEach { add(it) } } } } } }
     }
     write("apps") { call, body -> buildJsonObject { put("id", portal.create(body.text("name"), call.person(), body.platforms().orEmpty()).id) } }
     read("apps/{app}") { call ->
         val me = call.person(); val a = call.app(me)
         buildJsonObject {
-            put("id", a.id); put("name", a.name); put("key", a.key); put("url", portal.url); put("role", a.members[me.email]?.name); put("closed", a.closed); put("needsApproval", a.needsApproval); put("start", a.start); put("slack", a.slack != null)
+            put("id", a.id); put("name", a.name); put("key", a.key); put("url", portal.url); put("role", a.members[me.email]?.name); put("closed", a.closed); put("environment", a.environment); put("needsApproval", a.needsApproval); put("start", a.start); put("slack", a.slack != null)
             putJsonArray("testers") { if (a.members.getValue(me.email) >= Role.Editor) a.testers.forEach { (name, id) -> addJsonObject { put("name", name); put("id", id) } } }
             putJsonArray("platforms") { a.platforms.forEach { add(it) } }
             putJsonArray("goals") { a.goals.forEach { add(it) } }; putJsonArray("roles") { Role.entries.forEach { add(it.name) } }
             putJsonObject("facts") { a.facts.forEach { (k, v) -> putJsonArray(k) { v.forEach { add(it) } } } }
-            putJsonArray("members") { a.members.forEach { (email, role) -> addJsonObject { put("email", email); val who = accounts.find(email); put("name", who?.name ?: email); if (who != null) { put("title", who.title); if (who.photo > 0) put("photo", photo(who)) }; put("role", role.name) } } }
+            putJsonArray("customRoles") { a.roles.forEach { (name, role) ->
+                addJsonObject { put("name", name); put("level", role.level.name); put("approve", role.approve) }
+            } }
+            putJsonArray("members") { a.members.forEach { (email, role) -> addJsonObject { put("email", email); put("custom", a.assignments[email]); val who = accounts.find(email); put("name", who?.name ?: email); if (who != null) { put("title", who.title); if (who.photo > 0) put("photo", photo(who)) }; put("role", role.name) } } }
         }
     }
     read("apps/{app}/glance") { call ->
@@ -205,7 +211,8 @@ public fun Route.weftPortal(portal: Portal) {
         // Left out means unchanged, since the page never gets to see it.
         val slack = (body["slack"] as? JsonPrimitive)?.contentOrNull?.trim(); if (!slack.isNullOrEmpty() && (!slack.startsWith("https://hooks.slack.com/services/") || slack.length > 300)) refuse(422, "This is not the address of a Slack webhook. It starts with https://hooks.slack.com/services/.")
         val platforms = body.platforms()
-        portal.edit(app.id) { it.copy(platforms = platforms ?: it.platforms, slack = if (slack == null) it.slack else slack.ifEmpty { null }, name = name, facts = facts, needsApproval = body["needsApproval"] == JsonPrimitive(true), start = start) }; DONE
+        val environment = if ("environment" in body) body.environment() else app.environment
+        portal.edit(app.id) { it.copy(environment = environment, platforms = platforms ?: it.platforms, slack = if (slack == null) it.slack else slack.ifEmpty { null }, name = name, facts = facts, needsApproval = body["needsApproval"] == JsonPrimitive(true), start = start) }; DONE
     }
     write("apps/{app}/goals") { call, body ->
         val app = call.app(call.person(), Role.Releaser); val name = body.text("name"); val on = body["on"] == JsonPrimitive(true)
@@ -219,11 +226,53 @@ public fun Route.weftPortal(portal: Portal) {
         if (user.isNotEmpty() && user.length < 6) refuse(422, "This id is too short to belong to only one phone.")
         portal.edit(app.id) { a -> if (user.isNotEmpty() && a.testers.size >= 50) refuse(422, "Use at most 50 testers."); a.copy(testers = if (user.isEmpty()) a.testers - name else a.testers + (name to user)) }; DONE
     }
+    write("apps/{app}/roles") { call, body ->
+        val me = call.person(); val app = call.app(me, Role.Owner)
+        val name = body.text("name").trim()
+        if (name.length !in 1..40 || name.any(Char::isISOControl) || Role.entries.any { it.name.equals(name, true) })
+            refuse(400, "Choose a distinct role name up to 40 characters.")
+        portal.edit(app.id) { a ->
+            if (a.members[me.email] != Role.Owner) refuse(403, "Owner required.")
+            if (body["remove"] == JsonPrimitive(true)) {
+                if (name in a.assignments.values) refuse(409, "Reassign members before deleting this role.")
+                a.copy(roles = a.roles - name)
+            } else {
+                val level = Role.entries.find { it.name == body.text("level") && it in listOf(Role.Viewer, Role.Editor, Role.Releaser) }
+                    ?: refuse(400, "Choose view, edit or release access.")
+                if (a.roles.size >= 30 || a.roles.keys.any { it.equals(name, true) }) refuse(409, "Choose a unique name. Limit 30 roles.")
+                a.copy(roles = a.roles + (name to TeamRole(level, body["approve"] == JsonPrimitive(true))))
+            }
+        }
+        DONE
+    }
+    read("apps/{app}/invites") { call ->
+        val app = call.app(call.person(), Role.Owner)
+        buildJsonObject { putJsonArray("pending") {
+            portal.store.all("ticket").forEach { item ->
+                val t = Json.decodeFromString<Ticket>(item.data)
+                if (t.app == app.id && t.until > portal.clock()) addJsonObject {
+                    put("id", item.id); put("role", t.role?.name); put("by", t.by); put("until", t.until)
+                }
+            }
+        } }
+    }
+    write("apps/{app}/invites/revoke") { call, body ->
+        val app = call.app(call.person(), Role.Owner); val id = body.text("id")
+        val entry = portal.store.get("ticket", id) ?: refuse(404, "Invitation unavailable.")
+        if (Json.decodeFromString<Ticket>(entry.data).app != app.id || !portal.store.delete("ticket", id))
+            refuse(404, "Invitation unavailable.")
+        DONE
+    }
     write("apps/{app}/members") { call, body ->
         val me = call.person(); val email = Accounts.key(body.text("email")); val role = body.text("role").ifEmpty { null }?.let { r -> Role.entries.find { it.name == r } ?: refuse(400, "This role is not known.") }
         // Anyone may leave.
-        val app = if (role == null && email == me.email) call.app(me) else call.app(me, Role.Owner)
-        portal.edit(app.id) { a -> if (email !in a.members) refuse(404, "This person is not in the team."); a.copy(members = if (role == null) a.members - email else a.members + (email to role)) }; DONE
+        val custom = body.text("custom").ifEmpty { null }
+        val app = if (custom == null && role == null && email == me.email) call.app(me) else call.app(me, Role.Owner)
+        portal.edit(app.id) { a -> if (email !in a.members) refuse(404, "This person is not in the team.")
+            if ((custom != null || role != null || email != me.email) && a.members[me.email] != Role.Owner) refuse(403, "Owner required.")
+            val effective = if (custom == null) role else a.roles[custom]?.level ?: refuse(400, "Unknown custom role.")
+            a.copy(members = if (effective == null) a.members - email else a.members + (email to effective),
+                assignments = if (custom == null) a.assignments - email else a.assignments + (email to custom)) }; DONE
     }
     write("apps/{app}/invites") { call, body ->
         val me = call.person(); val app = call.app(me, Role.Owner); val role = Role.entries.find { it.name == body.text("role") } ?: refuse(400, "This role is not known.")
@@ -231,7 +280,7 @@ public fun Route.weftPortal(portal: Portal) {
     }
     write("apps/{app}/key") { call, _ -> val app = call.app(call.person(), Role.Owner); portal.edit(app.id) { it.copy(key = Accounts.secret().take(24)) }; DONE }
     write("apps/{app}/closed") { call, body -> val app = call.app(call.person(), Role.Owner); portal.edit(app.id) { it.copy(closed = body["closed"] == JsonPrimitive(true)) }; DONE }
-    write("apps/{app}/copy") { call, body -> val me = call.person(); buildJsonObject { put("id", portal.copy(call.app(me, Role.Editor), body.text("name"), me).id) } }
+    write("apps/{app}/copy") { call, body -> val me = call.person(); buildJsonObject { put("id", portal.copy(call.app(me, Role.Editor), body.text("name"), me, body.environment()).id) } }
     read("apps/{app}/problems") { call ->
         val app = call.app(call.person())
         buildJsonObject { putJsonArray("problems") { portal.troubles.of(app.id).forEach { t -> addJsonObject {
@@ -242,12 +291,16 @@ public fun Route.weftPortal(portal: Portal) {
     write("apps/{app}/problems/solved") { call, body -> val app = call.app(call.person(), Role.Editor); portal.troubles.solved(app.id, body.text("key")); DONE }
     read("apps/{app}/tokens") { call ->
         val app = call.app(call.person(), Role.Owner)
-        buildJsonObject { putJsonArray("tokens") { accounts.tokens(app.id).forEach { (id, t) -> addJsonObject { put("id", id); put("name", t.name); put("role", t.role.name); put("by", t.by); put("at", t.at); put("used", t.used) } } } }
+        buildJsonObject { putJsonArray("tokens") { accounts.tokens(app.id).forEach { (id, t) -> addJsonObject { put("id", id); put("name", t.name); put("role", t.role.name); put("by", t.by); put("at", t.at); put("used", t.used); put("expires", t.expires); put("uses", t.uses) } } } }
     }
     write("apps/{app}/tokens") { call, body ->
         val me = call.person(); val app = call.app(me, Role.Owner); val name = body.text("name").trim(); if (name.isEmpty() || name.length > 60) refuse(422, "Give the token a name, with at most 60 characters.")
         val role = Role.entries.find { it.name == body.text("role") }?.takeIf { it == Role.Viewer || it == Role.Editor || it == Role.Releaser } ?: refuse(400, "A token can look, edit or release.")
-        buildJsonObject { put("token", accounts.token(Access(app.id, name, role, me.email, portal.clock()))) }
+        val days = if ("days" in body) (body["days"] as? JsonPrimitive)?.intOrNull else 0
+        if (days == null || days !in 0..365) refuse(400, "Choose a lifetime of up to 365 days.")
+        val now = portal.clock()
+        val expires = if (days == 0) 0L else now + days * 86_400_000L
+        buildJsonObject { put("token", accounts.token(Access(app.id, name, role, me.email, now, expires = expires))) }
     }
     write("apps/{app}/tokens/revoke") { call, body -> val app = call.app(call.person(), Role.Owner); accounts.revoke(app.id, body.text("id")); DONE }
     read("apps/{app}/flow") { call -> portal.flow(call.app(call.person())) }
@@ -261,6 +314,10 @@ public fun Route.weftPortal(portal: Portal) {
         val models = try { AiWriter(s.provider, s.model, key, s.address).models() } catch (e: IllegalStateException) { refuse(422, e.message.orEmpty()) }; buildJsonObject { putJsonArray("models") { models.take(300).forEach { add(it) } } }
     }
     read("apps/{app}/payments") { call -> val app = call.app(call.person()); WeftJson.encodeToJsonElement(PaymentSettings.serializer(), portal.payments(app) ?: PaymentSettings()).jsonObject }
+    write("apps/{app}/payments/sandbox") { call, body ->
+        portal.savePayments(call.app(call.person(), Role.Owner), body, sandbox = true)
+        DONE
+    }
     write("apps/{app}/payments", HttpMethod.Put) { call, body -> portal.savePayments(call.app(call.person(), Role.Owner), body); DONE }
     read("apps/{app}/design") { call -> val app = call.app(call.person()); buildJsonObject { portal.design(app)?.let { put("design", Json.encodeToJsonElement(Design.serializer(), it)) } } }
     write("apps/{app}/design", HttpMethod.Put) { call, body -> val me = call.person(); Json.encodeToJsonElement(Design.serializer(), portal.saveDesign(call.app(me, Role.Editor), body, me)).jsonObject }
@@ -271,6 +328,11 @@ public fun Route.weftPortal(portal: Portal) {
     }
     read("apps/{app}/sketches") { call -> portal.sketches(call.app(call.person())) }
     read("apps/{app}/tests") { call -> portal.tests(call.app(call.person())) }
+    read("apps/{app}/connections") { call ->
+        val app = call.app(call.person())
+        val streams = portal.running(app.id).streams.get()
+        buildJsonObject { put("streams", streams) }
+    }
     read("apps/{app}/events") { call ->
         val app = call.app(call.person()); val (days, counts) = portal.events(app.id, (call.request.queryParameters["days"]?.toIntOrNull() ?: 14).coerceIn(1, 90))
         buildJsonObject {
@@ -294,7 +356,7 @@ public fun Route.weftPortal(portal: Portal) {
             }
             val me = accounts.of(call.secret()); val app = portal.app(call.parameters["app"].orEmpty()); val role = me?.let { app?.members?.get(it.email) }
             // The address, not the name, since two people can have the same name.
-            if (role == null) null else portal.dashboard(app!!) to DashboardUser(me.email, role >= Role.Editor && !app.closed, role >= Role.Releaser && !app.closed, role != Role.Viewer && !app.closed)
+            if (role == null) null else portal.dashboard(app!!) to DashboardUser(me.email, role >= Role.Editor && !app.closed, role >= Role.Releaser && !app.closed, (app.assignments[me.email]?.let { app.roles[it]?.approve } ?: (role != Role.Viewer)) && !app.closed)
         }
     }
 
@@ -335,11 +397,15 @@ public fun Route.weftPortal(portal: Portal) {
         get("/live/{id}") { call.forApp { app ->
             val id = call.parameters["id"].orEmpty(); val user = call.user(); val facts = portal.facts(app, call.request.headers["Weft-Facts"])
             if (portal.current(app, id, user, facts) == null) return@forApp call.respondText("There is no such screen.", status = HttpStatusCode.NotFound)
+            val streams = portal.running(app.id).streams
             val patches = portal.changes(app, id, user, call.request.queryParameters["revision"]?.toLongOrNull() ?: 0, facts)
             call.response.headers.append("X-Accel-Buffering", "no")
             call.respondBytesWriter(ContentType.Text.EventStream) {
                 // The empty lines tell both ends that the other is still there.
-                merge(patches.map { "data: ${it.encode()}\n\n" }, flow { while (true) { emit(":\n\n"); delay(20.seconds) } }).collect { writeStringUtf8(it); flush() }
+                streams.incrementAndGet()
+                try {
+                    merge(patches.map { "data: ${it.encode()}\n\n" }, flow { while (true) { emit(":\n\n"); delay(20.seconds) } }).collect { writeStringUtf8(it); flush() }
+                } finally { streams.decrementAndGet() }
             }
         } }
         post("/events") { call.forApp { app ->
@@ -420,6 +486,9 @@ private fun imageType(b: ByteArray): ContentType? {
 private val PLATFORMS = listOf("android", "ios", "desktop", "web")
 /** Null if the request says nothing about them. */
 private fun JsonObject.platforms(): List<String>? = (this["platforms"] as? JsonArray)?.let { a -> val named = a.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }; if (named.any { it !in PLATFORMS }) refuse(422, "Choose from Android, iOS, Desktop and Web."); PLATFORMS.filter { it in named } }
+private fun JsonObject.environment(): String = text("environment").also {
+    if (it !in setOf("", "Development", "Staging", "Production")) refuse(422, "Unknown environment.")
+}
 internal fun JsonObject.text(name: String) = (this[name] as? JsonPrimitive)?.contentOrNull.orEmpty()
 private suspend fun ApplicationCall.body(most: Long): JsonObject {
     val bytes = receiveChannel().readRemaining(most + 1).readByteArray(); if (bytes.size > most) refuse(413, "This is too large.")

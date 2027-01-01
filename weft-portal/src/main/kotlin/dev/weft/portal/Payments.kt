@@ -9,7 +9,7 @@ private val ID = Regex("[A-Za-z0-9][A-Za-z0-9._:-]{0,199}"); private val SERVICE
 internal suspend fun Portal.payments(app: App): PaymentSettings? = store.get("payments", app.id)?.let { WeftJson.decodeFromString(PaymentSettings.serializer(), it.data) }
 
 /** Every copy of the app gets these, so nothing secret may be in them. */
-internal suspend fun Portal.savePayments(app: App, body: JsonObject): PaymentSettings {
+internal suspend fun Portal.savePayments(app: App, body: JsonObject, sandbox: Boolean = false): PaymentSettings {
     val next = try { WeftJson.decodeFromJsonElement(PaymentSettings.serializer(), body) } catch (_: IllegalArgumentException) { refuse(422, "These are not payment settings.") }
     val secret = Regex("\\b(sk|rk|whsec)_"); if (secret.containsMatchIn(body.toString())) refuse(422, "This is a secret key. It must never be in an app. Use the public one, and make a new secret key if this one was shared.")
     for ((platform, service) in next.use) {
@@ -24,6 +24,13 @@ internal suspend fun Portal.savePayments(app: App, body: JsonObject): PaymentSet
         if (link.url.length > 500 || try { URI(link.url).run { scheme != "https" || host == null || userInfo != null } } catch (_: java.net.URISyntaxException) { true }) refuse(422, "${p.id} needs the address of its payment page, such as https://buy.stripe.com/...")
     }
     if (next.stripe.map { it.product.id }.distinct().size < next.stripe.size) refuse(422, "Two products have the same id."); if ("Stripe" in next.use.values && next.stripe.isEmpty()) refuse(422, "Add a payment link for Stripe.")
+    if (sandbox) {
+        if (next.use.isEmpty()) refuse(422, "Select a payment provider first.")
+        if (next.use.values.any { it != "Stripe" } && next.products.isEmpty()) refuse(422, "Add a test product.")
+        if (next.revenueCat.values.any { !it.startsWith("test_") }) refuse(422, "Use RevenueCat test keys only.")
+        if (next.stripe.any { !it.url.startsWith("https://buy.stripe.com/test_") }) refuse(422, "Use Stripe test links only.")
+        return next
+    }
     repeat(5) { if (store.put("payments", app.id, store.get("payments", app.id)?.version ?: 0, WeftJson.encodeToString(PaymentSettings.serializer(), next))) return next }
     refuse(409, "Someone else is changing this. Try again.")
 }
