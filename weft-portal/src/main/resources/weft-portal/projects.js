@@ -64,8 +64,14 @@ const weftProjects = ({ make, draw, charts, icon, sign, input, choose, field, te
     const pins = new Set(keep("pins") ?? []), hour = new Date().getHours(), hello = `Good ${hour < 5 ? "evening" : hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening"}, ${me.name.split(/\s+/)[0]}`;
     const grid = make("div", { className: "projects" }), none = make("p", { className: "soft none", textContent: "No project matches.", hidden: true }), totals = make("div", { className: "totals" }); none.setAttribute("role", "status");
     const q = input({ type: "search", placeholder: "Find a project" }), sort = choose([["changed", "Last changed"], ["opened", "Most opened"], ["name", "Name"]], keep("projects.sort") ?? "changed"), views = [["grid", "Cards", "overview"], ["list", "List", "activity"]]; q.setAttribute("aria-label", "Find a project"); sort.setAttribute("aria-label", "Sort by"); let only = false, view = keep("projects.view") ?? "grid";
+    const used = apps.filter(a => a.role === "Owner" && !a.closed).length;
+    const full = me.projectLimit != null && used >= me.projectLimit;
+    const usage = make("a", { href:"#/account/billing", textContent: me.projectLimit ?
+      me.plan + " · " + used + " of " + me.projectLimit + " open projects owned" : "Check billing" });
+    const create = () => { if (full) location.hash = "#/account/billing"; else begin(); };
+    const createLabel = full ? "Review plan" : "New project";
     const tiles = apps.map((a) => tile(a, pins, () => { keep("pins", [...pins]); order(); }));
-    const add = make("button", { type: "button", className: "project add", onclick: () => begin() }, make("span", { className: "cross" }, icon("plus")), make("b", { textContent: "New project" }), make("span", { className: "soft", textContent: "Empty, or with a first screen" }));
+    const add = make("button", { type: "button", className: "project add", onclick: create }, make("span", { className: "cross" }, icon("plus")), make("b", { textContent: createLabel }), make("span", { className: "soft", textContent: full ? "Project limit reached" : "Empty, or with a first screen" }));
     const look = make("button", { type: "button", className: "need", hidden: true, onclick: () => { only = !only; look.setAttribute("aria-pressed", only); order(); } }); look.setAttribute("aria-pressed", "false");
     /** Puts the cards in order. Those that move glide to their new place. */
     function order() {
@@ -85,7 +91,7 @@ const weftProjects = ({ make, draw, charts, icon, sign, input, choose, field, te
       totals.replaceChildren(total(all(week), "opened in 7 days"), total(all((g) => g.live), "live screens"), total(all((g) => g.drafts), "drafts waiting"), total(all((g) => g.tests), "A/B tests running")); look.hidden = !need; look.textContent = `${need} ${need === 1 ? "needs" : "need"} a look`;
     });
     order();
-    return [make("section", { className: "hello" }, threads(), make("div", {}, make("h1", { textContent: "Your projects" }), make("p", { className: "soft", textContent: `${hello}. Each project is one app, with its own screens, team and numbers.` }), totals), make("button", { className: "primary", type: "button", onclick: () => begin() }, icon("plus"), "New project")),
+    return [make("section", { className: "hello" }, threads(), make("div", {}, make("h1", { textContent: "Your projects" }), make("p", { className: "soft", textContent: `${hello}. Each project is one app, with its own screens, team and numbers.` }), usage, totals), make("button", { className: "primary", type: "button", onclick: create }, icon(full ? "payments" : "plus"), createLabel)),
       apps.length > 1 && make("div", { className: "sift" }, q, look, make("span", { className: "grow" }), sort, pick), grid, none].filter(Boolean);
   }
   return { page, begin };

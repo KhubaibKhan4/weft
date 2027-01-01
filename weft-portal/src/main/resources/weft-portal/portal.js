@@ -699,7 +699,100 @@
     const side = Math.min(img.width, img.height), c = make("canvas", { width: 256, height: 256 }), g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, 256, 256); g.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 256, 256);
     const b = await new Promise((done) => c.toBlob(done, "image/jpeg", .86)), all = new Uint8Array(await b.arrayBuffer()); let t = ""; for (const x of all) t += String.fromCharCode(x); return btoa(t);
   }
-  const SELF = [["profile", "Profile", "preferences"], ["security", "Password and sign-in", "lock"], ["devices", "Devices", "devices"], ["people", "Everyone", "team"]], selves = () => SELF.filter(([id]) => id !== "people" || me.admin);
+  addEventListener("pageshow",e => {
+    if (e.persisted && /^#\/(pricing|account\/billing)/.test(location.hash)) open();
+  });
+  function planName(plan) {
+    return plan === "Unknown" ? "Plan unavailable" : plan + " plan";
+  }
+  function pricingThreads() {
+    const strands = Array.from({length:52}, (_,i) => {
+      const t = i / 51;
+      return draw("path",{fill:"none",stroke:i < 36 ? "#72efba" : "#def99a",
+        opacity:.28 + .48*t, "stroke-width":1.2,
+        d:["M",-10,35+240*t,"C",155,420-420*t,290,40+455*t,540,365+45*t].join(" ")});
+    });
+    return draw("svg",{class:"pricing-threads",viewBox:"0 0 540 400",preserveAspectRatio:"none","aria-hidden":"true"},...strands);
+  }
+  function planMark(name) {
+    const colors = {Free:["#77e7bd","#138661"],Pro:["#dafa8f","#6ecd9a"],Team:["#c7bcff","#7763cb"]};
+    const [top,base] = colors[name];
+    const layers = {Free:1,Pro:2,Team:3}[name];
+    return draw("svg",{viewBox:"0 0 64 64","aria-hidden":"true",class:"plan-mark"},
+      ...Array.from({length:layers},(_,i)=>draw("g",{transform:"translate(0 "+((layers-1)*6-i*12)+")"},
+        draw("path",{d:"M3 29 L32 15 61 29 V35 L32 50 3 35Z",fill:base}),
+        draw("path",{d:"M3 29 L32 14 61 29 32 44Z",fill:top}),
+        draw("path",{d:"M32 44V50L61 35V29Z",fill:"#002530",opacity:.25}),
+        draw("path",{d:"M15 29L32 20 49 29 32 38Z",fill:"none",stroke:base,"stroke-width":1.3}))));
+  }
+  async function showPlans(account = false) {
+    const mine = round;
+    let info;
+    try { info = await ask("GET", "billing" + (account ? "?refresh=1" : "")); }
+    catch (e) {
+      if (mine === round) show(card(make("h2",{},"Billing unavailable"),text(e.message),button("Try again",()=>showPlans(account))));
+      return;
+    }
+    if (mine !== round) return;
+    const current = info.plans.find(p => p.name === info.plan);
+    if (me) {
+      me.plan = info.plan;
+      document.querySelectorAll(".plan-label").forEach(e => e.textContent = planName(info.plan));
+    }
+    const manage = async () => {
+      const {url} = await ask("POST","billing/manage",{});
+      if (mine === round) location.assign(url);
+    };
+    const subscribe = async plan => {
+      const {url} = await ask("POST","billing/checkout",{plan});
+      if (mine === round) location.assign(url);
+    };
+    const sign = plan => make("a",{className:"side-cta",href: plan.price ? "#/pricing/" + plan.name : (opened ? "#/sign-up" : "#/sign-in"),
+      textContent:plan.price ? "Sign in to choose " + plan.name : (opened ? "Start free" : "Sign in")});
+    function action(plan) {
+      if (plan === current) return make("span",{className:"selected-tier",textContent:"Current plan"});
+      if (!plan.price && !me) return sign(plan);
+      if (!info.enabled) return button("Explore " + plan.name,()=>dialog(planName(plan.name),"",null,
+        text("$" + plan.price + " USD per month for up to " + plan.limit + " open projects."),
+        text("Only projects you own count. Closing one frees up a slot."),
+        text("Checkout is unavailable on this server.")));
+      if (!me) return sign(plan);
+      if (info.linked && info.status !== "free") return button("Manage subscription",manage);
+      if (!plan.price) return null;
+      return button("Choose " + plan.name,()=>subscribe(plan.name),plan.name === "Pro" ? "primary" : "");
+    }
+    const audience = {Free:"Build your first app.",Pro:"Run several apps side by side.",Team:"Manage a portfolio of apps."};
+    const grid = make("div",{className:"plans-grid"}, info.plans.map(p =>
+      make("article",{className:"plan-card" + (p.name === "Pro" ? " featured-plan" : "")},
+        make("div",{className:"plan-title"},planMark(p.name),make("h2",{},p.name)),
+        text(audience[p.name],"soft"),
+        make("div",{className:"plan-price"},make("strong",{},"$" + p.price)," / month"),
+        make("b",{},p.limit + " open project" + (p.limit === 1 ? "" : "s")),
+        action(p))));
+    const included = make("div",{className:"plan-includes"},make("strong",{},"Every plan includes"),
+      ...["Visual editor","Starter kits","Live QR preview","Releases","Analytics"].map(label=>make("span",{},label)));
+    const usage = current && card(
+      make("div",{className:"row"}, make("h2",{className:"grow"},planName(current.name)),
+        info.linked && button("Manage billing",manage)),
+      text(info.used + " of " + current.limit + " open projects owned"),
+      make("progress",{max:current.limit,value:Math.min(info.used,current.limit),ariaLabel:"Open project usage"}),
+      info.used >= current.limit && text("Close a project or upgrade before opening another. Existing projects remain accessible.","soft"),
+      info.status === "demo" && text("Demo account · No charges","soft"),
+      info.ending && text("Cancellation scheduled. Your plan stays active until the billing period ends."),
+      info.status && !["demo","free","active"].includes(info.status) && text("Subscription status · " + info.status.replaceAll("_"," ") + ". Check billing for details.","bad"),
+      account && location.hash.endsWith("/return") && current.price === 0 && text("No active paid subscription confirmed yet. Refresh after Stripe processes your payment.","soft"),
+      account && button("Refresh status",()=>showPlans(true),"link"));
+    const terms = text("Prices in USD per account. Paid plans renew monthly until cancelled. Manage or cancel through Stripe. Only open projects you own count toward the limit.","soft plan-terms");
+    const content = make("div",{className:"plans-content"},usage,grid,included,terms);
+    if (account) return show(head("Billing","Your plan and project usage"),content);
+    show(make("section",{className:"band pricing-hero"},pricingThreads(),pricingThreads(),
+        make("div",{className:"inner"},make("strong",{},"Pricing"),
+          make("h1",{},"Start free. ",make("em",{},"Grow with Weft.")),
+          text("Every plan has the same tools. Choose how many projects you need."))),
+      make("section",{className:"band pricing-body"},make("div",{className:"inner"},content)),site().foot());
+    $("page").classList.add("site");
+  }
+  const SELF = [["profile", "Profile", "preferences"], ["billing","Billing","payments"], ["security", "Password and sign-in", "lock"], ["devices", "Devices", "devices"], ["people", "Everyone", "team"]], selves = () => SELF.filter(([id]) => id !== "people" || me.admin);
   const selfAt = (id) => "#/account" + (id === "profile" ? "" : "/" + id);
   /** The menu of the account, with the way back to where the person came from. */
   function selfside(now) {
@@ -714,6 +807,7 @@
   async function showAccount(wish) {
     const now = selves().find(([id]) => id === wish)?.[0] ?? "profile", mine = round; selfside(now); document.title = `${SELF.find(([id]) => id === now)[1]} · Your account · Weft`;
     try { localStorage.setItem("weft.panel." + me.email, now); } catch {}
+    if (now === "billing") return showPlans(true);
     const showAccount = () => open(), all = now === "people" ? (await ask("GET", "accounts")).accounts : null, { devices } = now === "devices" ? await ask("GET", "me/devices") : { devices: [] }; if (mine !== round) return;
     const myName = input({ value: me.name, required: true, maxLength: 80, autocomplete: "name" }), myTitle = input({ value: me.title ?? "", maxLength: 80, placeholder: "Designer", autocomplete: "organization-title" }), kept = make("span", { className: "good" }), file = make("input", { type: "file", accept: "image/png,image/jpeg,image/webp", hidden: true }); kept.setAttribute("role", "status");
     const again = () => open();
@@ -749,7 +843,7 @@
     ["Deliver", [["config", "Remote config", "config"], ["updates", "In-app updates", "updates"], ["payments", "Payments", showPayments]]],
     ["Project", [["team", "Team", showTeam], ["activity", "Activity", "activity"], ["inbox", "Notifications", "messages"], ["ai", "AI and tools", showAi], ["api", "API access", showTokens], ["settings", "Settings", showSettings], ["preferences", "Preferences", "settings"]]]];
   const PAGES = MENU.flatMap(([, pages]) => pages), SITE = { home: "", features: "Features", start: "Get started", platforms: "Platforms", questions: "Questions" }, DOORS = ["sign-in", "sign-up", "forgot"];
-  const OPEN = { templates: ["Templates", showTemplates], components: ["Components", showComponents], docs: ["Docs", showDocs], changelog: ["Changelog", showChangelog] }, LINKS = [["features", "Features"], ["platforms", "Platforms"], ["templates", "Templates"], ["components", "Components"], ["docs", "Docs"], ["changelog", "Changelog"]];
+  const OPEN = { pricing: ["Pricing", () => showPlans()], templates: ["Templates", showTemplates], components: ["Components", showComponents], docs: ["Docs", showDocs], changelog: ["Changelog", showChangelog] }, LINKS = [["features", "Features"], ["pricing","Pricing"], ["platforms", "Platforms"], ["templates", "Templates"], ["components", "Components"], ["docs", "Docs"], ["changelog", "Changelog"]];
   let opened = false;
   async function list() { ({ apps } = await ask("GET", "apps")); $("switch").replaceChildren(...apps.map((a) => new Option(a.environment ? a.name + " · " + a.environment : a.name, a.id)), new Option("All projects", "")); if (app) $("switch").value = app.id; }
   $("switch").onchange = () => { location.hash = $("switch").value ? `#/apps/${at($("switch").value)}` : "#/"; };
@@ -815,7 +909,9 @@
     const menu = make("div", { id: "mine", hidden: true }, make("div", { className: "who" }, make("b", { textContent: me.name }), make("div", { className: "soft", textContent: me.email })), make("a", { href: "#/", textContent: "Your projects" }), make("a", { href: selves().some(([id]) => id === panel) ? selfAt(panel) : "#/account", textContent: "Your account" }), make("a", { href: "#/docs", textContent: "Docs" }),
       button("Sign out", async () => { await ask("POST", "sign-out"); $("frame").removeAttribute("src"); app = null; await inside(); }));
     const b = make("button", { id: "me", type: "button", title: me.name, onclick: () => { menu.hidden = !menu.hidden; b.setAttribute("aria-expanded", !menu.hidden); } }, sign(me.name, "", me.photo)); b.setAttribute("aria-label", `${me.name}, your menu`); b.setAttribute("aria-expanded", "false"); b.setAttribute("aria-controls", "mine");
-    menu.onclick = (e) => { if (e.target.closest("a")) shut(); }; return [b, menu];
+    const billing = make("a",{className:"plan-label",href:"#/account/billing",textContent:planName(me.plan)});
+    menu.insertBefore(make("a",{href:"#/account/billing"}, "Billing · ",make("span",{className:"plan-label",textContent:planName(me.plan)})),menu.children[1]);
+    menu.onclick = (e) => { if (e.target.closest("a")) shut(); }; return [billing,b, menu];
   }
   const shut = (back) => { const menu = $("mine"); if (!menu || menu.hidden) return; menu.hidden = true; $("me").setAttribute("aria-expanded", "false"); if (back) $("me").focus(); };
   addEventListener("pointerdown", (e) => { if (!e.target.closest?.("#who")) shut(); }); addEventListener("keydown", (e) => { if (e.key === "Escape") shut(true); }); addEventListener("blur", () => shut());
@@ -833,6 +929,7 @@
       if (kind === "link") return await link(name, me, state.signUp);
       if (state.setup) { const code = input({ required: true, placeholder: "XXXX-XXXX-XXXX-XXXX" }); return newAccount("setup", "Set up this portal", "Make the first account. The server printed a code when it started, which shows that this is your server.", { code }, "#/", field("Code", code)); }
       if (Object.hasOwn(SITE, kind) || !me && !kind) { show(...site()[kind || "home"]()); $("page").classList.add("site"); arrive($("page")); if (SITE[kind]) document.title = `${SITE[kind]} · Weft`; return; }
+      if (!me && kind === "pricing" && ["Pro","Team"].includes(name)) return signIn(state.signUp,"#/pricing");
       if (Object.hasOwn(OPEN, kind)) { document.title = `${OPEN[kind][0]} · Weft`; return await OPEN[kind][1](name, location.hash.split("/")[3] && decodeURIComponent(location.hash.split("/")[3])); }
       if (kind === "github") return show(card(text("GitHub sign-in could not finish. Sign in first and link GitHub under Password and sign-in."),make("a",{href:me ? "#/account/security" : "#/sign-in",textContent:"Continue"})));
       if (kind === "google") { if (me) return show(card(make("h1", { textContent: "Google" }), text(GOOGLE[name] ?? GOOGLE.failed), make("a", { href: "#/account/security", textContent: "Your account" }))); signIn(state.signUp); const why = text(GOOGLE[name] ?? GOOGLE.failed, "bad"); why.setAttribute("role", "alert"); $("page").querySelector("h1").after(why); return; }

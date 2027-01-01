@@ -120,3 +120,4 @@ jobs:
           done
           node weft-portal/src/test/browser/phone.cjs
           node weft-portal/src/test/browser/kits.cjs
+          node weft-portal/src/test/browser/billing.cjs

@@ -57,10 +57,35 @@ public fun Route.weftPortal(portal: Portal) {
     // ---- Accounts ----
     read("me") { call ->
         val me = accounts.of(call.secret())
+        val plan = me?.let { try { portal.subscription(it.email).plan } catch (_: Refused) { "Unknown" } }
         buildJsonObject {
             put("setup", me == null && portal.needsSetup()); put("signUp", portal.openSignUp); put("github", portal.github != null); put("google", portal.google != null); put("mail", portal.mail != null)
-            if (me != null) putJsonObject("me") { put("name", me.name); put("email", me.email); put("admin", me.admin); put("password", me.chosen); put("github", me.github != null); put("google", me.google != null); put("title", me.title); put("unconfirmed", portal.mail != null && !me.confirmed); if (me.photo > 0) put("photo", photo(me)) }
+            if (me != null) putJsonObject("me") { put("plan",plan); if (plan != null && plan != "Unknown") put("projectLimit",planLimit(plan)); put("name", me.name); put("email", me.email); put("admin", me.admin); put("password", me.chosen); put("github", me.github != null); put("google", me.google != null); put("title", me.title); put("unconfirmed", portal.mail != null && !me.confirmed); if (me.photo > 0) put("photo", photo(me)) }
         }
+    }
+    read("billing") { call ->
+        val me = accounts.of(call.secret())
+        val status = me?.let { portal.subscription(it.email,call.request.queryParameters["refresh"] == "1") }
+        buildJsonObject {
+            put("enabled",portal.billing != null)
+            put("plan",status?.plan); put("status",status?.state)
+            put("linked",status?.linked == true); put("ending",status?.ending == true)
+            if (me != null) put("used",portal.appsOf(me.email).count { !it.closed && it.members[me.email] == Role.Owner })
+            putJsonArray("plans") { for ((tier,price) in listOf("Free" to 0,"Pro" to 19,"Team" to 49)) addJsonObject {
+                put("name",tier); put("price",price); put("limit",planLimit(tier))
+            } }
+        }
+    }
+    write("billing/checkout") { call,body ->
+        val me = call.person()
+        if (portal.mail != null && !me.confirmed) refuse(403,"Confirm your email before checkout.")
+        val stripe = portal.billing ?: refuse(503,"Checkout is not configured.")
+        buildJsonObject { put("url",stripe.checkout(portal,me,body.text("plan"))) }
+    }
+    write("billing/manage") { call,_ ->
+        val me = call.person()
+        val stripe = portal.billing ?: refuse(503,"Billing is not configured.")
+        buildJsonObject { put("url",stripe.manage(portal,me.email)) }
     }
     write("setup") { call, body ->
         if (!portal.needsSetup()) refuse(409, "The portal is already set up. Sign in instead.")

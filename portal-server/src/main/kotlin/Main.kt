@@ -38,6 +38,10 @@ fun main(): Unit = runBlocking {
         google = setting("GOOGLE_CLIENT_ID")?.let { GoogleSignIn(it, setting("GOOGLE_CLIENT_SECRET") ?: error("GOOGLE_CLIENT_SECRET is missing")) },
         secret = setting("PORTAL_SECRET") ?: if (database == null) Portal.newCode() + Portal.newCode() + Portal.newCode() + Portal.newCode() else null,
         mail = setting("SMTP_HOST")?.let { SmtpMail(it, setting("SMTP_PORT")?.toInt() ?: 587, setting("SMTP_USER"), setting("SMTP_PASSWORD"), setting("MAIL_FROM") ?: error("MAIL_FROM is missing")) })
+    setting("WEFT_STRIPE_SECRET_KEY")?.let { key ->
+        require(url.startsWith("https://") || key.startsWith("sk_test_")) { "Live billing needs an HTTPS portal." }
+        portal.billing = StripeBilling(key,requireNotNull(setting("WEFT_STRIPE_PRO_PRICE")),requireNotNull(setting("WEFT_STRIPE_TEAM_PRICE")))
+    }
     setting("GITHUB_CLIENT_ID")?.let { portal.github = GitHubSignIn(it, requireNotNull(setting("GITHUB_CLIENT_SECRET"))) }
     setting("RELEASE_WEBHOOK_URL")?.let { endpoint ->
         val token = requireNotNull(setting("RELEASE_WEBHOOK_TOKEN"))
