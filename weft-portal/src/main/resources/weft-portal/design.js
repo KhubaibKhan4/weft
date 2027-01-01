@@ -24,6 +24,19 @@ const weftDesign = (make) => {
   const corners = (r) => ({ small: Math.round(r * 0.5), medium: r, large: Math.round(r * 1.6) }), gaps = (g) => ({ small: Math.round(g * 0.5), medium: g, large: g * 2 });
   const make1 = (name, seed, r, g = 12, fontScale = 1) => ({ name, seed, theme: { ...from(seed), radius: corners(r), spacing: gaps(g), fontScale } });
   const ready = [make1("Fern", "#0B6E4F", 14), make1("Harbor", "#1F5F9E", 10), make1("Clay", "#A33B20", 18), make1("Plum", "#7A2F8D", 22), make1("Ink", "#33415C", 4, 10), make1("Marigold", "#8A5300", 16), make1("Rose", "#C2255C", 26), make1("Lagoon", "#0F6B78", 12)];
+  // Twelve hue families, each with nine combinations of density, contrast and type.
+  const families = ["Berry","Ember","Honey","Citrus","Moss","Forest","Jade","Ocean","Cobalt","Iris","Orchid","Mulberry"];
+  const profiles = [
+    ["Ledger",4,8,.95,.46,.09], ["Paper",6,14,1.1,.42,.06], ["Grid",8,10,1,.51,.12],
+    ["Studio",12,12,1,.49,.16], ["Calm",14,16,1.05,.47,.075], ["Canvas",16,14,1.1,.53,.14],
+    ["Bloom",20,12,1,.48,.19], ["Cloud",24,16,1.15,.44,.10], ["Play",28,14,1.05,.52,.20]
+  ];
+  ready.forEach(r=>r.family="Originals");
+  families.forEach((family,i)=>{
+    for (const [profile,r,g,scale,l,c] of profiles)
+      ready.push({...make1(family+" "+profile,color(l,c,5+i*30),r,g,scale),family});
+  });
+
 
   // ---- Reading files ----
   const camel = (path) => { const words = path.join(" ").replace(/[^A-Za-z0-9]+/g, " ").trim().split(" ").filter((w, i, all) => w && !(i && /^(default|color|colors|value)$/i.test(w) && all.length > 1)); return words.map((w, i) => (i ? w[0].toUpperCase() + w.slice(1) : w[0].toLowerCase() + w.slice(1))).join("").replace(/^[0-9]+/, ""); };

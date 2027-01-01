@@ -160,7 +160,7 @@
   }
   for (const b of document.querySelectorAll("button[data-device]")) b.onclick = () => {
     for (const other of document.querySelectorAll("button[data-device]")) other.setAttribute("aria-pressed", other === b);
-    $("device").dataset.device = b.dataset.device; weft?.statusBar(b.dataset.device === "phone" && !bare);
+    $("device").dataset.device = b.dataset.device; weft?.statusBar(["phone","android"].includes(b.dataset.device) && !bare);
   };
   // Compose measures its container only when the window changes size, and stretches the picture otherwise.
   new ResizeObserver(() => dispatchEvent(new Event("resize"))).observe($("preview"));
@@ -633,7 +633,7 @@
       b.append(img, name); b.onclick = () => choose(name);
       return b;
     }));
-    $("live").disabled = false; api.statusBar(!bare);
+    $("live").disabled = false; api.statusBar(["phone","android"].includes($("device").dataset.device) && !bare);
     if (matchMedia("(prefers-color-scheme: dark)").matches) setDark(true);
     restart();
     if (embedded) return parent.postMessage({ weft: "ready" }, location.origin);

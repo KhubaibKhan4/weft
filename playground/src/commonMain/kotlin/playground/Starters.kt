@@ -32,6 +32,12 @@ val starters: Map<String, Starter> = buildMap {
     add("spacer", "Content", "Space") { spacer(24) }
 
     add("column", "Layout", "Column") { column(spacing = 12) { modifier("fillWidth" to true); text("First"); text("Second") } }
+    add("lazyColumn", "Layout", "Lazy Column") {
+        lazyColumn(spacing = 8) {
+            modifier("fillWidth" to true, "height" to 280)
+            repeat(10) { i -> node("listItem", "title" to "Item ${i + 1}", "subtitle" to "Scroll for more") }
+        }
+    }
     add("row", "Layout", "Row") { row(spacing = 12) { text("Left"); text("Right") } }
     add("card", "Layout", "Card") { card(spacing = 8) { modifier("fillWidth" to true); text("Card title", "titleMedium"); text("Card text") } }
     add("box", "Layout", "Box") { box("center") { modifier("fillWidth" to true, "height" to 120, "radius" to 16, "background" to "secondaryContainer"); text("On top") } }

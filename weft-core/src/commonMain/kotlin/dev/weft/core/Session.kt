@@ -537,7 +537,7 @@ public class WeftSession(
                 if (config.clock() - (kept["at"].asNumber() ?: 0.0) < source.cacheMs) return status(false, null, true)
             }
             status(true, null, hadData)
-            val result = request(request, retries = 2)
+            val result = request(request, retries = if (request.method.equals("GET", ignoreCase = true)) 2 else 0)
             status(false, null, true)
             write(StatePath.parse(source.into ?: name), result, null)
             if (slot != null && redact(result) == result) config.storage.write(slot, mapOf("asked" to asked, "at" to config.clock().toDouble(), "value" to result).toJson().toString())

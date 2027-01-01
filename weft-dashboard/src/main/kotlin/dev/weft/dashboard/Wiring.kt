@@ -151,7 +151,20 @@ internal object Wiring {
                     "validation", "api" -> buildJsonArray {
                         addJsonObject {
                             put("do", if (mode == "validation") "validate" else "request")
-                            if (mode == "api") putJsonObject("args") { put("method","GET"); put("url",address(step.text("url"))) }
+                            if (mode == "api") putJsonObject("args") {
+                                val name = step.text("copySource")
+                                val source = if (name.isEmpty()) step else document.node("sources")?.node(name)
+                                    ?: refuse(422, "Select an existing request.")
+                                val method = if (name.isEmpty()) "GET" else source.text("method").ifEmpty { "GET" }
+                                if (method != "GET" && (method !in METHODS || part.type !in BUTTONS))
+                                    refuse(422, "Choose a button to trigger a write.")
+                                put("method", method)
+                                put("url", address(source.text("url")))
+                                if (name.isNotEmpty()) {
+                                    source["headers"]?.let { put("headers", it) }
+                                    if (method != "GET") source["body"]?.let { put("body", it) }
+                                }
+                            }
                             val path = step.text("field")
                             put("then", if (mode == "api" && path.isNotBlank()) branch("result.$path") else JsonArray(listOf(yes)))
                             putJsonArray("catch") { add(otherwise()) }
