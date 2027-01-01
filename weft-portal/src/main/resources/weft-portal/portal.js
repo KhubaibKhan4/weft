@@ -169,13 +169,29 @@
         text("Open Settings and copy the PortalClient snippet into your shared module. Route by screen ID, starting at home. Connect " + k.bindings + " before release."),
         text("Use On a phone to preview drafts. Release destinations before home.", "soft"));
     }
-    return make("section",{className:"band",id:"starter-kits"},make("div",{className:"inner"},
-      make("h2",{textContent:"App starter kits"}),text("Start with a complete journey in a new project.", "soft"),
-      make("div",{className:"kit-grid"},weftKits().map(k => {
+    const kits = weftKits(), grid = make("div",{className:"kit-grid"});
+    const search = input({type:"search",placeholder:"Search apps, screens or services",ariaLabel:"Search starter kits"});
+    const category = choose([["","All categories"],...Array.from(new Set(kits.map(k=>k.category))).sort().map(c=>[c,c])]);
+    category.setAttribute("aria-label","Starter category");
+    const count = make("span",{role:"status",className:"soft"});
+    let limit = 12;
+    const more = button("Show more kits",()=>{limit+=12; render();});
+    function render() {
+      const matches = kits.filter(k=>(!category.value || k.category===category.value) &&
+        [k.name,k.category,k.item,...k.steps].join(" ").toLowerCase().includes(search.value.trim().toLowerCase()));
+      count.textContent = matches.length ? Math.min(matches.length,limit)+" of "+matches.length+" kits" : "No matches. Try another search or category.";
+      more.hidden = matches.length<=limit;
+      grid.replaceChildren(...matches.slice(0,limit).map(k=>{
         const sample = make("div",{className:"kit-sample"},make("small",{textContent:k.category}),make("strong",{textContent:k.item}),make("span",{textContent:k.value}));
         sample.style.setProperty("--kit",k.light); sample.style.setProperty("--night",k.dark);
         return make("article",{},sample,make("h3",{textContent:k.name}),text(k.steps.join(" → "), "soft"),button("Explore " + k.name,()=>install(k),"primary"));
-      }))));
+      }));
+    }
+    search.oninput = category.onchange = ()=>{limit=12; render();};
+    render();
+    return make("section",{className:"band",id:"starter-kits"},make("div",{className:"inner"},
+      make("h2",{textContent:"App starter kits"}),text(kits.length+" apps with four connected screens each. Start with editable sample data.", "soft"),
+      make("div",{className:"kit-tools"},search,category,count),grid,more));
   }
   const showTemplates = (id) => { const [hero,...rest] = site().templates(templates, (t) => run(() => useTemplate(t)), showTemplate); show(hero, marketplace(), ...rest); $("page").classList.add("site"); arrive($("page")); const t = templates.all.find((x) => x.id === id); if (t) showTemplate(t); };
   /** What people call a component elsewhere. */
@@ -341,6 +357,7 @@
       const s = known.get(picked), step = (from, id, there = true) => make(there ? "button" : "div", { className: "step" + (there ? "" : " bad"), ...(there ? { type: "button", onclick: () => { picked = id; redraw(); } } : {}) }, icon(there ? "screens" : "problems"), make("span", {}, make("b", { textContent: id }), make("span", { className: "soft", textContent: there ? from : `${from} · does not exist` })), there && icon("next"));
       side.replaceChildren(make("div", { className: "about-screen" }, make("span", { className: "tile" }, icon("screens")), make("div", {}, make("h2", { textContent: picked }), make("span", { className: "soft", textContent: s.released ? `${s.opened.toLocaleString("en")} opened in 7 days` : "Not released yet" }))),
         make("div", { className: "row acts" }, make("a", { className: "side-cta", href: `#/apps/${at(app.id)}/screens/${at(picked)}`, textContent: may("Editor") ? "Edit this screen" : "Look at this screen" }), may("Editor") && button("Connect a button", () => connect(picked, f.screens.map((s) => s.id)), "primary")),
+        may("Editor") && button("Add data block", () => dataBlock(picked)),
         may("Editor") && button("Add or replace a rule", () => flowRule(picked, [...known.keys()])),
         make("h3", { textContent: "Leads to" }), out.length ? make("div", { className: "steps-list" }, out.map((l) => step(l.by, l.to, l.known))) : text("Nowhere. People go back, or stay.", "soft"),
         make("h3", { textContent: "Reached from" }), into.length ? make("div", { className: "steps-list" }, into.map((id) => step("Opens this screen", id))) : text(picked === f.start ? "The app starts here." : "No screen leads here.", picked === f.start ? "soft" : "bad"));
@@ -360,7 +377,139 @@
     const back = button("Undo", async () => { if (had) await screens("PUT", `screens/${at(id)}/draft`, { text: from.source, version }); else await screens("DELETE", `screens/${at(id)}/draft`, { version }); await showFlow(); }, "link");
     const bar = make("div", { className: "said" }, make("span", { textContent: said }), back); bar.setAttribute("role", "status"); $("map")?.parentElement.append(bar); setTimeout(() => bar.remove(), 12_000);
   }
-  /** Makes something on [id] open another screen, in the draft. Asks what, unless only one thing is free and [target] is known. */
+  // Compose ordinary schema-1 nodes so the same blocks run on existing clients.
+  async function dataBlock(id) {
+    const mine = round;
+    const now = await screens("GET","screens/"+at(id));
+    if (mine !== round) return;
+    const original = now.draft?.text ?? now.text;
+    const doc = JSON.parse(original);
+    if (doc.root.type !== "column" && doc.root.type !== "lazyColumn")
+      return dialog("Data blocks","",null,text("Use a column or lazyColumn as the screen root to insert a data block."));
+    const children = doc.root.children ??= [];
+    const blocks = doc.meta?.portalBlocks ?? {};
+    const existing = children.filter(n=>/^dataBlock[0-9]+$/.test(n.id) && Object.hasOwn(blocks,n.id));
+    const pick = choose([["","New block"],...existing.map(n=>[n.id,n.id+" · "+blocks[n.id].kind])]);
+    const kind = choose([["stat","Metric tile"],["row","Directory row"],["story","Headline card"],
+      ["chat","Message preview"],["quote","Quote card"],["list","Repeating list"]]);
+    const mode = choose([["auto","GET when this screen opens"],["manual","GET on button tap"],["sample","Sample data only"]]);
+    const url = input({placeholder:"/api/home",maxLength:2048});
+    const path = input({placeholder:"data.products",maxLength:128});
+    const title = input({required:true,maxLength:128}), value = input({required:true,maxLength:128});
+    const sample = make("textarea",{rows:4,maxLength:16000,spellcheck:false});
+    const preview = make("div",{className:"binding-preview",role:"status"});
+    const remove = button("Remove block",async()=>{
+      if (!pick.value) return;
+      const updated = JSON.parse(original);
+      updated.root.children = updated.root.children.filter(n=>n.id!==pick.value);
+      delete updated.sources?.[pick.value];
+      delete updated.state?.[pick.value];
+      delete updated.meta.portalBlocks[pick.value];
+      await save("Removed data block",updated);
+      $("dialog").close();
+    });
+    const parts = key=>{
+      if (!key) return [];
+      if (!/^[a-zA-Z_][a-zA-Z_0-9]*(\.[a-zA-Z_][a-zA-Z_0-9]*)*$/.test(key)) throw Error("Use field names separated by dots.");
+      return key.split(".");
+    };
+    function mapped() {
+      const data = JSON.parse(sample.value);
+      const get = (obj,key)=>parts(key).reduce((v,k)=>v && Object.hasOwn(v,k) ? v[k] : undefined,obj);
+      const collection = get(data,path.value);
+      const rows = kind.value==="list" ? collection : [collection];
+      if (!Array.isArray(rows) || !rows.length) throw Error("Provide a nonempty sample array at the selected path.");
+      const pairs = rows.slice(0,3).map(row=>[title.value,value.value].map(k=>{
+        const v = get(row,k);
+        if (!k || !["string","number","boolean"].includes(typeof v)) throw Error("No simple value found for "+k+".");
+        return String(v);
+      }));
+      preview.replaceChildren(...pairs.map(([a,b])=>make("div",{},make("strong",{},a),text(b))));
+      return data;
+    }
+    function refresh() {
+      url.disabled = mode.value==="sample";
+      url.required = !url.disabled;
+      try { mapped(); } catch(e) { preview.textContent = e.message; }
+    }
+    function reset() {
+      const cfg = blocks[pick.value];
+      kind.value = cfg?.kind ?? "stat";
+      mode.value = cfg?.mode ?? "auto";
+      url.value = doc.sources?.[pick.value]?.url ?? "";
+      path.value = cfg?.path ?? "";
+      title.value = cfg?.title ?? "name";
+      value.value = cfg?.value ?? "value";
+      sample.value = JSON.stringify(doc.state?.[pick.value] ?? {name:"Orders today",value:42},null,2);
+      remove.hidden = !pick.value;
+      refresh();
+    }
+    pick.onchange = reset;
+    for (const control of [mode,path,title,value,sample]) control.oninput = refresh;
+    kind.onchange = ()=>{
+      if (!pick.value && !path.value) {
+        try {
+          const data = JSON.parse(sample.value);
+          if (kind.value==="list" && !Array.isArray(data)) sample.value = JSON.stringify([data],null,2);
+          if (kind.value!=="list" && Array.isArray(data)) sample.value = JSON.stringify(data[0],null,2);
+        } catch { /* Keep partial edits. */ }
+      }
+      refresh();
+    };
+    async function save(message,updated) {
+      if (mine !== round) throw Error("Reopen Flows to edit this screen.");
+      await rewire(id,{now,source:original,text:JSON.stringify(updated,null,2)},null,message+" on "+id);
+    }
+    dialog("Data block · "+id,"Save draft",async()=>{
+      const data = mapped(), live = !url.disabled;
+      const endpoint = url.value.trim();
+      if (live) {
+        if (!/^(?:\/(?!\/)|https:\/\/[^/])/i.test(endpoint) || /[\\{}#\s]/.test(endpoint))
+          throw Error("Use an HTTPS endpoint or a path such as /api/home.");
+        const parsed = new URL(endpoint,location.origin);
+        if (parsed.username || parsed.password) throw Error("Keep credentials in the app transport.");
+      }
+      let index = 1;
+      while (original.includes('"dataBlock'+index+'"')) index++;
+      const key = pick.value || "dataBlock"+index;
+      const base = key+(path.value ? "."+path.value : "");
+      const list = kind.value==="list", prefix = list ? "entry" : base;
+      const a = "{{"+prefix+"."+title.value+"}}", b = "{{"+prefix+"."+value.value+"}}";
+      const label = (text,style)=>({type:"text",props:{text,style}});
+      const row = {type:"listItem",props:{title:a,subtitle:b}};
+      const content = {
+        stat:[{type:"stat",props:{label:a,value:b}}],
+        row:[row],story:[label(a,"headlineSmall"),label(b,"bodyLarge")],
+        chat:[{type:"chatBubble",props:{name:a,text:b,mine:false}}],
+        quote:[label("“"+b+"”","titleLarge"),label(a,"labelLarge")],
+        list:[{...row,repeat:{items:base,as:"entry"}}]
+      }[kind.value];
+      const status = "source."+key;
+      const updated = JSON.parse(original);
+      if (live) {
+        (updated.sources ??= {})[key] = {url:endpoint,auto:mode.value==="auto"};
+        for (const node of content) node.if = status+".loaded";
+        content.push({...label("Loading…","bodyMedium"),if:status+".loading"},
+          {...label("Could not load data. Try again.","bodyMedium"),if:status+".error != null"},
+          {type:"button",if:"!"+status+".loading",props:{text:"Load data"},on:{click:[{do:"load",args:{source:key}}]}});
+      } else delete updated.sources?.[key];
+      (updated.state ??= {})[key] = data;
+      const config = {kind:kind.value,mode:mode.value,path:path.value,title:title.value,value:value.value};
+      (updated.meta ??= {}).portalBlocks = {...blocks,[key]:config};
+      const card = {id:key,type:"card",modifier:{fillWidth:true,padding:12},props:{spacing:10},children:content};
+      const nodes = updated.root.children ??= [];
+      if (pick.value) nodes[nodes.findIndex(n=>n.id===key)] = card;
+      else nodes.unshift(card);
+      await save("Saved "+key,updated);
+    },existing.length ? field("Edit block",pick) : null,
+      field("Component",kind),field("Load data",mode),field("Endpoint",url,"Use your SDK transport for authentication. Allow external hosts in the app."),
+      field("Sample JSON",sample,"Use fictional data only. Samples are stored in the document. Preview uses this sample."),
+      field("Object or array path",path,"Leave blank for the response root."),
+      make("div",{className:"row"},field("Title field",title),field("Value field",value)),
+      preview,remove);
+    reset();
+  }
+  /** Configure the action that opens another screen. */
   async function flowRule(id, ids) {
     const mine = round, source = await doors(id);
     if (mine !== round) return;

@@ -184,6 +184,22 @@ class SessionTest {
         s.bind("f.email", "a@b.co"); assertFalse("f.email" in s.state.value.errors)
         s["f.p2"] = "abcdefgh"; s["rows[0].q"] = 1; assertTrue(s.validate("f")); assertFalse(s.validate())
     }
+    @Test fun portalListOnOpenAndReload() = runTest {
+        val transport = FakeTransport { HttpResponse(200, """{"products":[{"name":"Canvas","value":"48"},{"name":"Ink","value":"12"}]}""") }
+        val page = Document.decode("""{"schema":1,"id":"home","sources":{"dataBlock1":{"url":"/api/home","auto":true}},
+            "root":{"type":"column","children":[{"type":"card","id":"dataBlock1","children":[
+              {"type":"listItem","if":"source.dataBlock1.loaded","repeat":{"items":"dataBlock1.products","as":"entry"},
+               "props":{"title":"{{entry.name}}","subtitle":"{{entry.value}}"}}
+            ]}]}}""")
+        val s = session(page, WeftConfig(baseUrl = "https://api.test", transport = transport))
+        fun titles() = TreeResolver(s).resolve(page.root)!!.children.single().children.map { it.text("title") }
+        assertEquals("https://api.test/api/home", transport.sent.single().url)
+        assertEquals(listOf("Canvas", "Ink"), titles())
+        transport.handler = { HttpResponse(200, """{"products":[{"name":"Olive","value":"18"}]}""") }
+        s.run(acts("""[{"do":"load","args":{"source":"dataBlock1"}}]"""))
+        runCurrent()
+        assertEquals(listOf("Olive"), titles())
+    }
     @Test fun sourcesTimersDebounce() = runTest {
         val t = FakeTransport { HttpResponse(200, """[{"id":1}]""") }
         val s = session(doc(""""state":{"n":0,"d":0,"q":"tea"},"sources":{"items":{"url":"/items?q={{q}}"}},"timers":{"tick":{"everyMs":1000,"times":3,"do":[{"do":"set","args":{"path":"n","value":"{{tick}}"}}]}}"""), WeftConfig(transport = t, baseUrl = "https://api.test"))

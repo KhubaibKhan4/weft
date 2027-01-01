@@ -78,3 +78,21 @@ Pricing lives at `#/pricing`. Signed-in users can open **Your account → Billin
 4. For production switch to the corresponding live prices and secret on an HTTPS deployment with its own database. Do not mix Stripe accounts or test and live customers in one database. Keep billing secrets out of browser code, logs, screenshots and Git.
 
 The portal creates a dedicated Stripe customer for the signed-in account. It queries Stripe for subscriptions on billing refresh and ownership increases, and caches the header status for up to 60 seconds. Only an active subscription matching a configured price grants a paid plan. Scheduled cancellation preserves access until the subscription ends. Unpaid, past-due and cancelled subscriptions grant Free limits. No webhook is required for this read-through implementation. Billing management and checkout use Stripe-hosted pages, and the return URL never grants paid access.
+
+## Load Home from an API after a splash screen
+
+The library contains six individually designed kits and 108 variations in 12 collections. Filter by category or search for the sample, app or screen name. An installation uses one project slot. Each kit starts at `home`.
+
+1. In **Flows**, connect the splash screen to `home` using your existing navigation. For an automatic splash transition, have the host open Home when startup finishes. Attach the request to Home so it runs when that screen starts.
+2. Select **home → Add data block → Repeating list**. Use **GET when this screen opens** and enter `/api/home`. Choose **GET on button tap** for a manual request or **Sample data only** for an offline prototype.
+3. Paste this fictional sample into **Sample JSON**.
+
+```json
+{"products":[{"name":"Canvas","price":"$48"},{"name":"Ink","price":"$12"}]}
+```
+
+4. Set **Object or array path** to `products`, **Title field** to `name` and **Value field** to `price`. The preview checks up to three sample rows locally. For a single object, use a metric tile, directory row, headline card, message preview or quote card. Paths accept dot-separated field names. Leave the path blank for the response root.
+5. Save the draft. In a host app with a configured Weft transport and base URL, open Home. The SDK fetches JSON, displays loading or failure feedback, and binds returned rows. **Load data** runs the request again. Test the actual endpoint in the app before releasing. The portal does not proxy requests.
+6. Reopen **Add data block** to edit or remove a saved block. Editing regenerates the selected block, including its children. Other screen content is retained. Undo is available immediately after saving.
+
+Blocks use schema 1 components on column or lazyColumn screens. Each has a separate source and state key such as `dataBlock1`. To reuse its data in another text component, bind `{{dataBlock1.products[0].name}}`. Keep the block while using its bindings. The SDK calls external HTTPS hosts only when allowed by the app's policy. Configure authentication in the app transport for the intended host. Never put secrets or real customer data in a URL or sample. The document ships to clients.
