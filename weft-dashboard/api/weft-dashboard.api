@@ -64,6 +64,7 @@ public final class dev/weft/dashboard/DashboardWorkspace {
 	public final fun persistAnalytics (Ljava/nio/file/Path;)V
 	public final fun persistConfiguration (Ljava/nio/file/Path;)V
 	public final fun persistOperations (Ljava/nio/file/Path;)V
+	public final fun persistShared (Ljava/nio/file/Path;)V
 	public final fun refresh (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun setSlackWebhook (Ljava/lang/String;)V
 	public final fun setWriter (Ldev/weft/dashboard/ScreenWriter;)V

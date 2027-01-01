@@ -269,6 +269,7 @@ public fun Route.weftPortal(portal: Portal) {
         val (changed, missed) = portal.applyDesign(call.app(me, Role.Editor), ids, me)
         buildJsonObject { putJsonArray("changed") { changed.forEach { add(it) } }; putJsonArray("missed") { missed.forEach { add(it) } } }
     }
+    read("apps/{app}/sketches") { call -> portal.sketches(call.app(call.person())) }
     read("apps/{app}/tests") { call -> portal.tests(call.app(call.person())) }
     read("apps/{app}/events") { call ->
         val app = call.app(call.person()); val (days, counts) = portal.events(app.id, (call.request.queryParameters["days"]?.toIntOrNull() ?: 14).coerceIn(1, 90))
@@ -396,7 +397,7 @@ public fun Route.weftPortal(portal: Portal) {
         call.response.headers.append("X-Content-Type-Options", "nosniff"); call.response.headers.append(HttpHeaders.CacheControl, "public, max-age=86400", safeOnly = false)
         call.respondBytes(bytes, when (name.substringAfterLast('.')) { "gif" -> ContentType.Image.GIF; "json" -> ContentType.Application.Json; else -> ContentType("image", "webp") })
     }
-    for (name in listOf("", "portal.js", "pictures.js", "site.js", "docs.js", "charts.js", "templates.js", "welcome.js", "portal.css", "site.css", "welcome.css", "console.css", "design.js", "design.css", "projects.js", "projects.css", "logo.svg")) get("/$name") {
+    for (name in listOf("", "portal.js", "pictures.js", "site.js", "docs.js", "charts.js", "templates.js", "welcome.js", "portal.css", "site.css", "welcome.css", "console.css", "design.js", "shared.js", "design.css", "projects.js", "projects.css", "logo.svg")) get("/$name") {
         val file = name.ifEmpty { "index.html" }; val bytes = checkNotNull(Portal::class.java.getResourceAsStream("/weft-portal/$file")).use { it.readBytes() }
         call.response.headers.append("X-Content-Type-Options", "nosniff"); call.response.headers.append("Referrer-Policy", "no-referrer"); call.response.headers.append(HttpHeaders.CacheControl, "no-cache", safeOnly = false)
         call.response.headers.append("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")

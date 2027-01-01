@@ -19,7 +19,9 @@
     return answer;
   }
   const at = (name) => "/" + encodeURIComponent(name);
-  function notice(text, ...actions) { $("notice").replaceChildren(text ?? "", ...actions.filter(Boolean).map(([label, onclick]) => make("button", { type: "button", textContent: label, onclick }))); $("notice").hidden = !text; }
+  function notice(text, ...actions) { $("notice").replaceChildren(text ?? "", ...actions.filter(Boolean).map(([label, onclick]) => make("button", { type: "button", textContent: label, onclick }))); $("notice").hidden = !text; $("notice").className = ""; }
+  /** Something went well, so it should not look like a problem. */
+  const good = (text, ...actions) => { notice(text, ...actions); $("notice").className = "good"; };
   const reload = ["Reload", () => location.reload()];
 
   function ago(time) {
@@ -791,7 +793,7 @@
 
   // ---- One screen ----
   async function showScreen(name) {
-    const mine = ++round; const [all, next] = await Promise.all([ask("GET", "screens"), ask("GET", "screens" + at(name))]); if (mine !== round) return;
+    const mine = ++round; const [all, next, parts] = await Promise.all([ask("GET", "screens"), ask("GET", "screens" + at(name)), ask("GET", "shared")]); if (mine !== round) return; library = parts;
     know(all.user); inventory = all.screens; routes = all.screens.map((s) => s.id); id = name; data = next; looked = null; checked = null; found = null; tongues = null; $("note").value = ""; $("changes").hidden = $("checks").hidden = $("connect").hidden = $("languages").hidden = true; draft = next.draft?.version ?? 0; unsaved = null;
     prefs.recent = [name, ...prefs.recent.filter(v => v !== name)].slice(0, 20); remember();
     widths.clear(); tab("release"); mark("content", 0); $("screen").hidden = false; $("saved").textContent = ""; side();
@@ -799,7 +801,33 @@
     // A new page each time, so no undo step can bring back another screen.
     $("builder").src = "builder/index.html?embed=" + mine;
   }
-  function hand(text) { toBuilder({ weft: "open", text, edit: user.edit, components: data.components, pictures: data.pictures, uploads: data.uploads }); }
+  function hand(text) { toBuilder({ weft: "open", text, edit: user.edit, components: data.components, pictures: data.pictures, uploads: data.uploads, shared: library.parts }); }
+
+  // ---- Components that many screens use ----
+  let library = { parts: [], ready: [], mixed: [] };
+  const many = (n) => `${n} other ${n === 1 ? "screen" : "screens"}`;
+  /** Someone wants to make the selected part shared, or to save the one that is open in the builder. */
+  function share({ id: known, clip, texts, name }) {
+    const on = id, old = library.parts.find((p) => p.id === known), title = words(name, "Header", { maxLength: 60, required: true });
+    const short = (v) => { const s = typeof v === "string" ? v : JSON.stringify(v); return s.length > 48 ? s.slice(0, 47) + "…" : s; };
+    const row = (label, value, checked) => { const t = tick("", checked); t.row.append(make("span", { className: "may" }, make("b", { textContent: label }), make("span", { className: "soft", textContent: short(value) }))); return t; };
+    const keep = (old?.fields ?? []).map((f) => ({ ...row(f.label, f.default, true), name: f.name })), fresh = texts.map((t) => ({ ...row(t.label, t.value, false), t }));
+    const choices = keep.length + fresh.length ? make("fieldset", { className: "may-differ" }, make("legend", { textContent: "Can differ on each screen" }), ...keep.map((k) => k.row), ...fresh.map((k) => k.row)) : null;
+    const others = old ? old.screens.filter((s) => s !== on).length : 0;
+    const about = make("p", { className: "soft", textContent: old ? (others ? `${many(others)} will get a new draft. Apps change once you release them.` : "No other screen uses it yet.") : "Use it on as many screens as you like. When you change it, it changes on all of them." });
+    openDialog(old ? `Save ${old.name} everywhere` : "Make a shared component", old ? "Save everywhere" : "Share", async () => {
+      const wish = title.value.trim(), slug = wish.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^[^a-z]+|-+$/g, "").slice(0, 50) || "part", taken = new Set(library.parts.map((p) => p.id));
+      let to = known ?? slug; for (let i = 2; !known && taken.has(to); i++) to = `${slug}-${i}`;
+      const next = await ask("PUT", "shared/" + encodeURIComponent(to), { version: old?.version ?? 0, name: old?.name ?? wish, clip, except: on, keep: keep.filter((k) => k.box.checked).map((k) => k.name), texts: fresh.filter((k) => k.box.checked).map(({ t }) => ({ at: t.at, prop: t.prop, label: t.label })) });
+      library = next; if (on !== id) return; toBuilder({ weft: "library", parts: next.parts, ...(old ? { close: true } : { replace: to }) });
+      const said = [next.changed.length ? `${many(next.changed.length)} ${next.changed.length === 1 ? "has" : "have"} a new draft: ${next.changed.join(", ")}.` : "", next.missed.length ? `Not updated, because of a broken draft or someone else's change: ${next.missed.join(", ")}.` : ""].filter(Boolean).join(" ");
+      if (said) (next.missed.length ? notice : good)(said, user.release && next.ready.length ? [`Release ${next.ready.length === 1 ? "it" : next.ready.length + " screens"}`, () => releaseShared(next.ready)] : null, ["Close", () => notice()]);
+    }, about, old ? null : line("Name", title), choices);
+  }
+  async function releaseShared(ready) {
+    if (!await confirm("Release to everyone?", `These screens get the new component: ${ready.map((r) => r.id).join(", ")}.`, "Release")) return;
+    try { const { released, left, ...next } = await ask("POST", "shared-release", { screens: ready }); library = { ...library, ...next }; (left.length ? notice : good)([released.length && `Released: ${released.join(", ")}.`, ...left.map((l) => `${l.id}: ${l.why}`)].filter(Boolean).join(" "), ["OK", () => notice()]); } catch (e) { notice(e.message, ["Close", () => notice()]); }
+  }
   $("ai-change").onclick = () => {
     const name = id, wish = make("textarea", { rows: 4, maxLength: 2000, required: true, placeholder: "Add a search field at the top, and show the list as cards" });
     openDialog("Change with AI", "Change it", async () => {
@@ -813,6 +841,7 @@
   addEventListener("message", (e) => {
     if (e.origin !== location.origin || e.source !== $("builder").contentWindow || !id) return;
     if (e.data?.weft === "ready") hand(data.draft?.text ?? data.text);
+    if (e.data?.weft === "share" && user.edit) return share(e.data);
     if (e.data?.weft === "changed" && user.edit) { unsaved = e.data.text; $("saved").textContent = "Saving…"; clearTimeout(timer); timer = setTimeout(() => save().catch(() => {}), 800); side(); }
   });
 
@@ -910,7 +939,7 @@
     toBuilder({ weft: "replace", text: next });
   }, ...fields);
   function openDialog(title, yes, work, ...fields) {
-    $("wire-title").textContent = title; $("wire-go").textContent = yes; $("wire-go").hidden = !yes; $("wire-close").textContent = yes ? "Cancel" : "Close"; $("wire-fields").replaceChildren(...fields); $("wire-say").textContent = "";
+    $("wire-title").textContent = title; $("wire-go").textContent = yes; $("wire-go").hidden = !yes; $("wire-close").textContent = yes ? "Cancel" : "Close"; $("wire-fields").replaceChildren(...fields.filter(Boolean)); $("wire-say").textContent = "";
     $("wire-form").onsubmit = async (e) => {
       e.preventDefault(); if (!yes) return; const go = $("wire-form").querySelector(".primary"); go.disabled = true; $("wire-say").textContent = "";
       try {

@@ -126,6 +126,8 @@ Android apps need `compileSdk` 37.1, because of Compose 1.13. The libraries work
 - **Layers in the builder:** everything on the screen as a list, to find, name, hide, lock and move parts. The parts you added last come first.
 - **See a draft on your phone:** press **On a phone** and scan the code. Each change shows about a second later, without signing in or
   building an app. `previewDrafts` shows the same link in your own app. See [See a draft on your phone](docs/guide.md#see-a-draft-on-your-phone).
+- **Shared components:** make a header or card once and use it on many screens, with its own texts on each. A change reaches all of them as
+  drafts, which you release together. See [Shared components](docs/guide.md#shared-components).
 - **Copy and paste in the builder,** also into other screens and projects. The state, icons and animations a part uses come along.
 - **The first steps after signing up** work with all 15 templates: the newer ones follow your words on the phone too.
 - **Pickers for everything else:** pictures, colors, values, emoji and numbers have their own controls in the builder, and lists have a row

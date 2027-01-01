@@ -1,6 +1,8 @@
 package dev.weft.portal
 
 import dev.weft.core.*
+import dev.weft.server.*
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.*
 
 /** What the list of projects says about [app]: how it looks, how much it is used, and whether something waits for the team. */
@@ -17,6 +19,16 @@ internal suspend fun Portal.glance(app: App): JsonObject {
         look?.let { d -> put("start", start); put("sketch", Sketch(d).draw()); d.theme?.light?.get("primary")?.let { put("light", it) }; d.theme?.dark?.get("primary")?.let { put("dark", it) } }
     }
 }
+
+/** How each shared component of [app] looks, in the same few boxes. */
+internal suspend fun Portal.sketches(app: App): JsonObject {
+    val parts = shared(app); val library = parts.associateBy { it.id }
+    return buildJsonObject { putJsonObject("sketches") { parts.forEach { p ->
+        val look = SharedParts.refresh(buildJsonObject { put("id", p.id); put("root", SharedParts.use(p)) }, library)
+        put(p.id, try { Sketch(Document.decode(look.toString())).draw() } catch (_: WeftException) { JsonArray(emptyList()) })
+    } } }
+}
+internal suspend fun Portal.shared(app: App): List<SharedPart> = store.get("workspace", "${app.id}/shared")?.let { WeftJson.decodeFromString(ListSerializer(SharedPart.serializer()), it.data) }.orEmpty()
 
 /** A screen in a few boxes and words, small enough for a card. Each box has a kind `k`, maybe words `t`, and maybe boxes inside, `c`. */
 internal class Sketch(private val document: Document) {
@@ -40,6 +52,10 @@ internal class Sketch(private val document: Document) {
             "chips", "segmented", "tabs", "storyRow" -> listOf(box("chips"))
             "card" -> inside().let { if (it.isEmpty()) it else listOf(box("card", null, it)) }
             "row", "lazyRow", "grid", "flowRow" -> inside().let { if (it.isEmpty()) it else listOf(box("side", null, it.take(3))) }
+            // The words a screen gave its copy go where the component reads them.
+            "use" -> document.templates[(n.props["template"] as? JsonPrimitive)?.contentOrNull]?.let { t ->
+                boxes(WeftJson.decodeFromJsonElement(Node.serializer(), SharedParts.detach(WeftJson.encodeToJsonElement(Node.serializer(), t).jsonObject, n.props["with"] as? JsonObject ?: JsonObject(emptyMap()))), depth + 1)
+            }.orEmpty()
             "spacer", "divider" -> emptyList()
             else -> inside().ifEmpty { if (n.children.isEmpty() && n.slots.isEmpty()) listOf(box("block")) else emptyList() }
         }

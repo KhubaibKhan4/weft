@@ -69,12 +69,14 @@
   }
   $("undo").onclick = () => travel(-1); $("redo").onclick = () => travel(1);
 
-  let kind = "";
+  /** Gives the dashboard the new text. A component that is open for editing is not part of this screen's draft until it is saved. */
+  function tell() { if (embedded && given !== null && source.value !== given && !shares?.editing) { given = source.value; parent.postMessage({ weft: "changed", text: given }, location.origin); } }
+  let kind = "", shares = null, sharedButtons = [];
   function apply() {
     record(kind); kind = "";
     if (!weft) return repaint();
     const { ok, issues, look } = JSON.parse(weft.edit(source.value));
-    if (embedded && given !== null && source.value !== given) { given = source.value; parent.postMessage({ weft: "changed", text: given }, location.origin); }
+    tell();
     if (look) showLook(look);
     bad = new Set(issues.filter((i) => i.severity === "error").map((i) => i.line));
     repaint();
@@ -211,6 +213,7 @@
 
   function setUpBuilder() {
     builder = globalThis.playgroundBuilder; $("build").disabled = false;
+    shares = weftShared({ make, status, builder: () => builder, edit: (change, key = "") => { flush(); forget(); kind = key; const ok = change(); if (!ok) kind = ""; return ok; }, send: (m) => parent.postMessage(m, location.origin), mode: () => { drawShared(); tell(); } });
     pick = weftPick({ make, status, screen, icons: builder.icons, thumbnail, addresses, upload: keepPicture, busy: { can: () => keeps } });
     const hint = document.createElement("p"); hint.textContent = "Drag onto the screen, or press to add.";
     const filter = document.createElement("input");
@@ -231,6 +234,10 @@
     const tabs = [tab("Add", list), tab("Layers", tree)], both = make("div", { className: "switch", id: "part-tabs" }, ...tabs); both.setAttribute("role", "group"); both.setAttribute("aria-label", "Left panel");
     layers = weftLayers(tree, { make, status, builder: () => builder, edit: (change) => { flush(); forget(); return change(); }, name: (type) => labels.get(type) ?? type });
     $("parts").replaceChildren(both, list, tree); drawRecent();
+  }
+  function drawShared() {
+    for (const b of sharedButtons) b.remove(); for (const id of [...labels.keys()]) if (id.startsWith("shared:")) labels.delete(id);
+    sharedButtons = partButtons(shares.parts()); document.querySelector("#part-list > input").after(...sharedButtons); drawRecent();
   }
   let layers = null; const labels = new Map();
   // ---- The parts someone added last ----
@@ -351,14 +358,15 @@
     const parts = [path, make("div", { className: "tools" }, tool("up", "Move up", next.up), tool("down", "Move down", next.down), tool("duplicate", "Duplicate", next.copy), make("button", { type: "button", className: "quiet", textContent: "Copy", onclick: copyPart }), ...(paste ? [paste] : []), tool("remove", "Delete", next.remove))];
     if (next.held) parts.push(make("p", { className: "hint" }, "This part is locked, so it cannot be moved or deleted. ", ...(next.locked ? [make("button", { type: "button", className: "quiet", textContent: "Unlock", onclick: () => act("lock") })] : ["Unlock the layout around it under Layers."])));
     if (next.hidden) parts.push(make("p", { className: "hint" }, "This part is hidden, in the app too. ", make("button", { type: "button", className: "quiet", textContent: "Show", onclick: () => act("hide") })));
-    if (next.description) parts.push(make("p", { className: "hint", textContent: next.description }));
+    parts.push(...shares.offer(next)); if (next.shared) parts.push(...shares.form(next));
+    if (next.description && !next.shared) parts.push(make("p", { className: "hint", textContent: next.description }));
     if (next.repeats) parts.push(make("p", { className: "hint", textContent: "This part repeats for every item in a list. A change shows in all of them." }));
-    else if (next.template) parts.push(make("p", { className: "hint", textContent: "This part belongs to a template. A change shows wherever the template is used." }));
+    else if (next.template && !shares.editing) parts.push(make("p", { className: "hint", textContent: "This part belongs to a template. A change shows wherever the template is used." }));
     if (next.type === "lottie") parts.push(make("div", { className: "tools" }, make("button", { type: "button", textContent: "Choose a Lottie file", onclick: () => $("lottie-file").click() })));
     parts.push(...next.fields.map(field));
     const slots = next.slots.filter((s) => !s.filled);
     if (slots.length) parts.push(make("div", { className: "tools" }, ...slots.map(({ name }) => make("button", { type: "button", textContent: `Add ${name}`, onclick: () => { flush(); forget(); builder.fill(name); } }))));
-    parts.push(make("details", { open: open || next.layout.some((f) => f.value !== undefined) && !same }, make("summary", { textContent: "Size and space" }), ...next.layout.map(field)));
+    if (!next.shared) parts.push(make("details", { open: open || next.layout.some((f) => f.value !== undefined) && !same }, make("summary", { textContent: "Size and space" }), ...next.layout.map(field)));
     box.replaceChildren(...parts); box.scrollTop = top;
     if (focus) {
       const again = [...box.querySelectorAll("[data-key]")].find((e) => e.dataset.key === focus.key);
@@ -638,11 +646,12 @@
     if (!embedded || e.source !== parent || e.origin !== location.origin || !weft) return;
     if (e.data?.weft === "open") {
       served = e.data.pictures === true; keeps = e.data.uploads === true;
-      const own = JSON.parse(builder.learn(JSON.stringify(e.data.components ?? []))); document.querySelector("#part-list > input").after(...partButtons(own)); drawRecent();
+      const own = JSON.parse(builder.learn(JSON.stringify(e.data.components ?? []))); document.querySelector("#part-list > input").after(...partButtons(own)); shares.learn(e.data.shared); drawShared();
       given = e.data.text; past.length = 0; at = -1; lastKind = ""; source.readOnly = !e.data.edit; $("build").disabled = $("format").disabled = $("look").disabled = !e.data.edit;
       if (typeof e.data.dark === "boolean") setDark(e.data.dark);
       setText(given); restart(); $("loading").hidden = true; if (e.data.edit && !building) setBuilding(true);
-    } else if (e.data?.weft === "replace") { flush(); forget(); update(e.data.text); }
+    } else if (e.data?.weft === "replace") { shares.close(); flush(); forget(); update(e.data.text); }
+    else if (e.data?.weft === "library") { shares.learn(e.data.parts); drawShared(); shares.saved(e.data); }
     else if (e.data?.weft === "select" && building) { flush(); builder.select(e.data.place); }
     else if (e.data?.weft === "dark") setDark(e.data.on === true);
     else if (e.data?.weft === "locale") builder.locale(e.data.locale);

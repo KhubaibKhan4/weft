@@ -20,6 +20,8 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
         }
     }
 
+    /** The page needs every value, also those that are as usual. */
+    private val whole = Json(WeftJson) { encodeDefaults = true }
     private val pretty = Json(WeftJson) { prettyPrint = true; prettyPrintIndent = "  " }
 
     suspend fun list(user: DashboardUser): JsonObject {
@@ -142,6 +144,88 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
         val version = save(id, buildJsonObject { put("text", text(document)); put("version", draft?.version ?: 0) }, user).getValue("version")
         if (release) { release(id, buildJsonObject { put("percent", 100); put("draft", version); put("version", saved?.version ?: 0) }, user); workspace.notifyRelease(id, "Released a version") }
         return buildJsonObject { put("changed", true); put("released", release) }
+    }
+
+    // ---- Shared components ----
+
+    /** What someone would change next, as plain JSON, or null if the draft is broken. */
+    private suspend fun newest(id: String, draft: ScreenDraft?): JsonObject? =
+        if (draft != null) try { Json.parseToJsonElement(draft.text) as? JsonObject } catch (_: IllegalArgumentException) { null } else base(id)
+    private suspend fun base(id: String): JsonObject? = store.load(id)?.let { s -> JsonObject(json(s.next?.document ?: s.plan?.takeIf { it.back == null }?.document ?: s.published) - "revision") }
+    private fun same(a: JsonObject, b: JsonObject) = a == b || try { json(Document.decode(a.toString(), limits)) == json(Document.decode(b.toString(), limits)) } catch (_: WeftException) { false }
+
+    /** The project's components, the screens that show each, and the drafts that only hold their newest versions. */
+    suspend fun shared(): JsonObject {
+        val (parts, version) = workspace.shared(); val library = parts.associateBy { it.id }; val drafts = store.drafts().associateBy { it.screen }; val on = mutableMapOf<String, MutableList<String>>()
+        val ready = mutableListOf<Pair<String, Long>>(); val mixed = mutableListOf<String>()
+        if (parts.isNotEmpty()) for (id in (store.versions().keys + drafts.keys).sorted()) {
+            val draft = drafts[id]; val now = newest(id, draft) ?: continue; val used = SharedParts.used(now, library).filter { it in library }; used.forEach { on.getOrPut(it) { mutableListOf() } += id }
+            if (draft == null || used.isEmpty()) continue
+            val out = base(id) ?: continue; if (same(out, SharedParts.refresh(out, library))) continue
+            if (same(now, SharedParts.refresh(out, library))) ready += id to draft.version else mixed += id
+        }
+        return buildJsonObject {
+            put("version", version); putJsonArray("parts") { parts.forEach { p -> add(JsonObject(whole.encodeToJsonElement(SharedPart.serializer(), p).jsonObject + ("screens" to JsonArray(on[p.id].orEmpty().map(::JsonPrimitive))))) } }
+            putJsonArray("ready") { ready.forEach { (id, v) -> addJsonObject { put("id", id); put("draft", v) } } }; putJsonArray("mixed") { mixed.forEach { add(it) } }
+        }
+    }
+
+    /** Makes or changes a component, and brings the drafts of all screens that show it up to date. The screen `except` is open in the editor, which does that itself. */
+    suspend fun share(id: String, body: JsonObject, user: DashboardUser): JsonObject {
+        if (!SHARED_ID.matches(id)) refuse(422, "Use small letters, digits and dashes for the component's address.")
+        val (parts, version) = workspace.shared(); val old = parts.find { it.id == id }; val given = body.number("version")
+        if (given == 0L && old != null) refuse(409, "There is a component with this name already.")
+        if (given != (old?.version ?: 0)) refuse(409, if (old == null) "This component was deleted in the meantime." else "${old.by} changed this component in the meantime. Close this and look at it again.")
+        if (old == null && parts.size >= 200) refuse(422, "A project can have at most 200 shared components.")
+        val name = ((body["name"] as? JsonPrimitive)?.contentOrNull ?: old?.name).orEmpty().trim(); if (name.isEmpty() || name.length > 60) refuse(422, "Give the component a name with at most 60 characters.")
+        if (parts.any { it.id != id && it.name.equals(name, ignoreCase = true) }) refuse(409, "There is a component with this name already.")
+        fun words(key: String) = (body[key] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+        val clip = body["clip"] as? JsonObject
+        val next = if (clip == null) old?.copy(name = name, version = old.version + 1, by = user.name, at = System.currentTimeMillis()) ?: refuse(400, "There is no part to share.") else try {
+            SharedParts.pack(id, name, clip, (body["texts"] as? JsonArray).orEmpty().map { t -> SharedParts.Pick(chosen(t, "at"), chosen(t, "prop"), chosen(t, "label")) }, words("keep").toSet(), old, user.name, System.currentTimeMillis())
+        } catch (e: IllegalArgumentException) { refuse(422, e.message ?: "This part cannot be shared.") }
+        val all = parts.filter { it.id != id } + next; val library = all.associateBy { it.id }
+        if (SharedParts.contains(id, id, library) || clip != null && SharedParts.used(JsonObject(mapOf("root" to next.node)), library).any { it == id }) refuse(422, "A component cannot contain itself.")
+        // Alone on a screen it has to work, so it cannot break the screens that show it.
+        val trial = decoded(SharedParts.refresh(buildJsonObject { put("schema", 1); put("id", "trial"); put("root", SharedParts.use(next)) }, library).toString())
+        val errors = linter.lint(trial).filter { it.severity == Severity.Error }; if (errors.isNotEmpty()) refuse(422, "Fix the errors in this part first: ${errors.first().message}", errors)
+        if (!workspace.saveShared(all.sortedBy { it.name.lowercase() }, version)) refuse(409, "Someone else changed a component just now. Try again.")
+        val (changed, missed) = if (clip == null) emptyList<String>() to emptyList() else bringUp(id, library, (body["except"] as? JsonPrimitive)?.contentOrNull, user)
+        workspace.record(name, user.name, if (old == null) "Shared the component" else "Changed the shared component")
+        return JsonObject(shared() + buildJsonObject { putJsonArray("changed") { changed.forEach { add(it) } }; putJsonArray("missed") { missed.forEach { add(it) } } })
+    }
+
+    private fun chosen(text: JsonElement, key: String) = ((text as? JsonObject)?.get(key) as? JsonPrimitive)?.contentOrNull ?: refuse(400, "A chosen text cannot be read.")
+    private suspend fun bringUp(part: String, library: Map<String, SharedPart>, except: String?, user: DashboardUser): Pair<List<String>, List<String>> {
+        val drafts = store.drafts().associateBy { it.screen }; val changed = mutableListOf<String>(); val missed = mutableListOf<String>()
+        for (id in (store.versions().keys + drafts.keys).sorted()) {
+            if (id == except) continue
+            val draft = drafts[id]; val now = newest(id, draft); if (now == null) { if (draft != null && SharedParts.PREFIX + part in draft.text) missed += id; continue }
+            if (part !in SharedParts.used(now, library)) continue
+            val next = SharedParts.refresh(now, library); if (next == now) continue
+            if (store.saveDraft(ScreenDraft(id, pretty.encodeToString(JsonElement.serializer(), next), user.name, System.currentTimeMillis(), (draft?.version ?: 0) + 1, draft?.let { it.authors + it.by }.orEmpty() + user.name))) changed += id else missed += id
+        }
+        return changed to missed
+    }
+
+    /** Screens keep their copies, so nothing changes in an app. */
+    suspend fun unshare(id: String, body: JsonObject, user: DashboardUser): JsonObject {
+        val (parts, version) = workspace.shared(); val old = parts.find { it.id == id } ?: refuse(404, "This component was deleted already.")
+        if (body.number("version") != old.version) refuse(409, "${old.by} changed this component in the meantime. Look at it again.")
+        parts.find { it.id != id && SharedParts.contains(it.id, id, parts.associateBy { p -> p.id }) }?.let { refuse(409, "\"${it.name}\" contains this component. Change or delete that one first.") }
+        if (!workspace.saveShared(parts - old, version)) refuse(409, "Someone else changed a component just now. Try again.")
+        workspace.record(old.name, user.name, "Deleted the shared component"); return shared()
+    }
+
+    /** Releases drafts that hold nothing but new versions of components. Each goes through [release], so approvals and running tests still count. */
+    suspend fun releaseShared(body: JsonObject, user: DashboardUser): JsonObject {
+        val ready = shared().getValue("ready").jsonArray.associate { it.jsonObject.getValue("id").jsonPrimitive.content to it.jsonObject.getValue("draft") }; val done = mutableListOf<String>(); val left = mutableListOf<Pair<String, String>>()
+        for (e in (body["screens"] as? JsonArray).orEmpty()) {
+            val id = ((e as? JsonObject)?.get("id") as? JsonPrimitive)?.contentOrNull ?: continue
+            if (ready[id] == null || ready[id] != e.jsonObject["draft"]) { left += id to "Its draft changed in the meantime."; continue }
+            try { release(id, buildJsonObject { put("percent", 100); put("draft", ready.getValue(id)); put("version", store.load(id)?.version ?: 0) }, user); workspace.notifyRelease(id, "Released a version"); done += id } catch (x: Refused) { left += id to x.message.orEmpty() }
+        }
+        return JsonObject(shared() + buildJsonObject { putJsonArray("released") { done.forEach { add(it) } }; putJsonArray("left") { left.forEach { (id, why) -> addJsonObject { put("id", id); put("why", why) } } } })
     }
 
     /** Asks the [writer] for a screen, or for a change to the one in `text`. It gets one chance to repair what the checks find. */
@@ -438,5 +522,5 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
     private fun JsonObject.number(name: String) = (this[name] as? JsonPrimitive)?.longOrNull ?: refuse(400, "\"$name\" is missing.")
     private fun JsonObject.share() = (this["percent"] as? JsonPrimitive)?.doubleOrNull?.takeIf { it in 0.0..100.0 } ?: refuse(400, "A percentage is between 0 and 100.")
 
-    private companion object { val DONE = JsonObject(emptyMap()); val BRACES = Regex("\\{\\w+}"); const val ENDED = "This rollout has already ended." }
+    private companion object { val SHARED_ID = Regex("[a-z][a-z0-9-]{0,59}"); val DONE = JsonObject(emptyMap()); val BRACES = Regex("\\{\\w+}"); const val ENDED = "This rollout has already ended." }
 }

@@ -1,6 +1,7 @@
 package playground
 
 import dev.weft.core.*
+import dev.weft.server.SharedParts
 import kotlinx.serialization.json.*
 
 /*
@@ -38,21 +39,21 @@ fun isHeld(document: JsonObject, place: String): Boolean = generateSequence(plac
 private val WORDS = listOf("text", "title", "label", "name", "alt", "message", "placeholder", "value")
 
 /** Every part in the order of the document, each with how deep it is. */
-fun outline(document: JsonObject): JsonArray = buildJsonArray {
+fun outline(document: JsonObject, open: String? = null): JsonArray = buildJsonArray {
     fun visit(n: JsonObject, at: String, depth: Int) {
         val inner = ((n["slots"] as? JsonObject).orEmpty().map { (k, v) -> "$at/@$k" to v } + (n["children"] as? JsonArray).orEmpty().mapIndexed { i, v -> "$at/$i" to v } + listOfNotNull(n["fallback"]?.let { "$at/fallback" to it })).mapNotNull { (p, v) -> (v as? JsonObject)?.let { p to it } }
         val props = (n["props"] as? JsonObject).orEmpty(); val step = at.substringAfterLast('/')
         addJsonObject {
             put("place", at); put("type", type(n)); put("depth", depth); put("inner", inner.size); put("holds", holdsChildren(type(n)))
-            put("name", n.note("name")?.contentOrNull.orEmpty())
+            val shared = SharedParts.idOf(n); put("shared", shared != null); put("name", n.note("name")?.contentOrNull ?: shared?.let { library[it]?.name ?: it }.orEmpty())
             put("text", WORDS.firstNotNullOfOrNull { w -> (props[w] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.ifEmpty { null } }.orEmpty().take(60))
-            put("role", if (step == "fallback") "fallback" else if (step.startsWith("@")) step.drop(1) else if (step.startsWith("template:")) "template " + step.removePrefix("template:") else "")
+            put("role", if (step == "fallback") "fallback" else if (step.startsWith("@")) step.drop(1) else if (step.startsWith("template:" + SharedParts.PREFIX)) "on all screens" else if (step.startsWith("template:")) "template " + step.removePrefix("template:") else "")
             put("hidden", isHidden(n)); put("locked", isLocked(n)); put("root", parentOf(at) == null); put("child", step.toIntOrNull() != null)
         }
         inner.forEach { (p, c) -> visit(c, p, depth + 1) }
     }
     (document["root"] as? JsonObject)?.let { visit(it, "root", 0) }
-    (document["templates"] as? JsonObject)?.forEach { (name, n) -> if (n is JsonObject) visit(n, "template:$name", 0) }
+    (document["templates"] as? JsonObject)?.forEach { (name, n) -> if (n is JsonObject && !closed(name, open)) visit(n, "template:$name", 0) }
 }
 
 // ---- Copying between screens ----
@@ -103,7 +104,7 @@ fun paste(document: JsonObject, selected: String?, text: String): Edited? {
         for ((k, v) in theirs) when {
             k !in all -> all[k] = v
             // The same name for something else. State stays this screen's own, so parts that share a name share a value.
-            all[k] != v && kind in RENAMED -> { val free = mine.entries.firstOrNull { it.value == v }?.key ?: unique(k, all.keys + theirs.keys); other[k] = free; all[free] = v }
+            all[k] != v && kind in RENAMED && !k.startsWith(SharedParts.PREFIX) -> { val free = mine.entries.firstOrNull { it.value == v }?.key ?: unique(k, all.keys + theirs.keys); other[k] = free; all[free] = v }
         }
         ready = if (kind in ready || "root" !in ready) ready.with(kind, JsonObject(all)) else JsonObject(buildMap { ready.forEach { (k, v) -> if (k == "root") put(kind, JsonObject(all)); put(k, v) } })
     }

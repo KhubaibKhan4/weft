@@ -176,3 +176,7 @@ nav button[aria-pressed=true] { background: #205448; color: #beffe4; }
 .scan { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 20px; align-items: start; } .scan svg { width: 100%; height: auto; background: #fff; border: 1px solid var(--line); border-radius: 14px; } .scan svg path { fill: #000; } .scan p { margin: 0 0 10px; } .scan .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 4px; }
 .scan .seen { display: flex; align-items: center; gap: 8px; font-weight: 600; } .seen i { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--soft); } .seen.on i { background: var(--brand); } @media (prefers-reduced-motion: no-preference) { .seen:not(.on) i { animation: waiting 1.4s ease-in-out infinite; } @keyframes waiting { 50% { opacity: .25; } } }
 @media (max-width: 560px) { .scan { grid-template-columns: 1fr; } .scan svg { max-width: 240px; margin: auto; } }
+
+/* Which texts of a shared component may differ */
+#wire .may-differ { display: grid; gap: 2px; } #wire .may-differ legend { padding: 0 6px; font-weight: 600; } #wire fieldset.may-differ label.tick { display: flex; margin: 0; padding: 6px 4px; border-radius: 8px; } #wire .may-differ label.tick:hover { background: color-mix(in srgb, currentColor 6%, transparent); } .may { display: flex; flex-wrap: wrap; gap: 0 10px; min-width: 0; } .may .soft { overflow-wrap: anywhere; }
+#notice.good { background: color-mix(in srgb, var(--brand) 14%, var(--card)); color: inherit; border-color: var(--brand); }
