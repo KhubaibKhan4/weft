@@ -145,6 +145,8 @@ public class Portal(
             (drafts[id]?.text ?: old.load(id)?.let { s -> pretty.encodeToString(JsonElement.serializer(), JsonObject(Json.parseToJsonElement((s.next?.document ?: s.published).encode()).jsonObject - "revision")) })?.let { id to it }
         }
         val made = create(name, owner, from.platforms); val app = edit(made.id) { it.copy(goals = from.goals, facts = from.facts, needsApproval = from.needsApproval, start = from.start) }
+        // The copies on the screens come along with the texts, and the components they belong to with this.
+        store.get("workspace", "${from.id}/shared")?.let { store.put("workspace", "${app.id}/shared", 0, it.data) }
         val new = running(app.id).screens; texts.forEach { (id, text) -> new.saveDraft(ScreenDraft(id, text, owner.email, clock(), 1, setOf(owner.email))) }
         return app
     }

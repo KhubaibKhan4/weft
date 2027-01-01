@@ -1,5 +1,7 @@
 package dev.weft.dashboard
 
+import dev.weft.core.*
+import dev.weft.server.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.*
 import kotlinx.coroutines.withContext
@@ -72,6 +74,23 @@ public class DashboardWorkspace(
         }
         sync()
     }
+    // ---- Components that many screens use ----
+    private var sharedFile: Path? = null; private var sharedText: String? = null; private var sharedVersion = 0L
+    /** Keeps the shared components in a file, when there is no [WorkspaceStore]. Without either they last until the server stops. Screens always keep their copies. */
+    public fun persistShared(path: Path) { sharedFile = path.toAbsolutePath().also { Files.createDirectories(it.parent); if (Files.exists(it)) { sharedText = Files.readString(it); sharedVersion = 1 } } }
+    internal suspend fun shared(): Pair<List<SharedPart>, Long> = gate.withLock {
+        val saved = store.let { s -> if (s != null) s.load(SHARED)?.let { it.data to it.version } else sharedText?.let { it to sharedVersion } }
+        (saved?.let { WeftJson.decodeFromString(SHARED_PARTS, it.first) } ?: emptyList()) to (saved?.second ?: 0)
+    }
+    /** False if someone else was faster. */
+    internal suspend fun saveShared(parts: List<SharedPart>, before: Long): Boolean = gate.withLock {
+        val text = WeftJson.encodeToString(SHARED_PARTS, parts); val s = store
+        if (s != null) return@withLock s.save(SHARED, before, text)
+        if (before != sharedVersion) return@withLock false
+        sharedFile?.let { f -> withContext(Dispatchers.IO) { val new = f.resolveSibling("${f.fileName}.new"); Files.writeString(new, text); Files.move(new, f, java.nio.file.StandardCopyOption.REPLACE_EXISTING) } }
+        sharedText = text; sharedVersion++; true
+    }
+
     /** Whether [sync] has something to save. */
     public val pending: Boolean get() = changed || insights.waiting()
     /** Like [sync], unless the last one was less than five seconds ago. */
@@ -266,3 +285,6 @@ public fun libreTranslate(url: String, key: String? = null): Translate = { texts
         } catch (_: Exception) { refuse(502, "The translation service did not answer as expected. It may not know this language.") }
     }
 }
+
+private const val SHARED = "shared"
+private val SHARED_PARTS = kotlinx.serialization.builtins.ListSerializer(SharedPart.serializer())

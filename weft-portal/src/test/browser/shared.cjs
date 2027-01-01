@@ -1,0 +1,49 @@
+"use strict";
+// Shared components: make one from a part, use it on a second screen, change it everywhere, release, detach and delete. On a computer and on a phone.
+// Start the demo first: PORT=8806 ./gradlew :weft-portal:demo
+// Then: PORT=8806 node weft-portal/src/test/browser/shared.cjs
+const { chromium } = require("playwright-core"), fs = require("fs"), path = require("path"), os = require("os"), assert = require("assert"), base = `http://localhost:${process.env.PORT || 8792}/`, out = process.env.WEFT_SHOTS || path.join(os.tmpdir(), "weft-shots"); fs.mkdirSync(out, { recursive: true });
+async function visit(b, scheme, width, height) {
+  const n = `shared-${scheme}`, phone = width < 641, p = await (await b.newContext({ viewport: { width, height }, colorScheme: scheme })).newPage(), errs = []; p.setDefaultTimeout(9000); p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => m.type() === "error" && !/409|403/.test(m.text()) && errs.push(m.text()));
+  let bad = 0; const shot = (x) => p.screenshot({ path: `${out}/${n}-${x}.png` }), step = async (t, f) => { try { await f(); console.log("ok  ", n, t); } catch (e) { bad++; console.log("FAIL", n, t, e.message.slice(0, 420)); await shot("fail-" + t.replace(/\W+/g, "-")); } };
+  await p.goto(base + "#/sign-in"); await p.fill("input[type=email]", "ann@example.com"); await p.fill("input[type=password]", "tea and biscuits"); await p.keyboard.press("Enter"); await p.waitForSelector(".project");
+  const d = p.frameLocator("#frame"), f = d.frameLocator("#builder"), doc = async () => JSON.parse(await f.locator("#source").inputValue()), row = (place) => f.locator(`#layers li[data-place="${place}"]`), wait = (ms = 450) => p.waitForTimeout(ms), tab = (t) => f.locator(`#part-tabs >> text=${t}`).click();
+  const call = (app, method, url, body) => p.evaluate(async ([app, method, url, body]) => { const r = await fetch(`apps/${app}/screens/api/${url}`, { method, headers: { "Weft-Dashboard": "1" }, body: body && JSON.stringify(body) }); if (!r.ok) throw new Error(url + " " + r.status + " " + await r.text()); return r.json(); }, [app, method, url, body]);
+  const app = await p.evaluate(async (name) => { const r = await fetch("api/apps", { method: "POST", headers: { "Weft-Portal": "1" }, body: JSON.stringify({ name, platforms: ["android"] }) }); return (await r.json()).id; }, n);
+  const part = (w) => ({ type: "card", children: [{ type: "text", props: { text: w, style: "titleLarge" } }, { type: "text", props: { text: "Open until six" } }] });
+  for (const id of ["home", "shop"]) await call(app, "PUT", "screens/" + id, { release: true, document: { schema: 1, id, root: { type: "column", props: { spacing: 12 }, children: [...(id === "home" ? [part("Tea shop")] : []), { type: "text", props: { text: "This is " + id } }] } } });
+  const open = async (id) => { await p.goto(base + `#/apps/${app}/screens/${id}`); await p.reload(); await f.locator("#loading").waitFor({ state: "hidden", timeout: 40000 }); await f.locator("#part-tabs").waitFor({ timeout: 40000 }); await wait(700); };
+  const text = async (id) => { const s = await call(app, "GET", "screens/" + id); return s.draft?.text ?? ""; };
+  await step("an empty library explains itself", async () => { await p.goto(base + `#/apps/${app}/shared`); await p.locator("text=No shared components yet").waitFor(); await shot("0-empty"); });
+  await step("make a part shared", async () => {
+    await open("home"); await tab("Layers"); await row("root").click(); await f.locator("#form >> text=This is the whole screen").waitFor(); await row("root/0").click(); await wait(); await shot("1-button"); await f.locator("#form .share").click(); await d.locator("#wire input[type=text], #wire input:not([type])").first().fill("Shop header");
+    await d.locator("#wire .may-differ label", { hasText: "Title" }).click(); await shot("1-dialog"); await d.locator("#wire-go").click(); await f.locator("#form .shared-head >> text=Shop header").waitFor(); await wait(900);
+    const x = await doc(); assert.deepEqual(x.root.children[0], { type: "use", props: { template: "shared:shop-header", with: { title: "Tea shop" } } }); assert.ok(x.templates["shared:shop-header"]); await shot("2-shared"); assert.match(await f.locator("body").innerText(), /No problems/);
+  });
+  await step("it is one part in the picture", async () => { const c = await f.locator("#preview").boundingBox(); await row("root/1").click(); if (phone) await f.locator("#preview").scrollIntoViewIfNeeded(); const a = await f.locator("#preview").boundingBox(); await p.mouse.click(a.x + a.width / 4, a.y + 80); await wait(); assert.match(await f.locator("#form .path [aria-current=true]").innerText(), /use/); assert.equal(await f.locator("#form .shared-head").count(), 1); });
+  await step("use it on another screen, with its own title", async () => {
+    await open("shop"); await tab("Add"); await f.locator('#part-list [data-part="shared:shop-header"]').click(); await f.locator("#form .shared-head").waitFor(); await f.locator("#f-shared-title").fill("The shop"); await wait(1300);
+    const x = JSON.parse(await text("shop")); assert.equal(x.root.children.find((c) => c.type === "use").props.with.title, "The shop"); await shot("3-second");
+  });
+  await step("release both", async () => { for (const id of ["home", "shop"]) { const s = await call(app, "GET", "screens/" + id); await call(app, "POST", `screens/${id}/release`, { percent: 100, draft: s.draft.version, version: s.version }); } });
+  await step("edit it everywhere", async () => {
+    await open("shop"); await tab("Layers"); await f.locator("#layers li.shared").click(); await f.locator("#form >> text=Edit everywhere").click(); await f.locator("#editing >> text=Editing Shop header").waitFor(); await wait(900); await shot("4-editing"); assert.equal(await f.locator("#form >> text=belongs to a template").count(), 0);
+    await f.locator('#layers li[data-place="template:shared:shop-header/1"]').click(); await f.locator("#f-props-text").fill("Open until nine"); await wait(1300); assert.equal(await text("shop"), "", "not in the draft before it is saved");
+    await f.locator("#editing >> text=Save everywhere").click(); await d.locator("#wire >> text=1 other screen will get").waitFor(); assert.ok(await d.locator("#wire .may-differ label", { hasText: "Title" }).locator("input").isChecked()); await shot("5-save"); await d.locator("#wire-go").click();
+    await d.locator("#notice >> text=has a new draft").waitFor(); await wait(1300); assert.ok(await f.locator("#editing").isHidden()); assert.match(await text("home"), /until nine/); assert.match(await text("home"), /"Tea shop"/); assert.match(await text("shop"), /until nine/); assert.match(await text("shop"), /"The shop"/); await shot("6-saved");
+  });
+  await step("cancel leaves everything as it was", async () => {
+    const was = await text("shop"); await f.locator("#layers li.shared").click(); await f.locator("#form >> text=Edit everywhere").click(); await f.locator('#layers li[data-place="template:shared:shop-header/1"]').click(); await f.locator("#f-props-text").fill("Oops"); await wait();
+    await f.locator("#editing >> text=Cancel").click(); await wait(1300); assert.deepEqual(JSON.parse(await text("shop")), JSON.parse(was)); assert.ok(!(await f.locator("#source").inputValue()).includes("Oops"));
+  });
+  await step("release from the page of components", async () => {
+    await p.goto(base + `#/apps/${app}/shared`); await p.locator(".part-card >> text=Shop header").waitFor(); await wait(700); await shot("7-page"); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "nothing sticks out");
+    await p.locator(".waiting-parts button").click(); await p.locator("#dialog-yes").click(); await p.locator("text=Released: home, shop.").waitFor(); const s = await call(app, "GET", "screens/home"); assert.match(s.liveText, /until nine/); assert.equal(s.draft, undefined);
+  });
+  await step("rename", async () => { await p.locator(".part-card >> text=Rename").click(); await p.locator("#dialog input").fill("Top"); await p.locator("#dialog-yes").click(); await p.locator(".part-card h2 >> text=Top").waitFor(); });
+  await step("a copied project has it too", async () => { const r = await p.evaluate(async (app) => { const r = await fetch(`api/apps/${app}/copy`, { method: "POST", headers: { "Weft-Portal": "1" }, body: JSON.stringify({ name: "Copy of " + app }) }); return [r.status, await r.json()]; }, app); assert.equal(r[0], 200); const l = await call(r[1].id, "GET", "shared"); assert.equal(l.parts[0].name, "Top"); assert.deepEqual(l.parts[0].screens, ["home", "shop"]); });
+  await step("detach", async () => { await open("shop"); await tab("Layers"); await f.locator("#layers li.shared").click(); await f.locator("#form >> text=Detach").click(); await wait(); const x = await doc(); assert.ok(!JSON.stringify(x).includes("shared:")); assert.match(JSON.stringify(x), /The shop/); assert.match(await f.locator("body").innerText(), /No problems/); });
+  await step("delete, and screens keep their copy", async () => { await wait(1000); await p.goto(base + `#/apps/${app}/shared`); await p.locator(".part-card >> text=Delete").click(); await p.locator("#dialog-yes").click(); await p.locator("text=No shared components yet").waitFor(); assert.match((await call(app, "GET", "screens/home")).liveText, /shared:shop-header/); await open("home"); await tab("Layers"); await f.locator("#layers li.shared").click(); await f.locator("#form >> text=Not in this project").waitFor(); });
+  assert.deepEqual(errs, []); assert.equal(bad, 0, n + " has failures");
+}
+(async () => { const b = await chromium.launch({ channel: "chrome", headless: true }); await Promise.all([visit(b, "light", 1500, 950), visit(b, "dark", 390, 800)]); await b.close(); console.log("SHARED PASS"); })().catch((e) => { console.error(e.message.slice(0, 500)); process.exit(1); });

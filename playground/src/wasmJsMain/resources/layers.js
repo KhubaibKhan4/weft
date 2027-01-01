@@ -19,11 +19,11 @@ function weftLayers(box, api) {
   }
   function row(r) {
     const small = (icon, label, pressed, act, dim) => { const b = make("button", { type: "button", className: "mini" + (pressed ? " on" : ""), title: label, tabIndex: -1, disabled: dim, onclick: (e) => { e.stopPropagation(); act(); } }, draw(...ICON[icon])); b.setAttribute("aria-label", `${label} ${title(r)}`); b.setAttribute("aria-pressed", pressed); return b; };
-    const e = make("li", { tabIndex: r.place === chosen || !chosen && r.root ? 0 : -1, title: r.type }); e.dataset.place = r.place; e.style.setProperty("--depth", query ? 0 : r.depth);
+    const e = make("li", { className: r.shared ? "shared" : "",  tabIndex: r.place === chosen || !chosen && r.root ? 0 : -1, title: r.type }); e.dataset.place = r.place; e.style.setProperty("--depth", query ? 0 : r.depth);
     e.setAttribute("role", "treeitem"); e.setAttribute("aria-level", r.depth + 1); e.setAttribute("aria-selected", r.place === chosen); e.classList.toggle("gone", rows.some((x) => x.hidden && (r.place === x.place || r.place.startsWith(x.place + "/"))));
     const shut = closed.has(r.place); if (r.inner) e.setAttribute("aria-expanded", !shut);
     const fold = r.inner && !query ? make("button", { type: "button", className: "fold", tabIndex: -1, onclick: (x) => { x.stopPropagation(); shut ? closed.delete(r.place) : closed.add(r.place); draw_(); } }, draw(...ICON[shut ? "shut" : "open"])) : make("span", { className: "fold" }); fold.setAttribute("aria-hidden", "true");
-    const words = naming === r.place ? namer(r) : make("span", { className: "words" }, make("b", { textContent: title(r) }), (r.name || r.text || r.role) && make("small", { textContent: r.role || api.name(r.type) }) || "");
+    const words = naming === r.place ? namer(r) : make("span", { className: "words" }, make("b", { textContent: title(r) }), (r.name || r.text || r.role) && make("small", { textContent: r.role || (r.shared ? "Shared component" : api.name(r.type)) }) || "");
     e.append(fold, words, small(r.locked ? "lock" : "free", r.locked ? "Unlock" : "Lock", r.locked, () => on(r, "lock")), small(r.hidden ? "off" : "eye", r.hidden ? "Show" : "Hide", r.hidden, () => on(r, "hide"), r.root));
     e.onclick = () => { if (naming !== r.place) api.builder().select(r.place); }; e.ondblclick = (x) => { if (!x.target.closest("button")) begin(r.place); };
     e.onpointerdown = (x) => { if (x.button === 0 && x.pointerType !== "touch" && r.child && !query && naming !== r.place && !x.target.closest("button, input")) drag = { from: r.place, x: x.clientX, y: x.clientY, to: null, on: false }; };

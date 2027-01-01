@@ -19,16 +19,17 @@ internal const val NEW = "@new"
 internal val YES = JsonPrimitive(true)
 
 /** Copies [document] with each node's place written into its modifiers, where the renderer ignores it. */
-fun mark(document: Document): Document {
+fun mark(document: Document, open: String? = null): Document {
     fun visit(n: Node, at: String): Node = n.copy(
         modifier = JsonObject(n.modifier + (AT to JsonPrimitive(at))),
         children = n.children.mapIndexed { i, c -> visit(c, "$at/$i") },
         slots = n.slots.mapValues { (name, c) -> visit(c, "$at/@$name") },
         fallback = n.fallback?.let { visit(it, "$at/fallback") },
     )
-    return document.copy(root = visit(document.root, "root"), templates = document.templates.mapValues { (name, n) -> visit(n, "template:$name") })
+    return document.copy(root = visit(document.root, "root"), templates = document.templates.mapValues { (name, n) -> if (closed(name, open)) n else visit(n, "template:$name") }).whole(open)
 }
 
+internal fun placed(node: Node, at: String): Node = node.copy(modifier = JsonObject(node.modifier + (AT to JsonPrimitive(at))))
 fun placeOf(node: Node): String? = (node.modifier[AT] as? JsonPrimitive)?.content
 
 fun parentOf(place: String): String? = place.substringBeforeLast('/', "").ifEmpty { null }
@@ -275,7 +276,7 @@ fun afterSelection(document: JsonObject, selected: String?): Pair<String, Int> {
     if (holdsChildren(type(document.node(selected)))) return end(document.inside(selected))
     var at: String = selected
     while (true) {
-        val parent = parentOf(at) ?: return end(document.inside("root"))
+        val parent = parentOf(at) ?: return end(document.inside(at))
         val i = at.substringAfterLast('/').toIntOrNull()
         if (i != null && holdsChildren(type(document.node(parent)))) return parent to i + 1
         at = parent
@@ -368,6 +369,8 @@ fun describe(document: JsonObject, place: String): JsonObject? {
         put("up", !held && index != null && index > 0); put("down", !held && index != null && index < siblings - 1)
         put("copy", index != null); put("remove", !held && parent != null)
         put("repeats", node["repeat"] != null); put("template", place.startsWith("template:"))
+        val shared = describeShared(document, node); shared?.let { put("shared", it) }
+        if (shared != null) { putJsonArray("fields") {}; putJsonArray("layout") {}; putJsonArray("slots") {}; return@buildJsonObject }
         putJsonArray("fields") {
             spec?.props?.sortedByDescending { it.required }?.forEach { p -> add(field("props", p.name, p.type, props[p.name], p.required, p.options)) }
             val known = spec?.props?.map { it.name }.orEmpty()

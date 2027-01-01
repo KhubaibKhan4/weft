@@ -236,6 +236,10 @@ public fun Route.weftDashboards(limits: Limits = Limits(), find: suspend (Applic
     write("/api/screens/{id}/finish", HttpMethod.Post, { it.canRelease }) { api, person, body -> api.end(id(), body, person, finish = true) }
     write("/api/screens/{id}/rollback", HttpMethod.Post, { it.canRelease }) { api, person, body -> api.end(id(), body, person, finish = false) }
 
+    read("/api/shared") { api, _ -> api.shared() }
+    write("/api/shared/{id}", HttpMethod.Put, { it.canEdit }) { api, person, body -> api.share(id(), body, person) }
+    write("/api/shared/{id}", HttpMethod.Delete, { it.canEdit }) { api, person, body -> api.unshare(id(), body, person) }
+    write("/api/shared-release", HttpMethod.Post, { it.canRelease }) { api, person, body -> api.releaseShared(body, person) }
     write("/api/screens/{id}/plan", HttpMethod.Post, { it.canRelease }) { api, person, body -> api.plan(id(), body, person) }
     write("/api/screens/{id}/plan/end", HttpMethod.Post, { it.canRelease }) { api, person, body -> api.endPlan(id(), body, person, keep = false) }
     write("/api/screens/{id}/plan/cancel", HttpMethod.Post, { it.canRelease }) { api, person, body -> api.endPlan(id(), body, person, keep = true) }

@@ -701,6 +701,90 @@ final class dev.weft.server/ScreenEvent { // dev.weft.server/ScreenEvent|null[0]
     }
 }
 
+final class dev.weft.server/SharedField { // dev.weft.server/SharedField|null[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlinx.serialization.json/JsonElement) // dev.weft.server/SharedField.<init>|<init>(kotlin.String;kotlin.String;kotlinx.serialization.json.JsonElement){}[0]
+
+    final val default // dev.weft.server/SharedField.default|{}default[0]
+        final fun <get-default>(): kotlinx.serialization.json/JsonElement // dev.weft.server/SharedField.default.<get-default>|<get-default>(){}[0]
+    final val label // dev.weft.server/SharedField.label|{}label[0]
+        final fun <get-label>(): kotlin/String // dev.weft.server/SharedField.label.<get-label>|<get-label>(){}[0]
+    final val name // dev.weft.server/SharedField.name|{}name[0]
+        final fun <get-name>(): kotlin/String // dev.weft.server/SharedField.name.<get-name>|<get-name>(){}[0]
+
+    final fun component1(): kotlin/String // dev.weft.server/SharedField.component1|component1(){}[0]
+    final fun component2(): kotlin/String // dev.weft.server/SharedField.component2|component2(){}[0]
+    final fun component3(): kotlinx.serialization.json/JsonElement // dev.weft.server/SharedField.component3|component3(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlinx.serialization.json/JsonElement = ...): dev.weft.server/SharedField // dev.weft.server/SharedField.copy|copy(kotlin.String;kotlin.String;kotlinx.serialization.json.JsonElement){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // dev.weft.server/SharedField.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // dev.weft.server/SharedField.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // dev.weft.server/SharedField.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<dev.weft.server/SharedField> { // dev.weft.server/SharedField.$serializer|null[0]
+        final val descriptor // dev.weft.server/SharedField.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // dev.weft.server/SharedField.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // dev.weft.server/SharedField.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): dev.weft.server/SharedField // dev.weft.server/SharedField.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, dev.weft.server/SharedField) // dev.weft.server/SharedField.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;dev.weft.server.SharedField){}[0]
+    }
+
+    final object Companion { // dev.weft.server/SharedField.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<dev.weft.server/SharedField> // dev.weft.server/SharedField.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class dev.weft.server/SharedPart { // dev.weft.server/SharedPart|null[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlinx.serialization.json/JsonObject, kotlin.collections/List<dev.weft.server/SharedField> = ..., kotlin.collections/Map<kotlin/String, kotlinx.serialization.json/JsonObject> = ..., kotlin.collections/Map<kotlin/String, kotlin.collections/List<kotlin/Long>> = ..., kotlin/Long = ..., kotlin/String = ..., kotlin/Long = ...) // dev.weft.server/SharedPart.<init>|<init>(kotlin.String;kotlin.String;kotlinx.serialization.json.JsonObject;kotlin.collections.List<dev.weft.server.SharedField>;kotlin.collections.Map<kotlin.String,kotlinx.serialization.json.JsonObject>;kotlin.collections.Map<kotlin.String,kotlin.collections.List<kotlin.Long>>;kotlin.Long;kotlin.String;kotlin.Long){}[0]
+
+    final val at // dev.weft.server/SharedPart.at|{}at[0]
+        final fun <get-at>(): kotlin/Long // dev.weft.server/SharedPart.at.<get-at>|<get-at>(){}[0]
+    final val before // dev.weft.server/SharedPart.before|{}before[0]
+        final fun <get-before>(): kotlin.collections/Map<kotlin/String, kotlin.collections/List<kotlin/Long>> // dev.weft.server/SharedPart.before.<get-before>|<get-before>(){}[0]
+    final val by // dev.weft.server/SharedPart.by|{}by[0]
+        final fun <get-by>(): kotlin/String // dev.weft.server/SharedPart.by.<get-by>|<get-by>(){}[0]
+    final val fields // dev.weft.server/SharedPart.fields|{}fields[0]
+        final fun <get-fields>(): kotlin.collections/List<dev.weft.server/SharedField> // dev.weft.server/SharedPart.fields.<get-fields>|<get-fields>(){}[0]
+    final val id // dev.weft.server/SharedPart.id|{}id[0]
+        final fun <get-id>(): kotlin/String // dev.weft.server/SharedPart.id.<get-id>|<get-id>(){}[0]
+    final val name // dev.weft.server/SharedPart.name|{}name[0]
+        final fun <get-name>(): kotlin/String // dev.weft.server/SharedPart.name.<get-name>|<get-name>(){}[0]
+    final val needs // dev.weft.server/SharedPart.needs|{}needs[0]
+        final fun <get-needs>(): kotlin.collections/Map<kotlin/String, kotlinx.serialization.json/JsonObject> // dev.weft.server/SharedPart.needs.<get-needs>|<get-needs>(){}[0]
+    final val node // dev.weft.server/SharedPart.node|{}node[0]
+        final fun <get-node>(): kotlinx.serialization.json/JsonObject // dev.weft.server/SharedPart.node.<get-node>|<get-node>(){}[0]
+    final val version // dev.weft.server/SharedPart.version|{}version[0]
+        final fun <get-version>(): kotlin/Long // dev.weft.server/SharedPart.version.<get-version>|<get-version>(){}[0]
+
+    final fun component1(): kotlin/String // dev.weft.server/SharedPart.component1|component1(){}[0]
+    final fun component2(): kotlin/String // dev.weft.server/SharedPart.component2|component2(){}[0]
+    final fun component3(): kotlinx.serialization.json/JsonObject // dev.weft.server/SharedPart.component3|component3(){}[0]
+    final fun component4(): kotlin.collections/List<dev.weft.server/SharedField> // dev.weft.server/SharedPart.component4|component4(){}[0]
+    final fun component5(): kotlin.collections/Map<kotlin/String, kotlinx.serialization.json/JsonObject> // dev.weft.server/SharedPart.component5|component5(){}[0]
+    final fun component6(): kotlin.collections/Map<kotlin/String, kotlin.collections/List<kotlin/Long>> // dev.weft.server/SharedPart.component6|component6(){}[0]
+    final fun component7(): kotlin/Long // dev.weft.server/SharedPart.component7|component7(){}[0]
+    final fun component8(): kotlin/String // dev.weft.server/SharedPart.component8|component8(){}[0]
+    final fun component9(): kotlin/Long // dev.weft.server/SharedPart.component9|component9(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlinx.serialization.json/JsonObject = ..., kotlin.collections/List<dev.weft.server/SharedField> = ..., kotlin.collections/Map<kotlin/String, kotlinx.serialization.json/JsonObject> = ..., kotlin.collections/Map<kotlin/String, kotlin.collections/List<kotlin/Long>> = ..., kotlin/Long = ..., kotlin/String = ..., kotlin/Long = ...): dev.weft.server/SharedPart // dev.weft.server/SharedPart.copy|copy(kotlin.String;kotlin.String;kotlinx.serialization.json.JsonObject;kotlin.collections.List<dev.weft.server.SharedField>;kotlin.collections.Map<kotlin.String,kotlinx.serialization.json.JsonObject>;kotlin.collections.Map<kotlin.String,kotlin.collections.List<kotlin.Long>>;kotlin.Long;kotlin.String;kotlin.Long){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // dev.weft.server/SharedPart.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // dev.weft.server/SharedPart.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // dev.weft.server/SharedPart.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<dev.weft.server/SharedPart> { // dev.weft.server/SharedPart.$serializer|null[0]
+        final val descriptor // dev.weft.server/SharedPart.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // dev.weft.server/SharedPart.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // dev.weft.server/SharedPart.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): dev.weft.server/SharedPart // dev.weft.server/SharedPart.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, dev.weft.server/SharedPart) // dev.weft.server/SharedPart.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;dev.weft.server.SharedPart){}[0]
+    }
+
+    final object Companion { // dev.weft.server/SharedPart.Companion|null[0]
+        final val $childSerializers // dev.weft.server/SharedPart.Companion.$childSerializers|{}$childSerializers[0]
+
+        final fun serializer(): kotlinx.serialization/KSerializer<dev.weft.server/SharedPart> // dev.weft.server/SharedPart.Companion.serializer|serializer(){}[0]
+    }
+}
+
 final class dev.weft.server/StateBuilder { // dev.weft.server/StateBuilder|null[0]
     final fun after(kotlin/Long, kotlin/String) // dev.weft.server/StateBuilder.after|after(kotlin.Long;kotlin.String){}[0]
     final fun entry(kotlin/Function1<dev.weft.server/ActionsBuilder, kotlin/Unit>) // dev.weft.server/StateBuilder.entry|entry(kotlin.Function1<dev.weft.server.ActionsBuilder,kotlin.Unit>){}[0]
@@ -773,6 +857,30 @@ open class dev.weft.server/NodesBuilder { // dev.weft.server/NodesBuilder|null[0
     final fun topBar(kotlin/String, kotlin/Function1<dev.weft.server/NodeBuilder, kotlin/Unit> = ...) // dev.weft.server/NodesBuilder.topBar|topBar(kotlin.String;kotlin.Function1<dev.weft.server.NodeBuilder,kotlin.Unit>){}[0]
     final fun use(kotlin/String, kotlin/Array<out kotlin/Pair<kotlin/String, kotlin/Any?>>..., kotlin/Function1<dev.weft.server/NodeBuilder, kotlin/Unit> = ...) // dev.weft.server/NodesBuilder.use|use(kotlin.String;kotlin.Array<out|kotlin.Pair<kotlin.String,kotlin.Any?>>...;kotlin.Function1<dev.weft.server.NodeBuilder,kotlin.Unit>){}[0]
     final fun video(kotlin/String, kotlin/String? = ..., kotlin/String? = ...) // dev.weft.server/NodesBuilder.video|video(kotlin.String;kotlin.String?;kotlin.String?){}[0]
+}
+
+final object dev.weft.server/SharedParts { // dev.weft.server/SharedParts|null[0]
+    final const val PREFIX // dev.weft.server/SharedParts.PREFIX|{}PREFIX[0]
+        final fun <get-PREFIX>(): kotlin/String // dev.weft.server/SharedParts.PREFIX.<get-PREFIX>|<get-PREFIX>(){}[0]
+
+    final fun contains(kotlin/String, kotlin/String, kotlin.collections/Map<kotlin/String, dev.weft.server/SharedPart>): kotlin/Boolean // dev.weft.server/SharedParts.contains|contains(kotlin.String;kotlin.String;kotlin.collections.Map<kotlin.String,dev.weft.server.SharedPart>){}[0]
+    final fun detach(kotlinx.serialization.json/JsonObject, kotlinx.serialization.json/JsonObject): kotlinx.serialization.json/JsonObject // dev.weft.server/SharedParts.detach|detach(kotlinx.serialization.json.JsonObject;kotlinx.serialization.json.JsonObject){}[0]
+    final fun idOf(kotlinx.serialization.json/JsonObject?): kotlin/String? // dev.weft.server/SharedParts.idOf|idOf(kotlinx.serialization.json.JsonObject?){}[0]
+    final fun pack(kotlin/String, kotlin/String, kotlinx.serialization.json/JsonObject, kotlin.collections/List<dev.weft.server/SharedParts.Pick>, kotlin.collections/Set<kotlin/String>, dev.weft.server/SharedPart?, kotlin/String, kotlin/Long): dev.weft.server/SharedPart // dev.weft.server/SharedParts.pack|pack(kotlin.String;kotlin.String;kotlinx.serialization.json.JsonObject;kotlin.collections.List<dev.weft.server.SharedParts.Pick>;kotlin.collections.Set<kotlin.String>;dev.weft.server.SharedPart?;kotlin.String;kotlin.Long){}[0]
+    final fun refresh(kotlinx.serialization.json/JsonObject, kotlin.collections/Map<kotlin/String, dev.weft.server/SharedPart>): kotlinx.serialization.json/JsonObject // dev.weft.server/SharedParts.refresh|refresh(kotlinx.serialization.json.JsonObject;kotlin.collections.Map<kotlin.String,dev.weft.server.SharedPart>){}[0]
+    final fun use(dev.weft.server/SharedPart): kotlinx.serialization.json/JsonObject // dev.weft.server/SharedParts.use|use(dev.weft.server.SharedPart){}[0]
+    final fun used(kotlinx.serialization.json/JsonObject, kotlin.collections/Map<kotlin/String, dev.weft.server/SharedPart>): kotlin.collections/Set<kotlin/String> // dev.weft.server/SharedParts.used|used(kotlinx.serialization.json.JsonObject;kotlin.collections.Map<kotlin.String,dev.weft.server.SharedPart>){}[0]
+
+    final class Pick { // dev.weft.server/SharedParts.Pick|null[0]
+        constructor <init>(kotlin/String, kotlin/String, kotlin/String) // dev.weft.server/SharedParts.Pick.<init>|<init>(kotlin.String;kotlin.String;kotlin.String){}[0]
+
+        final val at // dev.weft.server/SharedParts.Pick.at|{}at[0]
+            final fun <get-at>(): kotlin/String // dev.weft.server/SharedParts.Pick.at.<get-at>|<get-at>(){}[0]
+        final val label // dev.weft.server/SharedParts.Pick.label|{}label[0]
+            final fun <get-label>(): kotlin/String // dev.weft.server/SharedParts.Pick.label.<get-label>|<get-label>(){}[0]
+        final val prop // dev.weft.server/SharedParts.Pick.prop|{}prop[0]
+            final fun <get-prop>(): kotlin/String // dev.weft.server/SharedParts.Pick.prop.<get-prop>|<get-prop>(){}[0]
+    }
 }
 
 final fun (dev.weft.core/Document).dev.weft.server/toKotlin(kotlin/String = ...): kotlin/String // dev.weft.server/toKotlin|toKotlin@dev.weft.core.Document(kotlin.String){}[0]

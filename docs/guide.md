@@ -619,6 +619,23 @@ The arrow keys work too.
 - **Copy and paste** with the buttons or the usual keys, also into another screen or project of the same portal. The state, computed values,
   templates, icons and animations the part uses come along. If the screen already has state with the same name, the part uses that.
 
+### Shared components
+
+A header or a card that many screens use can be one component. Change it once, and it changes on all of them.
+
+1. In a screen, select the part and press **Make shared**. Give it a name, and tick the texts that may differ between screens, such as the title.
+2. On other screens it is at the top of the parts list. Each screen can fill in its own texts.
+3. To change it, select it and press **Edit everywhere**. Nothing is saved until you press **Save everywhere**.
+
+- **Nothing goes out by itself.** Every screen that uses the component gets a draft. **Shared components** in the portal releases all drafts that
+  hold nothing else. Screens with other changes are listed, so you can look at them first. If your project needs approval, that still counts.
+- **Detach** turns one use into ordinary parts of that screen.
+- **Delete** takes a component out of the project. Screens keep their own copy, so your app does not change.
+- Each screen carries a copy in its `templates`, under a name that starts with `shared:`. Older apps show it too, and released versions stay as they were.
+- State that a component uses, such as a counter, is shared with the screen if both use the same name.
+
+The dashboard without the portal has them too. Without a `WorkspaceStore`, call `workspace.persistShared(path)` to keep them after a restart.
+
 ### See a draft on your phone
 
 Open a screen in the portal, press **On a phone**, and scan the code with the phone's camera. The draft opens in the browser, and each change

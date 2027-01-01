@@ -18,6 +18,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
 import dev.weft.compose.*
 import dev.weft.core.*
+import dev.weft.server.SharedParts
 import dev.weft.lottie.withLottie
 import dev.weft.server.toKotlin
 import kotlinx.coroutines.delay
@@ -50,6 +51,7 @@ class Playground(
         // Null while the text is broken, so the builder cannot overwrite what someone is in the middle of typing.
         json = if (it.document == null) null else Json.parseToJsonElement(text) as? JsonObject
         if (it.document != null) document = it.document
+        if (open != null && it.document != null && sharedRoot(open!!).removePrefix("template:") !in it.document.templates) open = null
         if (building) select(selected)
     }
 
@@ -78,7 +80,7 @@ class Playground(
     fun build(on: Boolean) { building = on; aim(null); hover = null; if (!on) spots.clear(); select(null) }
 
     fun select(place: String?) {
-        val form = place?.let { p -> json?.let { describe(it, p) } }
+        val form = place?.takeUnless { it.startsWith("template:") && closed(it.substringBefore('/').removePrefix("template:"), open) }?.let { p -> json?.let { describe(it, p) } }
         // While the text is broken the selection waits for it to work again.
         if (json != null || place == null) selected = place.takeIf { form != null }
         log("selected", form?.toString().orEmpty())
@@ -120,7 +122,7 @@ class Playground(
     // ---- Layers ----
 
     /** The parts of the screen as a list, or nothing while the text is broken. */
-    fun outline(): String = json?.let(::outline)?.toString().orEmpty()
+    fun outline(): String = json?.let { outline(it, open) }?.toString().orEmpty()
     fun rename(name: String): Boolean { val at = selected ?: return false; return commit { rename(it, at, name) } }
     /** Moves a part to another layout, unless one of them is locked. */
     fun move(from: String, parent: String, index: Int): Boolean {
@@ -135,11 +137,37 @@ class Playground(
     /** The part under [point] that is not locked. A locked one lets the pointer through to what is behind it. */
     private fun under(point: Offset): String? = json.let { now -> pick(if (now == null) spots.values else spots.values.filter { !isHeld(now, it.place) }, point) }
 
+    // ---- Components that many screens use ----
+
+    /** The shared component that is open for editing. */
+    private var open by mutableStateOf<String?>(null)
+    private fun sharedId(starter: String) = if (starter.startsWith(SharedParts.PREFIX)) starter.removePrefix(SharedParts.PREFIX) else null
+    private fun fits(id: String): Boolean = (open == null || id != open && !SharedParts.contains(id, open!!, library)).also { if (!it) log("status", "A component cannot contain itself.") }
+
+    /** [what] is a button of the page. An answer is JSON for the page, or empty when there is nothing to say. */
+    fun shared(what: String, name: String = "", value: String = ""): String {
+        val at = selected; fun done(ok: Boolean) = if (ok) "true" else ""
+        return when (what) {
+            "learn" -> { learnShared(value); if (building) select(selected); "true" }
+            "share" -> (open?.let(::sharedRoot) ?: at)?.let { p -> json?.let { shareOf(it, p, open) } }?.toString().orEmpty()
+            "replace" -> done(at != null && commit { replaceShared(it, at, name) })
+            "open" -> { if (json?.node(sharedRoot(name)) == null) return ""; open = name; select(sharedRoot(name)); "true" }
+            // Closing takes the newest version from the library, so what was not saved is gone.
+            "close" -> { open = null; select(null); json?.let { refreshShared(it, null) }?.let { e -> log("edited", e.text) }; "true" }
+            "refresh" -> done(commit { refreshShared(it, at) })
+            "detach" -> done(at != null && commit { detachShared(it, at) })
+            "set" -> done(at != null && commit { d -> setShared(d, at, name, value.ifEmpty { null }?.let(Json::parseToJsonElement)) })
+            else -> ""
+        }
+    }
+
     private fun part(name: String) = starters[name] ?: ownStarters[name]
 
     fun add(starter: String): Boolean {
+        val at = selected ?: open?.let(::sharedRoot); val id = sharedId(starter)
+        if (id != null) return fits(id) && commit { d -> afterSelection(d, at).let { (parent, index) -> insertShared(d, parent, index, id) } }.also { if (it) fresh = selected }
         val part = part(starter) ?: return false
-        return commit { d -> afterSelection(d, selected).let { (parent, index) -> insert(d, parent, index, part) } }.also { if (it) fresh = selected }
+        return commit { d -> afterSelection(d, at).let { (parent, index) -> insert(d, parent, index, part) } }.also { if (it) fresh = selected }
     }
 
     /** Shows where a part from the list would land. [x] and [y] are CSS pixels in the preview, or negative when it is elsewhere. */
@@ -147,6 +175,7 @@ class Playground(
 
     fun drop(starter: String): Boolean {
         val part = part(starter); val at = drop; aim(null)
+        sharedId(starter)?.let { id -> return at != null && fits(id) && commit { insertShared(it, at.parent, at.index, id) } }
         return part != null && at != null && commit { insert(it, at.parent, at.index, part) }
     }
 
@@ -267,7 +296,7 @@ class Playground(
             Surface(Modifier.fillMaxSize()) {
                 val shown = document ?: return@Surface
                 density = androidx.compose.ui.platform.LocalDensity.current.density
-                val current = if (building) remember(shown) { mark(shown) } else shown
+                val current = if (building) remember(shown, open) { mark(shown, open) } else shown
                 key(run, current.id) {
                     val config = remember { config() }; val session = rememberWeftSession(current, config)
                     LaunchedEffect(locale) { config.setLocale(locale) }
