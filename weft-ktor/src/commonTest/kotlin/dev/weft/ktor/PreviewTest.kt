@@ -16,6 +16,20 @@ class PreviewTest {
         for (bad in listOf("", "https://a.co/", "https://a.co/preview/", "https://a.co/preview/#short", "ftp://a.co/preview/#$secret", "https://a@b.co/preview/#$secret", "https://a.co/preview/?x=/preview/#$secret", "weft://preview?link=%zz", "javascript:alert(1)")) assertNull(PreviewLink.parse(bad), bad)
     }
 
+    @Test fun distinctViewersRetryWhenBusy() = runTest {
+        val viewers = mutableListOf<String>()
+        val client = HttpClient(MockEngine { r ->
+            viewers += r.headers["Weft-Phone"]!!
+            respond("", if (viewers.size % 2 == 1) HttpStatusCode.TooManyRequests else HttpStatusCode.NotFound)
+        })
+        val link = PreviewLink.parse("https://weft.example.com/preview/#$secret")!!
+        repeat(2) { client.previewDrafts(link).toList() }
+        assertEquals(4, viewers.size)
+        assertEquals(viewers[0], viewers[1])
+        assertNotEquals(viewers[1], viewers[2])
+        client.close()
+    }
+
     @Test fun draftsArriveUntilTheLinkEnds() = runTest {
         fun screen(text: String) = """{\"schema\":1,\"id\":\"home\",\"root\":{\"type\":\"text\",\"props\":{\"text\":\"$text\"}}}"""
         val answers = ArrayDeque(listOf("""{"mark":"a","text":"${screen("One")}"}""" to 200, "" to 204, "" to 500, """{"mark":"b"}""" to 200, """{"mark":"c","text":"${screen("Two")}"}""" to 200, "This link has ended." to 404))

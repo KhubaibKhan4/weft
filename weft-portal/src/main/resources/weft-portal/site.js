@@ -38,7 +38,7 @@ const weftSite = (make, open, charts, pictures, looks) => {
       make("div", { className: "foot-top" },
         make("div", { className: "foot-brand" }, make("a", { href: "#/home", className: "foot-logo" }, make("img", { src: "logo.svg", alt: "", width: 34, height: 34 }), make("b", { textContent: "Weft" })), p("Screens for Kotlin Multiplatform apps that you change without a release."), make("div", { className: "row" }, begin(), make("a", { href: CODE, className: "cta quiet" }, svg("M9 19c-4.5 1.4-4.5-2.3-6.3-2.8M15 21.5v-3.4c0-1 .1-1.4-.5-2 2.9-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 3.4 5.4 3.7 5.4 3.7a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 10.1c0 4.6 2.6 5.7 5.5 6-.6.6-.6 1.2-.5 2v3.4"), "GitHub"))),
         make("nav", { ariaLabel: "Footer" },
-          column("Product", ["#/features", "Features"], ["#/platforms", "Platforms"], ["#/components", "Components"], ["#/templates", "Templates"], ["#/changelog", "Changelog"]),
+          column("Product", ["#/pricing","Pricing"], ["#/features", "Features"], ["#/platforms", "Platforms"], ["#/components", "Components"], ["#/templates", "Templates"], ["#/changelog", "Changelog"]),
           column("Learn", ["#/start", "Get started"], ["#/docs/tutorial", "Tutorial"], ["#/docs/guide", "Guide"], ["#/docs/protocol", "Document format"], ["#/questions", "Questions"]),
           column("Project", [CODE, "Source code"], [CODE + "/issues", "Report a problem"], [PLAY, "Playground"], [CODE + "/blob/main/LICENSE", "License"], open !== null && ["#/sign-in", "Sign in"]))),
       make("div", { className: "foot-end" }, p("Weft is open source, under the Apache License 2.0."), choice, make("button", { type: "button", className: "up", onclick: () => { document.getElementById("page").scrollTo({ top: 0, behavior: charts.still.matches ? "auto" : "smooth" }); document.querySelector(".home")?.focus({ preventScroll: true }); } }, svg("M12 19V5M6 11l6-6 6 6", 18), "Back to top"))));
@@ -79,6 +79,7 @@ const weftSite = (make, open, charts, pictures, looks) => {
     band("deep", h(2, "One screen, four platforms"), p("The same document becomes a native Compose screen everywhere your Kotlin Multiplatform app runs."), places(), to("#/platforms", "What works where")),
     band("numbers", make("div", { className: "split" }, make("div", {}, h(2, "See a change land"), p("Follow each screen by the day. Point at the chart, or use the arrow keys."), to("#/docs/app-services", "How the numbers are counted")), sample())),
     band("tint", h(2, "From an empty project to a live screen"), steps(["Make a project", "It gets its own screens, team, key and numbers."], ["Connect your app", "Paste a few lines of Kotlin from the project's settings."], ["Release a screen", "Your app shows it the next time someone opens it, or at once if they are looking at it."]), begin()),
+    band("", h(2,"One project is free"),p("Pro includes 10 open projects for $19 a month. Team includes 50 for $49 a month."),to("#/pricing","Compare plans","cta")),
     foot(),
   ];
   function sample() {

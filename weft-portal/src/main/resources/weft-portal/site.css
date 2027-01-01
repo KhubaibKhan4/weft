@@ -61,3 +61,66 @@ main.site { padding: 0; } main.site > * { max-width: none; } .band { padding: cl
   .way li + li::before { animation: flow 1s linear infinite; } @keyframes flow { from { background-position-x: 0; } to { background-position-x: 11px; } } .peek .handset { transition: translate .3s ease-out; } .template:hover .peek .handset { translate: 0 -10px; }
   @media (max-width: 860px) { .way li + li::before { animation-name: down; } @keyframes down { from { background-position-y: 0; } to { background-position-y: 11px; } } }
 }
+
+.kit-grid { display:grid; gap:20px; grid-template-columns:repeat(auto-fit,minmax(min(100%,295px),1fr)); margin-top:28px }
+.kit-grid article { display:flex; flex-direction:column; align-items:start; border:1px solid var(--line); border-radius:22px; padding:18px; min-width:0 }
+.kit-grid article button { margin-top:auto }
+.kit-sample { display:grid; width:100%; border-radius:14px; padding:20px; background:linear-gradient(120deg,var(--kit),color-mix(in srgb,var(--kit),black 25%)); color:white; gap:9px }
+.kit-sample strong { font-size:23px; line-height:1.2 }
+.kit-sample small { color:var(--night); letter-spacing:.08em; text-transform:uppercase }
+@media (prefers-reduced-motion:no-preference) {
+  .kit-sample { transition:transform .25s }
+  .kit-grid article:hover .kit-sample { transform:translateY(-4px) }
+}
+
+#who > .plan-label { color:var(--brand); background:color-mix(in srgb,var(--brand) 10%,var(--card)); border-radius:20px; padding:5px 10px; font-size:13px; font-weight:650; text-decoration:none; white-space:nowrap }
+.plans-content { display:grid; gap:24px; min-width:0 }
+.plans-content progress { width:100%; accent-color:var(--brand); height:10px }
+@media(max-width:1200px) { .outside #tabs a {padding-inline:6px} .outside #who > .plan-label { display:none } }
+@media(max-width:760px) { #who > .plan-label {display:none} }
+@media(min-width:901px) and (max-width:1020px) {
+  .outside header { gap:8px; padding-inline:10px }
+  .outside #tabs { gap:0; font-size:14px }
+  .outside #tabs a { padding-inline:5px }
+  .outside .home span { display:none }
+}
+
+.pricing-hero { position:relative; overflow:hidden; text-align:center; padding-block:64px 135px; background:radial-gradient(ellipse at 50% 120%,#17684e,transparent 72%),#062f28; color:#fafff6 }
+.pricing-threads { position:absolute; inset:0 auto 0 0; height:100%; width:38%; mask-image:linear-gradient(90deg,black 20%,transparent 99%) }
+.pricing-threads + svg { left:auto; right:0; transform:scaleX(-1) }
+.pricing-hero .inner { position:relative }
+.pricing-hero strong { text-transform:uppercase; font-size:12px; letter-spacing:.22em; color:#9df2c6 }
+.site .pricing-hero h1 { font-size:clamp(44px,5.2vw,80px); letter-spacing:-.055em; margin:16px 0 }
+.pricing-hero em { margin-left:.1em; font-family:Georgia,serif; font-weight:400; color:#acfacb }
+.site .pricing-hero p { margin:auto; color:#d5eae1; font-size:18px }
+.pricing-body { position:relative; margin-top:-80px; padding-block:0 60px }
+.pricing-body .inner { max-width:1080px }
+.plans-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,246px),1fr)); gap:20px }
+.plan-card { display:flex; flex-direction:column; padding:clamp(20px,2.3vw,34px); border:1px solid var(--line); background:var(--card); border-radius:24px; min-width:0; box-shadow:0 12px 30px #062f280d }
+.plan-card.featured-plan { background:linear-gradient(135deg,#115843,#07372f); border-color:#6cd8a5; color:white; --line:#ffffff38; --brand:#cbfa93 }
+.plan-title { display:flex; align-items:center; justify-content:space-between }
+.plan-mark { width:60px; order:1 }
+.plans-content .plan-card h2 { font-size:28px; margin:0; letter-spacing:-.04em }
+.plans-content .plan-card p { margin:6px 0; font-size:15px; flex:1 }
+.featured-plan .soft,.featured-plan .plan-price { color:#cee5db }
+.plan-price { margin:20px 0; padding-bottom:20px; border-bottom:1px solid var(--line); font-size:15px }
+.plan-price strong { font-size:56px; letter-spacing:-.06em; line-height:1.15; margin-right:5px }
+.plan-card b { font-size:16px; margin-bottom:26px }
+.plan-card b::before,.plan-includes span::before { content:"✓"; color:var(--brand); margin-right:9px; font-weight:700 }
+.plans-grid .plan-card :is(button,a,.selected-tier) { display:flex; align-items:center; justify-content:center; min-height:48px; border-radius:12px; font-size:15px; font-weight:650; text-decoration:none; background:var(--text); color:var(--card); border:none }
+.plans-grid .featured-plan :is(button,a,.selected-tier) { background:#ccfa94; color:#083429 }
+.plans-grid :is(button,a):hover { filter:brightness(1.15); text-decoration:underline }
+.plan-includes { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px; border-bottom:1px solid var(--line); padding:14px 0 30px; font-size:15px }
+.plans-content .plan-terms { text-align:center; max-width:78ch; margin:auto; font-size:14px; line-height:1.65 }
+@media(max-width:870px) {
+  .pricing-hero em { display:block; margin:0 }
+  .pricing-hero { padding-block:42px 100px }
+  .pricing-body { margin-top:-58px }
+  .pricing-threads { width:23%; opacity:.55 }
+  .site .pricing-hero p { font-size:16px; max-width:34ch }
+  .plan-includes { justify-content:center }
+  .plan-includes strong { width:100%; text-align:center }
+  .pricing-body .plans-grid { grid-template-columns:1fr }
+  .pricing-body .inner { max-width:520px }
+  .plan-price strong { font-size:44px }
+}

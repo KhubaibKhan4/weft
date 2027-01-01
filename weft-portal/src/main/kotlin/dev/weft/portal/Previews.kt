@@ -6,6 +6,7 @@ import io.ktor.http.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
 import kotlinx.serialization.*
 import kotlinx.serialization.json.*
 import java.net.*
@@ -23,7 +24,13 @@ internal class Previews(private val portal: Portal, address: String) {
 
     private suspend fun all(app: String) = store.all("preview").map { it.id to Json.decodeFromString<Preview>(it.data) }.filter { it.second.app == app }
 
+    // Do not retain a draft or its secret. A periodic read still covers other servers.
+    private val changes = MutableSharedFlow<Pair<String, String>>(extraBufferCapacity = 64)
+    suspend fun waitFor(p: Preview) {
+        withTimeoutOrNull(1000) { changes.first { it.first == p.app && it.second == p.screen } }
+    }
     fun of(app: App) = object : PhonePreviews {
+        override fun changed(screen: String) { changes.tryEmit(app.id to screen) }
         override suspend fun open(screen: String, by: String): PhonePreview {
             // A script's token is nobody's, so a link of it would never end with a person's membership.
             check((app.members[by] ?: Role.Viewer) > Role.Viewer) { "Only people in this project can make a link." }
@@ -44,7 +51,9 @@ internal class Previews(private val portal: Portal, address: String) {
     }
     fun saw(id: String, phone: String) {
         if (seen.size > 2_000) seen.clear()
-        val phones = seen.computeIfAbsent(id) { ConcurrentHashMap() }; if (phones.containsKey(phone) || phones.size < 50) phones[phone] = portal.clock()
+        val phones = seen.computeIfAbsent(id) { ConcurrentHashMap() }; val now = portal.clock()
+        if (phones.size >= 50) phones.entries.removeIf { now - it.value >= 6000 }
+        if (phones.containsKey(phone) || phones.size < 50) phones[phone] = now
     }
     /** The draft, or else what everyone gets. Pictures come from the address the phone can reach. */
     suspend fun text(p: Preview): String? {
@@ -67,9 +76,9 @@ public fun Route.weftPreviews(portal: Portal) {
             val secret = call.request.headers["Weft-Preview"].orEmpty(); val id = Accounts.digest(secret.take(100)); val phone = call.request.headers["Weft-Phone"].orEmpty().take(40)
             suspend fun gone() = call.respondText("This link has ended.", status = HttpStatusCode.NotFound)
             if (previews.find(id) == null) return@get gone()
-            val open = previews.open.computeIfAbsent(id) { AtomicInteger() }
+            val open = previews.open.compute(id) { _, old -> (old ?: AtomicInteger()).also { it.incrementAndGet() } }!!
             try {
-                if (open.incrementAndGet() > Previews.MOST_OPEN) return@get call.respondText("Too many phones use this link.", status = HttpStatusCode.TooManyRequests)
+                if (open.get() > Previews.MOST_OPEN) return@get call.respondText("Too many phones use this link.", status = HttpStatusCode.TooManyRequests)
                 // Waits for a change, so it arrives at once and a phone does not have to ask all the time.
                 val after = call.request.queryParameters["after"].orEmpty(); val end = System.nanoTime() + WAIT_MS * 1_000_000
                 while (true) {
@@ -81,12 +90,12 @@ public fun Route.weftPreviews(portal: Portal) {
                         if (try { Document.decode(text); true } catch (_: WeftException) { false }) put("text", text)
                     }.toString(), ContentType.Application.Json)
                     if (System.nanoTime() > end) return@get call.respond(HttpStatusCode.NoContent)
-                    delay(600)
+                    previews.waitFor(p)
                 }
-            } finally { if (open.decrementAndGet() <= 0) previews.open.remove(id, open) }
+            } finally { previews.open.computeIfPresent(id) { _, count -> count.takeIf { it.decrementAndGet() > 0 } } }
         }
         suspend fun RoutingContext.picture(app: String, name: String) {
-            val type = when (name.substringAfterLast('.')) { "png" -> ContentType.Image.PNG; "jpg", "jpeg" -> ContentType.Image.JPEG; "gif" -> ContentType.Image.GIF; "webp" -> ContentType("image", "webp"); "avif" -> ContentType("image", "avif"); else -> null }
+            val type = when (name.substringAfterLast('.')) { "png" -> ContentType.Image.PNG; "jpg", "jpeg" -> ContentType.Image.JPEG; "gif" -> ContentType.Image.GIF; "webp" -> ContentType("image", "webp"); "avif" -> ContentType("image", "avif"); "json" -> ContentType.Application.Json; else -> null }
             val bytes = type?.let { portal.store.picture(app, name) } ?: return call.respondText("Not found", status = HttpStatusCode.NotFound)
             call.response.headers.append("X-Content-Type-Options", "nosniff"); call.response.headers.append(HttpHeaders.CacheControl, "public, max-age=31536000, immutable", safeOnly = false); call.respondBytes(bytes, type)
         }

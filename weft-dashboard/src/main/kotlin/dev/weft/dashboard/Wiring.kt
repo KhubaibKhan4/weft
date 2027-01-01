@@ -128,6 +128,39 @@ internal object Wiring {
             "nothing" -> return quiet(null)
             "back" -> return quiet(JsonArray(listOf(back)))
             "open" -> return quiet(JsonArray(listOf(open(step.text("route")))))
+            "rule" -> {
+                val mode = step.text("mode")
+                val yes = open(step.text("route"))
+                fun otherwise() = open(step.text("fallback"))
+                fun branch(path: String): JsonArray {
+                    if (!NAMES.matches(path) || path.length > 128) refuse(422, "Choose a boolean field.")
+                    val condition = "$path == true"
+                    return JsonArray(listOf(JsonObject(yes + ("if" to JsonPrimitive(condition))),
+                        JsonObject(otherwise() + ("if" to JsonPrimitive("!($condition)")))))
+                }
+                val actions = when (mode) {
+                    "condition" -> branch(step.text("field"))
+                    "auth" -> branch("env.params." + step.text("field"))
+                    "link" -> {
+                        val url = step.text("url").trim()
+                        val uri = runCatching { java.net.URI(url) }.getOrNull()
+                        if (uri?.scheme != "https" || uri.host == null || uri.userInfo != null || url.length > 2048)
+                            refuse(422, "Use an HTTPS app link.")
+                        buildJsonArray { addJsonObject { put("do","openUrl"); putJsonObject("args") { put("url",url) } } }
+                    }
+                    "validation", "api" -> buildJsonArray {
+                        addJsonObject {
+                            put("do", if (mode == "validation") "validate" else "request")
+                            if (mode == "api") putJsonObject("args") { put("method","GET"); put("url",address(step.text("url"))) }
+                            val path = step.text("field")
+                            put("then", if (mode == "api" && path.isNotBlank()) branch("result.$path") else JsonArray(listOf(yes)))
+                            putJsonArray("catch") { add(otherwise()) }
+                        }
+                    }
+                    else -> refuse(422, "Unknown flow rule.")
+                }
+                return quiet(actions)
+            }
             "send" -> if (part.type in OTHERS) refuse(400, "Only a button can send something.")
             else -> refuse(400, "Choose what the button does.")
         }

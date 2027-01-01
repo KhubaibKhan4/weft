@@ -106,6 +106,17 @@ public class PostgresPortalStore(private val source: DataSource, private val dis
     override suspend fun picture(app: String, name: String): ByteArray? = run { select("SELECT bytes FROM weft_pictures WHERE app = ? AND name = ?", app, name) { getBytes(1) }.singleOrNull() }
     override suspend fun pictures(app: String): List<String> = run { select("SELECT name FROM weft_pictures WHERE app = ? ORDER BY at DESC, name", app) { getString(1) } }
 
+    internal suspend fun putProject(id: String, version: Long, data: String, limits: Map<String,Int>): Boolean = run {
+        // Serialize ownership increases across portal instances, including concurrent copies and reopens.
+        for ((email,limit) in limits.toSortedMap()) {
+            prepareStatement("SELECT pg_advisory_xact_lock(?, ?)").use { it.fill(173942,email.hashCode()); it.execute() }
+            val count = select("SELECT count(*) FROM weft_portal WHERE kind = 'app' AND (data::jsonb->'members'->>CAST(? AS text)) = 'Owner' AND COALESCE(data::jsonb->>'closed','false') = 'false'",email) { getInt(1) }.single()
+            if (count >= limit) projectLimit(limit)
+        }
+        1 == if (version == 0L) update("INSERT INTO weft_portal (kind,id,version,data) VALUES ('app',?,1,?) ON CONFLICT DO NOTHING",id,data)
+        else update("UPDATE weft_portal SET version=version+1,data=? WHERE kind='app' AND id=? AND version=?",data,id,version)
+    }
+
     private fun ResultSet.record() = PortalStore.Record(getString(1), getLong(2), getString(3))
     private suspend fun <T> run(work: Connection.() -> T): T = withContext(dispatcher) {
         source.connection.use { c ->

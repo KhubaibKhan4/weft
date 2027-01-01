@@ -15,8 +15,16 @@ internal object Flows {
             is JsonObject -> {
                 val route = (e["args"] as? JsonObject)?.text("route").orEmpty()
                 // A route that is worked out on the phone can lead anywhere.
-                if (e.text("do") == "navigate" && route.isNotEmpty() && "{{" !in route) out += Link(id, route.trim('/'), by, at)
-                e.values.forEach { chain(it, by, at) }
+                if (e.text("do") == "navigate" && route.isNotEmpty() && "{{" !in route) out += Link(id, route.trim('/'),
+                    e.text("if").takeIf { it.isNotEmpty() }?.let { "$by · $it" } ?: by, at)
+                e.forEach { (key, child) ->
+                    val label = if (e.text("do") !in setOf("request","validate")) "" else when (key) {
+                        "then" -> if (e.text("do") == "validate") "Valid" else "Success"
+                        "catch" -> if (e.text("do") == "validate") "Invalid" else "Failure"
+                        else -> ""
+                    }
+                    chain(child, if (label.isEmpty()) by else "$by · $label", at)
+                }
             }
             else -> {}
         } }

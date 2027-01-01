@@ -1,0 +1,33 @@
+name: Snapshot Weft screens
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  review:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && vars.WEFT_SCREEN_SYNC == 'enabled'
+    runs-on: ubuntu-latest
+    environment: screen-export
+    steps:
+      - uses: actions/checkout@v4
+      - name: Export draft definitions
+        env:
+          WEFT_TOKEN: ${{ secrets.WEFT_READ_TOKEN }}
+          WEFT_URL: ${{ vars.WEFT_URL }}
+          WEFT_APP: ${{ vars.WEFT_APP }}
+        run: |
+          mkdir -p screens
+          python3 tools/weft pull > screens/portal.json
+      - name: Propose changes for review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "Weft snapshots"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "weft/screens-$GITHUB_RUN_ID"
+          git add screens/portal.json
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Update Weft screen definitions"
+          git push origin HEAD
+          gh pr create --title "Review Weft screens" --body "Snapshot of portal drafts and released screens. Review before merging."

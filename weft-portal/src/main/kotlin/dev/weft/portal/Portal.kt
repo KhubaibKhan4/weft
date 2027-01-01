@@ -62,6 +62,32 @@ public class Portal(
     /** Where phones see drafts, if that is not [url]: the address of a server with [weftPreviews]. */
     previews: String? = null,
 ) {
+    /** Optional GitHub OAuth app. Configure before mounting routes. */
+    public var github: GitHubSignIn? = null
+    public var billing: StripeBilling? = null
+    internal var exampleOwners: Set<String> = emptySet()
+    internal suspend fun subscription(email: String, refresh: Boolean = false): StripeBilling.Status {
+        if (email in exampleOwners) return StripeBilling.Status("Team","demo",false)
+        return billing?.status(this,email,refresh) ?: if (store.get("billing",email) == null)
+            StripeBilling.Status("Free","free",false) else StripeBilling.Status("Unknown","unavailable",false)
+    }
+    private val capacity = Mutex()
+    private suspend fun saveProject(app: App, before: App? = null, version: Long = 0): Boolean {
+        val added = app.members.filter { (email,role) -> !app.closed && role == Role.Owner &&
+            (before == null || before.closed || before.members[email] != Role.Owner) }.keys
+        val data = Json.encodeToString(app)
+        if (added.isEmpty()) return store.put("app",app.id,version,data)
+        val limits = added.associateWith { email -> planLimit(subscription(email,true).plan) }
+        if (store is PostgresPortalStore) return store.putProject(app.id,version,data,limits)
+        return capacity.withLock {
+            limits.forEach { (email,limit) ->
+                if (appsOf(email).count { !it.closed && it.members[email] == Role.Owner } >= limit) projectLimit(limit)
+            }
+            store.put("app",app.id,version,data)
+        }
+    }
+    /** Called once for each project on this server. */
+    public var configureWorkspace: (DashboardWorkspace) -> Unit = {}
     internal val vault = secret?.let { require(it.length >= 32) { "The secret needs at least 32 characters." }; Vault(it) }
     internal val url = url.trimEnd('/')
     internal val links by lazy { Previews(this, previews ?: url) }
@@ -129,10 +155,16 @@ public class Portal(
 
     /** Leaves every team, and then deletes the account. An app never stays behind without an owner. */
     internal suspend fun delete(email: String) {
+        if (store.get("billing",email) != null) {
+            val stripe = billing ?: refuse(503,"Billing is unavailable.")
+            stripe.canDelete(this,email)
+        }
         val apps = appsOf(email); apps.find { a -> a.members.none { it.key != email && it.value == Role.Owner } }?.let { refuse(409, "${it.name} would have no owner. Make someone else its owner first.") }
         apps.forEach { a -> edit(a.id) { it.copy(members = it.members - email, assignments = it.assignments - email) } }
-        val google = accounts.find(email)?.google
+        val previous = accounts.find(email); val google = previous?.google
         if (!store.delete("account", email)) refuse(404, "There is no such account.")
+        store.delete("billing",email)
+        previous?.github?.let { store.delete("github", it) }
         if (google != null) accounts.forget(google); store.all("session").forEach { if (Json.decodeFromString<Session>(it.data).email == email) store.delete("session", it.id) }
     }
     internal suspend fun create(name: String, owner: Account, platforms: List<String> = emptyList()): App {
@@ -140,7 +172,7 @@ public class Portal(
         val wish = java.text.Normalizer.normalize(shown, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').take(40).trim('-').ifEmpty { "app" }
         for (n in 1..200) {
             val app = App(if (n == 1) wish else "$wish-$n", shown, Accounts.secret().take(24), mapOf(owner.email to Role.Owner), at = clock(), platforms = platforms)
-            if (store.put("app", app.id, 0, Json.encodeToString(app))) return app
+            if (saveProject(app)) return app
         }
         refuse(409, "There are too many apps with this name.")
     }
@@ -158,9 +190,9 @@ public class Portal(
     }
     internal suspend fun edit(id: String, change: (App) -> App): App {
         repeat(5) {
-            val old = store.get("app", id) ?: refuse(404, "There is no such app."); val next = change(Json.decodeFromString<App>(old.data))
+            val old = store.get("app", id) ?: refuse(404, "There is no such app."); val before = Json.decodeFromString<App>(old.data); val next = change(before)
             if (next.members.none { it.value == Role.Owner }) refuse(409, "An app needs an owner. Make someone else the owner first.")
-            if (store.put("app", id, old.version, Json.encodeToString(next))) { kept.remove(id); return next }
+            if (saveProject(next,before,old.version)) { kept.remove(id); return next }
         }
         refuse(409, "Someone else is changing this app. Try again.")
     }
@@ -169,7 +201,7 @@ public class Portal(
         running[id] ?: DashboardWorkspace(id, generate = generate).let { w ->
             Running(SavedRollouts(AppScreens(versions, id), clock = clock, onRollback = { screen, _ -> w.notifyRelease(screen, "Taken back, because too many people had a problem") }), AppScreens(store.screens, id), LiveDocuments(clock = clock), w)
         }.also {
-            it.workspace.connect(AppWorkspace(store, id)); it.workspace.slackWebhook = app(id)?.slack
+            configureWorkspace(it.workspace); it.workspace.connect(AppWorkspace(store, id)); it.workspace.slackWebhook = app(id)?.slack
             it.rollouts.sync(); it.rollouts.follow(scope) { e -> System.err.println("Weft portal, $id: $e") }; running[id] = it
         }
     }
@@ -179,7 +211,7 @@ public class Portal(
         val pictures = "$url/pictures/${app.id}/"
         Dashboard(r.rollouts, r.screens, linter, saveImage = { name, bytes -> store.savePicture(app.id, name, bytes); pictures + name },
             loadImage = { address -> if (address.startsWith(pictures)) store.picture(app.id, address.removePrefix(pictures)) else null }, goals = app.goals, facts = app.facts, needsApproval = app.needsApproval, translate = translate, workspace = r.workspace,
-            listImages = { store.pictures(app.id).map { pictures + it } }, phone = links.of(app))
+            listImages = { store.pictures(app.id).filterNot { it.endsWith(".json") }.map { pictures + it } }, phone = links.of(app))
     }
 
     // ---- Events ----

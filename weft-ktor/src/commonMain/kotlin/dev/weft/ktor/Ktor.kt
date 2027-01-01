@@ -197,7 +197,9 @@ public class PortalClient(
     }
 
     public val screens: DocumentLoader = KtorDocumentLoader(client, "$base/screens", capabilities, ::headers)
-    public val live: LiveSource = KtorLiveSource(client, "$base/live", headers = ::headers)
+    public val live: LiveSource = KtorLiveSource(client, "$base/live", headers = {
+        if (capabilities == null) headers() else headers() + ("Weft-Capabilities" to capabilities.encode())
+    })
 
     private val waiting = MutableStateFlow<List<AnalyticsEvent>>(emptyList())
     private val problems by lazy { ProblemReporter(KtorTransport(client) { headers() }, "$base/problems", scope) }

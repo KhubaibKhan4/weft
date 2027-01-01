@@ -21,6 +21,7 @@ fun main(): Unit = runBlocking(Dispatchers.Default) {
     val store = MemoryPortalStore(); val portal = Portal(store, "http://localhost:$PORT", this, openSignUp = true, google = google(), secret = "only-for-the-demo-only-for-the-demo", mail = mail(), previews = phones())
     val ann = portal.accounts.create("ann@example.com", "Ann Ames", "tea and biscuits", first = true); val ed = portal.accounts.create("ed@example.com", "Ed Eaton", "tea and biscuits")
     for (p in listOf(ann, ed)) portal.accounts.change(p.email) { it.copy(confirmed = true) }
+    portal.exampleOwners = setOf(ann.email)
     val tea = portal.create("Tea shop", ann, listOf("android", "ios", "web")); more(portal, ann, ed)
     portal.edit(tea.id) { it.copy(members = it.members + (ed.email to Role.Editor), goals = listOf("ordered"), facts = it.facts + ("country" to listOf("PK", "IN", "GB"))) }
     val r = portal.running(tea.id)

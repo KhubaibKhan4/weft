@@ -15,6 +15,7 @@
   <a href="#from-figma-to-a-working-screen">From Figma</a> ·
   <a href="docs/tutorial.md">Tutorial</a> ·
   <a href="docs/guide.md">Guide</a> ·
+  <a href="docs/workflows.md">Starter kits, previews and operations</a> ·
   <a href="docs/components.md">Components</a> ·
   <a href="docs/protocol.md">Document format</a> ·
   <a href="docs/research.md">Comparison</a> ·

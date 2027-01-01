@@ -116,6 +116,52 @@ class PortalTest {
         new().get("apps", 401)
     }
 
+    @Test fun githubRequiresExplicitLinkAndState() = with { portal, new ->
+        var calls = 0
+        portal.github = GitHubSignIn("client","secret") { req ->
+            calls++
+            if (req.method() == "POST") buildJsonObject { put("access_token","example") }
+            else { assertEquals("Bearer example",req.headers().firstValue("Authorization").get()); buildJsonObject { put("id",123) } }
+        }
+        val owner = new().first()
+        suspend fun oauth(connect: Boolean, wrong: Boolean = false): HttpResponse {
+            val http = createClient { followRedirects = false }
+            val cookie = if (connect) "weft_portal=${owner.cookie}" else ""
+            val start = http.get("/auth/github?connect=$connect") { if (connect) header(HttpHeaders.Cookie,cookie) }
+            val state = if (wrong) "x" else Url(start.headers["Location"]!!).parameters["state"]
+            val attempt = start.headers[HttpHeaders.SetCookie]!!.substringBefore(';')
+            return http.get("/auth/github/callback?code=sample&state=$state") {
+                header(HttpHeaders.Cookie,if (connect) "$attempt; $cookie" else attempt)
+            }
+        }
+        assertTrue(oauth(true,true).headers["Location"]!!.endsWith("#/github")); assertEquals(0,calls)
+        assertTrue(oauth(false).headers["Location"]!!.endsWith("#/github"))
+        assertTrue(oauth(true).headers["Location"]!!.endsWith("#/account/security"))
+        assertTrue(oauth(false).headers["Location"]!!.endsWith("#/"))
+        owner.post("github/disconnect")
+        assertTrue(oauth(false).headers["Location"]!!.endsWith("#/github"))
+    }
+
+    @Test fun olderClientsKeepTheirLastScreen() = with { _, new ->
+        val owner = new().first(); val app = owner.app(); val key = owner.get("apps/$app")["key"]!!.jsonPrimitive.content
+        owner.release(app,"home",screen("home","""{"type":"text","props":{"text":"Hello"}}"""))
+        for (path in listOf("screens","live")) {
+            val response = client.get("/v1/$app/$path/home") {
+                header("Weft-Key",key); header("Weft-Capabilities",dev.weft.core.Capabilities(components = emptySet()).encode())
+            }
+            assertEquals(406,response.status.value)
+        }
+    }
+
+    @Test fun animationStorage() = with { _, new ->
+        val owner = new().first(); val app = owner.app()
+        val data = """{"animation":{"fr":24,"w":100,"h":100,"layers":[{"ty":4}]}}"""
+        new().join(owner,app,"Viewer","reader").post("apps/$app/animations",data,403)
+        owner.post("apps/$app/animations","{}",422)
+        val url = owner.post("apps/$app/animations",data)["url"]!!.jsonPrimitive.content
+        assertTrue("layers" in client.get(url).bodyAsText())
+    }
+
     @Test fun anyoneCanSignUpWhenThePortalIsOpen() = with(open = true) { _, new ->
         new().post("sign-up", """{"name":"Eve","email":"eve@b.co","password":"a long password"}""", 409) // not before it is set up
         val ann = new().first(); val app = ann.app(); val eve = new(); assertTrue(eve.get("me")["signUp"]!!.jsonPrimitive.boolean)
@@ -200,7 +246,73 @@ class PortalTest {
         said.sub = "s1"; assertEquals("", new().google()) // who has an account still comes in
     } }
 
+    @Test fun freeQuotaAndBilling() = with { portal, new ->
+        val ann = new().first()
+        assertEquals("Free",ann.get("billing").text("plan"))
+        ann.post("billing/checkout","""{"plan":"Pro"}""",503)
+        val first = ann.app()
+        ann.post("apps","""{"name":"Second"}""",409)
+        ann.post("apps/$first/copy","""{"name":"Copy"}""",409)
+        ann.post("apps/$first/closed","""{"closed":true}""")
+        ann.app("Second")
+        ann.post("apps/$first/closed","""{"closed":false}""",409)
+        val editor = new().join(ann,first,"Editor","editor")
+        editor.app("Third")
+        ann.post("apps/$first/members","""{"email":"editor@example.com","role":"Owner"}""")
+        ann.post("apps/$first/closed","""{"closed":false}""",409)
+        assertEquals("1",ann.get("billing").text("used"))
+        new().post("billing/checkout","{}",401)
+        assertEquals(10,planLimit("Pro")); assertEquals(50,planLimit("Team"))
+    }
+
+    @Test fun stripeControlsPaidAccess() = with { portal,new ->
+        var status = "none"; var price = "price_pro"; var sessions = 0
+        portal.billing = StripeBilling(mapOf("Pro" to "price_pro","Team" to "price_team")) { path,form,key ->
+            when {
+                path == "customers" -> { assertNotNull(key); buildJsonObject { put("id","cus_1") } }
+                path == "prices/price_pro" -> buildJsonObject {
+                    put("active",true); put("currency","usd"); put("unit_amount",1900)
+                    putJsonObject("recurring") { put("interval","month"); put("interval_count",1); put("usage_type","licensed") }
+                }
+                path.startsWith("subscriptions?customer=cus_1&") -> buildJsonObject {
+                    putJsonArray("data") { if (status != "none") addJsonObject {
+                        put("status",status)
+                        putJsonObject("items") { putJsonArray("data") { addJsonObject { putJsonObject("price") { put("id",price) } } } }
+                    } }
+                }
+                path == "checkout/sessions" -> {
+                    assertNotNull(key); sessions++
+                    assertEquals("price_pro",form["line_items[0][price]"])
+                    assertEquals("cus_1",form["customer"])
+                    buildJsonObject { put("id","cs_1") }
+                }
+                path == "checkout/sessions/cs_1" -> buildJsonObject { put("id","cs_1"); put("status","open"); put("url","https://checkout.stripe.com/example") }
+                path == "billing_portal/sessions" -> buildJsonObject { put("url","https://billing.stripe.com/example") }
+                else -> error(path)
+            }
+        }
+        val ann = new().first(); ann.app()
+        ann.post("billing/checkout","""{"plan":"Owner"}""",400)
+        repeat(2) {
+            val result = ann.post("billing/checkout","""{"plan":"Pro","price":"free","customer":"cus_wrong"}""")
+            assertEquals("https://checkout.stripe.com/example",result.text("url"))
+        }
+        assertEquals(1,sessions)
+        suspend fun plan() = ann.get("billing?refresh=1").text("plan")
+        assertEquals("Free",plan())
+        status = "active"; assertEquals("Pro",plan())
+        repeat(9) { ann.app("Product") }
+        ann.post("apps","""{"name":"Over"}""",409)
+        ann.post("billing/checkout","""{"plan":"Pro"}""",409)
+        assertTrue(ann.post("billing/manage").text("url").startsWith("https://billing.stripe.com/"))
+        price = "price_team"; assertEquals("Team",plan()); ann.app("Team project")
+        status = "canceled"; assertEquals("Free",plan())
+        assertEquals(11,ann.get("apps")["apps"]!!.jsonArray.size)
+        ann.post("apps","""{"name":"Another"}""",409)
+    }
+
     @Test fun problemsSayWhy() = with { portal, new ->
+        portal.exampleOwners = setOf("ann@example.com","bo@example.com")
         val ann = new().first(); val app = ann.app(); val key = ann.get("apps/$app")["key"]!!.jsonPrimitive.content; val http = createClient { }
         suspend fun report(message: String, version: String, revision: Int) = http.post("/v1/$app/problems") { header("Weft-Key", key); header("Weft-Facts", """{"app_version":"$version","platform":"ios"}"""); setBody("""{"screen":"home","revision":$revision,"message":"$message","nodeId":"root/0"}""") }.status.value
         assertEquals(204, report("Unknown component map", "2.3", 7)); assertEquals(204, report("Unknown component map", "2.4", 9)); now += 1_000; report("Took too long", "2.4", 0)
@@ -214,7 +326,8 @@ class PortalTest {
         new().join(ann, ann.app("Other"), "Owner", "eve").get("apps/$app/problems", 404)
     }
 
-    @Test fun scriptsComeInWithAToken() = with { _, new ->
+    @Test fun scriptsComeInWithAToken() = with { portal, new ->
+        portal.exampleOwners = setOf("ann@example.com","bo@example.com")
         val ann = new().first(); val app = ann.app(); val other = ann.app("Other"); val http = createClient { }
         suspend fun token(role: String, name: String = role) = ann.post("apps/$app/tokens", """{"name":"$name","role":"$role"}""")["token"]!!.jsonPrimitive.content
         suspend fun push(token: String, more: String = "", text: String = "Hello", to: String = app, id: String = "home") = http.put("/apps/$to/screens/api/screens/$id") { header("Authorization", "Bearer $token"); header("Weft-Dashboard", "1"); setBody("""{$more"document":${screen("home", """{"type":"text","props":{"text":"$text"}}""")}}""") }
@@ -235,7 +348,8 @@ class PortalTest {
         list["tokens"]!!.jsonArray.forEach { ann.post("apps/$app/tokens/revoke", """{"id":"${it.jsonObject["id"]!!.jsonPrimitive.content}"}""") }; assertEquals(401, push(edit).status.value)
     }
 
-    @Test fun aProjectCanBeCopied() = with { _, new ->
+    @Test fun aProjectCanBeCopied() = with { portal, new ->
+        portal.exampleOwners = setOf("ann@example.com","bo@example.com")
         val ann = new().first(); val app = ann.app(); ann.release(app, "home", screen("home", """{"type":"text","props":{"text":"Hello"}}""")); ann.post("apps/$app/goals", """{"name":"ordered","on":true}""")
         ann.dash(app, HttpMethod.Put, "screens/new/draft", buildJsonObject { put("text", "not finished"); put("version", 0) }.toString())
         val vera = new().join(ann, app, "Viewer", "vera"); vera.post("apps/$app/copy", """{"name":"Mine"}""", 403)
@@ -298,7 +412,8 @@ class PortalTest {
         assertTrue("HttpOnly" in set && "SameSite=Lax" in set, set)
     }
 
-    @Test fun rolesAndInvitations() = with { _, new ->
+    @Test fun rolesAndInvitations() = with { portal, new ->
+        portal.exampleOwners = setOf("ann@example.com","bo@example.com")
         val ann = new().first(); val app = ann.app(); assertEquals("tea-shop", app); assertEquals("tea-shop-2", ann.app()); assertEquals("cafe-ole", ann.app("Café Olé")); assertEquals("app", ann.app("چائے"))
         val vic = new().join(ann, app, "Viewer", "vic"); val eddy = new().join(ann, app, "Editor", "eddy")
         assertEquals(1, vic.get("apps")["apps"]!!.jsonArray.size); vic.get("apps/tea-shop-2", 404); vic.get("apps/$app")
@@ -315,12 +430,12 @@ class PortalTest {
         new().post("links/$reset", """{"password":"short"}""", 422); new().apply { post("links/$reset", """{"password":"a new password"}"""); get("apps") }; vic.get("apps", 401); new().post("links/$reset", """{"password":"a new password"}""", 404)
     }
 
-    @Test fun everyAppHasItsOwnScreens() = with { _, new -> apart(new) }
+    @Test fun everyAppHasItsOwnScreens() = with { portal, new -> portal.exampleOwners = setOf("ann@example.com"); apart(new) }
     @Test fun everyAppHasItsOwnScreensInPostgres() {
         val store = PostgresPortalStore(db.postgresDatabase); runBlocking { store.createTables(); store.createTables() }
-        with(store) { _, new -> apart(new) }
+        with(store) { portal, new -> portal.exampleOwners = setOf("ann@example.com"); apart(new) }
         // Another server with the same database.
-        with(store) { _, new -> new().apply { post("sign-in", """{"email":"ann@example.com","password":"a long password"}"""); assertEquals(2, get("apps")["apps"]!!.jsonArray.size); assertEquals(1L, events("tea-shop", "ordered")) } }
+        with(store) { _, new -> new().apply { post("sign-in", """{"email":"ann@example.com","password":"a long password"}"""); assertEquals(2, get("apps")["apps"]!!.jsonArray.size); assertEquals(1L, events("tea-shop", "ordered")); post("apps","""{"name":"Over quota"}""",409) } }
     }
     private suspend fun Person.events(app: String, name: String) = get("apps/$app/events")["events"]!!.jsonArray.map { it.jsonObject }.find { it["name"]!!.jsonPrimitive.content == name }?.get("counts")?.jsonArray?.sumOf { it.jsonPrimitive.long } ?: 0L
     private suspend fun ApplicationTestBuilder.apart(new: () -> Person) {
@@ -358,6 +473,7 @@ class PortalTest {
     }
     private suspend fun Person.insights(app: String) = dash(app, HttpMethod.Get, "insights?minutes=1440")["events"]!!.jsonPrimitive.int
     private suspend fun ApplicationTestBuilder.services(portal: Portal, new: () -> Person) {
+        portal.exampleOwners = setOf("ann@example.com")
         val ann = new().first(); val tea = ann.app(); val book = ann.app("Books"); val key = ann.get("apps/$tea")["key"]!!.jsonPrimitive.content; ann.post("apps/$tea/goals", """{"name":"purchase","on":true}""")
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default); val http = createClient { }
         val app = PortalClient(http, "http://localhost", tea, key, scope) { "u1" }.services("Android", 7); val nobody = PortalClient(http, "http://localhost", tea, key, scope).services("Android", 7)
@@ -506,7 +622,8 @@ class PortalTest {
         val answer = mcp(list, auth, HttpHeaders.Origin to "http://localhost"); assertEquals(200, answer.status.value); answer.bodyAsText().let { assertContains(it, "save_draft"); assertFalse("release_screen" in it) }
     }
 
-    @Test fun anAccountCanBeDeleted() = with { _, new ->
+    @Test fun anAccountCanBeDeleted() = with { portal, new ->
+        portal.exampleOwners = setOf("ann@example.com","bo@example.com")
         val ann = new().first(); val app = ann.app(); val bo = new().join(ann, app, "Owner", "bo"); val own = bo.app("Mine")
         ann.post("accounts/delete", """{"email":"ann@example.com","password":"a long password"}""", 409); bo.post("accounts/delete", """{"email":"ann@example.com"}""", 403)
         bo.post("accounts/delete", """{"email":"bo@example.com","password":"wrong"}""", 401); bo.post("accounts/delete", """{"email":"bo@example.com","password":"another password"}""", 409)

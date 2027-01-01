@@ -17,6 +17,16 @@ class WiringTest {
     private fun errors(text: String) = Linter().lint(Document.decode(text)).filter { it.severity == Severity.Error || it.rule in setOf("unknown-state", "unknown-prop", "unknown-event") }.map { it.message }
     private fun refused(step: String, text: String) = assertFailsWith<Refused> { wire(text, step) }.message.orEmpty()
 
+    @Test fun navigationRules() {
+        val doc = """{"schema":1,"id":"home","root":{"type":"button","props":{"text":"Go"}}}"""
+        for (mode in listOf("auth","condition","api","validation","link")) {
+            val result = after(doc, """{"do":"tap","at":"root","does":"rule","mode":"$mode","field":"ready","url":"https://example.com/test","route":"done","fallback":"login"}""")
+            val actions = Document.decode(result).root.on.getValue("click")
+            assertEquals(when(mode) { "api" -> "request"; "validation" -> "validate"; "link" -> "openUrl"; else -> "navigate" }, actions.first().type)
+            if (mode != "link") assertTrue("login" in result && "done" in result)
+        }
+    }
+
     private class App(val session: WeftSession, val requests: List<HttpRequest>, val problems: List<String>) {
         private fun all(n: ResolvedNode): List<ResolvedNode> = listOf(n) + (n.children + n.slots.values).flatMap { all(it) }
         fun tree(): List<ResolvedNode> { return TreeResolver(session).resolve(session.document.value.root)?.let { all(it) }.orEmpty() }

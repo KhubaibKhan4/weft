@@ -27,3 +27,19 @@ jobs:
           docker build --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --tag "$image:latest" --tag "$image:$GITHUB_SHA" .
           docker push --all-tags "$image"
           echo "Published \`$image:latest\`" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    needs: publish
+    if: startsWith(github.ref, 'refs/tags/v') && vars.WEFT_DEPLOY == 'enabled'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 10
+    steps:
+      - name: Trigger host deployment and wait for readiness
+        env:
+          DEPLOY_HOOK: ${{ secrets.WEFT_DEPLOY_HOOK }}
+          PORTAL_URL: ${{ vars.WEFT_URL }}
+        run: |
+          curl --proto '=https' --fail --silent --show-error --max-time 60 -X POST "$DEPLOY_HOOK"
+          sleep 20
+          curl --proto '=https' --fail --silent --show-error --retry 20 --retry-delay 10 --retry-all-errors "$PORTAL_URL/readyz"

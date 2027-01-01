@@ -96,3 +96,28 @@ jobs:
           path: |
             weft-*/build/reports/androidTests
             weft-*/build/outputs/androidTest-results/connected
+
+  live-preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v6
+      - run: npm install --no-save --ignore-scripts playwright-core@1.56.1
+      - name: Test draft streaming and starter projects
+        env:
+          PORT: 18811
+        run: |
+          ./gradlew :weft-portal:demo > "$RUNNER_TEMP/demo.log" 2>&1 &
+          demo=$!
+          trap 'kill "$demo" || true' EXIT
+          for n in {1..180}; do
+            if curl -fs "http://localhost:$PORT/api/me" >/dev/null; then break; fi
+            if ! kill -0 "$demo"; then tail -60 "$RUNNER_TEMP/demo.log"; exit 1; fi
+            sleep 5
+          done
+          node weft-portal/src/test/browser/phone.cjs
+          node weft-portal/src/test/browser/kits.cjs
+          node weft-portal/src/test/browser/billing.cjs
