@@ -250,6 +250,23 @@ const weftPick = ({ make, status, screen, icons, thumbnail, addresses, upload, b
     const mix = (c, s) => pick((s >= 100 ? c : "#" + Math.round(s / 100 * 255).toString(16).padStart(2, "0") + c.slice(1)).toUpperCase()); well.oninput = () => mix(well.value, +clearness.value); clearness.oninput = () => mix(base(), +clearness.value); mark(); place();
   }
 
+  // ---- Animations ----
+  const moves = () => !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  /** The list under the name of an animation. [take] gets a name and its Lottie file, and [set] a name that the screen already has. */
+  function animationList(key, take, set, file) {
+    const shelf = make("div", { className: "film-shelf" }), note = make("p", { className: "hint" }); note.setAttribute("role", "status"); let first = null;
+    open(key, "Choose an animation", note, shelf, make("div", { className: "pop-foot" }, button("From your files…", () => { close(); file(); }, { className: "primary" })));
+    const box = pop.box, use = (a) => { close(); take(a.id, weftAnimations.lottie(a)); }, tile = (a) => named(make("button", { type: "button", onclick: () => use(a) }, weftAnimations.picture(a, moves()), make("span", { textContent: a.name })), a.name);
+    const grid = (all) => { const g = make("div", { className: "film-grid" }, ...all.map(tile)); arrows(g, () => pop?.anchor()?.focus()); return g; };
+    function search(q) {
+      const found = weftAnimations.find(q), here = Object.keys(screen().animations ?? {}).filter((n) => !q || words(n).includes(q.toLowerCase())); first = found[0] ? () => use(found[0]) : null;
+      note.textContent = q ? found.length ? `${found.length} ${found.length === 1 ? "animation" : "animations"}` : "No animation matches. Try another word, or use a file of your own." : `${found.length} animations, drawn for Weft. Type to search them.`;
+      const mine = here.length ? [make("p", { className: "hint", textContent: "In this screen" }), make("div", { className: "value-list" }, ...here.map((n) => button(n, () => { close(); set(n); })))] : [];
+      shelf.replaceChildren(...(q ? [] : mine), ...(q ? found.length ? [grid(found)] : [] : weftAnimations.kinds.flatMap((k) => [make("p", { className: "hint", textContent: k }), grid(found.filter((a) => a.kind === k))])), ...(q ? mine : [])); place();
+    }
+    search(""); return { search, enter: () => first?.(), into: () => box.querySelector(".film-grid button")?.focus() };
+  }
+
   // ---- Values from the screen, and emoji ----
   function values() { const out = []; (function visit(v, path, deep) { for (const [k, x] of Object.entries(v ?? {})) { const p = path ? `${path}.${k}` : k; if (x && typeof x === "object" && !Array.isArray(x)) { if (deep < 3) visit(x, p, deep + 1); } else out.push([p, x]); } })(screen().state, "", 0); for (const k of Object.keys(screen().computed ?? {})) out.push([k, "worked out"]); return out; }
   const brief = (v) => Array.isArray(v) ? `${v.length} ${v.length === 1 ? "item" : "items"}` : v === "" ? "empty" : String(v).slice(0, 30);
@@ -276,6 +293,18 @@ const weftPick = ({ make, status, screen, icons, thumbnail, addresses, upload, b
     input.addEventListener("blur", () => setTimeout(() => { if (input.isConnected && !pop?.box.contains(document.activeElement)) settle(); }));
     return make("span", { className: "pick" }, face, input);
   }
+  /** The name of an animation. What someone types is a search, until it is a name that the screen has. */
+  function animationField(input, key, value, set, take, file, label) {
+    const known = (n) => Object.hasOwn(screen().animations ?? {}, n), drawn = weftAnimations.list.find((a) => a.id === value?.replace?.(/\d+$/, "")), face = named(make("button", { type: "button", className: "face" }), `Choose ${label}`); let list = null, typed = false;
+    face.append(drawn && known(value) ? weftAnimations.picture(drawn, moves()) : make("span", { textContent: value?.includes?.("{{") ? "{ }" : value ? "▶" : "+" })); input.placeholder = "Search animations"; input.autocomplete = "off"; input.spellcheck = false; input.setAttribute("aria-haspopup", "dialog");
+    const show = () => { list = animationList(key, take, set, file); };
+    face.onclick = () => { if (pop?.key === key) return close(); if (innerWidth <= 640) return show(); input.focus({ preventScroll: true }); if (pop?.key !== key) show(); input.select(); }; input.onclick = () => { if (pop?.key !== key) { show(); input.select(); } };
+    input.oninput = () => { typed = true; const v = input.value; if (v.includes("{{")) { close(); return; } if (pop?.key !== key) show(); list.search(v.trim()); };
+    const settle = () => { if (!typed) return; typed = false; const v = input.value.trim(); if (v === "") set(undefined); else if (v.includes("{{") || known(v)) set(v); else { input.value = value ?? ""; status(`There is no animation called “${v}” in this screen. Choose one from the list.`); } };
+    input.onkeydown = (e) => { if (e.key === "ArrowDown") { e.preventDefault(); if (pop?.key !== key) show(); else list?.into(); } if (e.key === "Enter") { e.preventDefault(); if (typed && pop?.key === key && !known(input.value.trim())) list.enter(); else settle(); } };
+    input.addEventListener("blur", () => setTimeout(() => { if (input.isConnected && !pop?.box.contains(document.activeElement)) settle(); }));
+    return make("span", { className: "pick" }, face, input);
+  }
   function pictureField(input, key, value, pick, label) { const face = named(make("button", { type: "button", className: "face", onclick: () => pop?.key === key ? close() : pictureList(key, pick) }), `Choose ${label}`); face.append(isAddress(value) ? photo(value) : make("span", { textContent: "+" })); return make("span", { className: "pick" }, face, input); }
   function colorField(input, key, value, set, clear, label) { const face = named(make("button", { type: "button", className: "face color", onclick: () => pop?.key === key ? close() : colorList(key, value, set, clear) }), `Choose ${label}`), c = value ? look(value) : null; if (c) face.style.setProperty("--c", c); return make("span", { className: "pick" }, face, input); }
   function textField(input, key, set, label) {
@@ -284,7 +313,7 @@ const weftPick = ({ make, status, screen, icons, thumbnail, addresses, upload, b
   }
   function nameField(input, key, set) { const show = () => nameList(key, "", (n) => { input.value = n; set(n); }); input.autocomplete = "off"; input.addEventListener("click", () => { if (pop?.key !== key) show(); }); input.addEventListener("input", () => close()); return input; }
 
-  return { iconField, pictureField, colorField, textField, nameField, iconWindow, pictureWindow, close, place, svgPath,
+  return { iconField, animationField, pictureField, colorField, textField, nameField, iconWindow, pictureWindow, close, place, svgPath,
     /** After the form was drawn again. [same] tells whether it is still about the same part. */
     drawn(same) { if (pop && (!same || !pop.anchor())) close(); else place(); },
     begin(key) { const e = [...document.querySelectorAll("#form [data-key]")].find((x) => x.dataset.key === key); const f = e?.closest(".pick")?.querySelector(".face"); if (f) { e.scrollIntoView({ block: "nearest" }); f.click(); } } };

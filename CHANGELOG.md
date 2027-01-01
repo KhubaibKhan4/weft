@@ -121,6 +121,9 @@ Android apps need `compileSdk` 37.1, because of Compose 1.13. The libraries work
 - **Icons in the builder:** adding one opens a searchable list of about 2,100 icons in four styles, a window with categories and favorites,
   and a way to use your own SVG or picture. An entry of a document's `icons` can now also be the address of a picture. See
   [Choose icons, pictures and colors](docs/guide.md#choose-icons-pictures-and-colors).
+- **Animations to choose from:** the builder has 36 of its own, with a search. They go into the screen as Lottie, so they play offline.
+- **New screen** in the portal offers all templates, with pictures.
+- **The first steps after signing up** work with all 15 templates: the newer ones follow your words on the phone too.
 - **Pickers for everything else:** pictures, colors, values, emoji and numbers have their own controls in the builder, and lists have a row
   for each item. `listImages` tells the dashboard which pictures there are.
 - **Themes:** a `radius` named `small`, `medium` or `large` also shapes cards and other built-in parts.

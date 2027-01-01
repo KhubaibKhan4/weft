@@ -508,7 +508,9 @@
     const name = words(source ? source.slice(0, 95) + "-copy" : "", "e.g. checkout", {
       required: true, maxLength: 100, pattern: "[A-Za-z0-9_\\-][A-Za-z0-9._\\-]*"
     });
-    const options = Object.keys(templates).map(t => [t, t]);
+    // The portal around this page has complete screens, with pictures. On its own, the dashboard has a few plain ones.
+    let starts = null; try { starts = framed ? window.parent.weftStarts : null; } catch { /* a page of someone else */ }
+    const options = starts ? [["Blank", "Blank"], ...starts.all.map(t => ["start:" + t.id, t.name])] : Object.keys(templates).map(t => [t, t]);
     if (workspace.ai) options.push(["ai", "Generate with AI"]);
     const start = choose([...options, ...inventory.map(s => ["copy:" + s.id, "Copy · " + s.id])], source ? "copy:" + source : ai ? "ai" : "Blank");
     const prompt = make("textarea", { rows: 4, maxLength: 2000 });
@@ -533,7 +535,21 @@
     });
     prompt.oninput = () => { generated.hidden = true; proposal = null; };
     for (const b of examples.children) b.addEventListener("click",prompt.oninput);
-    start.onchange = () => { generated.hidden = true; preview.hidden = examples.hidden = description.hidden = start.value !== "ai"; prompt.required = !description.hidden; };
+    const tiles = starts && !source ? make("div", { className: "starts" }, ...[{ id: "", name: "Blank", about: "An empty screen." }, ...starts.all].map(t => {
+      const tile = make("button", { type: "button", title: t.about, value: t.id ? "start:" + t.id : "Blank" }, t.id ? make("img", { src: starts.picture(t.id), alt: "", loading: "lazy" }) : make("span", { className: "plain", textContent: "+" }), make("span", { textContent: t.name }));
+      tile.onclick = () => { start.value = tile.value; start.onchange(); return false; }; return tile;
+    })) : null;
+    if (tiles) { tiles.setAttribute("role", "group"); tiles.setAttribute("aria-label", "Templates"); }
+    /** The name follows the template until someone types their own. */
+    let given = "";
+    function follow() {
+      for (const t of tiles?.children ?? []) t.setAttribute("aria-pressed", t.value === start.value);
+      if (!starts || name.value !== given) return;
+      const wish = start.value.startsWith("start:") ? start.value.slice(6) : ""; let free = wish;
+      for (let n = 2; wish && inventory.some(s => s.id === free); n++) free = `${wish}-${n}`;
+      name.value = given = free;
+    }
+    start.onchange = () => { follow(); generated.hidden = true; preview.hidden = examples.hidden = description.hidden = start.value !== "ai"; prompt.required = !description.hidden; };
     start.onchange();
     openDialog(source ? "Duplicate screen" : "New screen", "Create draft", async () => {
       const target = name.value, template = start.value;
@@ -543,6 +559,8 @@
         const original = await ask("GET", "screens" + at(template.slice(5)));
         doc = JSON.parse(original.draft?.text ?? original.text);
         if (doc.meta) delete doc.meta.replies;
+      } else if (template.startsWith("start:")) {
+        doc = starts.documentOf(starts.all.find(t => "start:" + t.id === template), target);
       } else if (template === "ai") {
         if (preview.disabled) throw Error("Wait for the preview before creating this draft.");
         doc = JSON.parse(proposal?.request === prompt.value ? proposal.text : (await ask("POST", "generate", { prompt: prompt.value })).text);
@@ -559,7 +577,7 @@
       doc.id = target; delete doc.revision;
       await ask("PUT", "screens" + at(target) + "/draft", { text: JSON.stringify(doc, null, 2), version: 0 });
       location.hash = "#" + at(target);
-    }, line("Screen name", name), line("Start from", start, "Copies use the latest draft when available. Review actions and links before release."), description, examples, preview, generated);
+    }, line("Screen name", name), ...(tiles ? [tiles] : []), line("Start from", start, "Copies use the latest draft when available. Review actions and links before release."), description, examples, preview, generated);
   }
   $("copy-screen").onclick = async () => {
     try { await save(); newScreen(id); } catch (e) { if (!e.shown) notice(e.message); }

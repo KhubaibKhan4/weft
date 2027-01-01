@@ -84,6 +84,9 @@ class BuildTest {
         val two = clean(duplicate(one.json, "root/0")!!); assertEquals(setOf("cat", "dog"), clean(animate(two.json, "root/1", null, "dog", "[]")!!).names(), "the first still plays it")
         val again = clean(animate(one.json, null, "root" to 0, "other", "{}")!!); assertEquals(setOf("cat"), again.names(), "the same file once"); assertEquals("root/0", again.selected)
         assertEquals(setOf("cat", "cat2"), clean(animate(one.json, null, "root" to 0, "cat", "[]")!!).names())
+        fun Edited.alt() = json.node("root/0")!!["props"]!!.jsonObject["alt"]!!.jsonPrimitive.content
+        assertEquals("dog", swapped.alt(), "the description follows the animation")
+        val own = change(one.json, "root/0", "props", "alt", JsonPrimitive("Our cat"))!!; assertEquals("Our cat", animate(own.json, "root/0", null, "dog", "[]")!!.alt(), "one that someone wrote stays")
         val linked = change(one.json, "root/0", "props", "url", JsonPrimitive("https://a.b/c.json"))!!; assertNull(animate(linked.json, "root/0", null, "x", "[]")!!.json.node("root/0")!!["props"]!!.jsonObject["url"])
         val chosen = change(two.json, "root/1", "props", "name", JsonPrimitive("{{which}}"))!!; assertEquals(setOf("cat", "x"), animate(chosen.json, "root/0", null, "x", "[]")!!.names(), "an expression may still name it")
     }
