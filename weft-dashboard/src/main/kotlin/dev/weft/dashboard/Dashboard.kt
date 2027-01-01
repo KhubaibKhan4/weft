@@ -206,6 +206,12 @@ public fun Route.weftDashboards(limits: Limits = Limits(), find: suspend (Applic
         if (prompt.length !in 1..2000) refuse(400, "Describe a screen in up to 2,000 characters.")
         if (writer != null) api.write(writer, prompt, body) else api.generated(generate!!(prompt))
     }
+    // ---- With and without a model. Nothing here is saved: the page shows the result, and a person decides ----
+    write("/api/ai/write", HttpMethod.Post, { it.canEdit }, limits.maxPayloadChars * 4L + AI_PICTURE * 4L / 3) { api, _, body -> val prompt = body.str("prompt").trim(); if (prompt.length > 2000 || prompt.isEmpty() && "picture" !in body) refuse(400, "Describe it in up to 2,000 characters."); api.write(api.ai(), prompt, body) }
+    write("/api/ai/plan", HttpMethod.Post, { it.canEdit }) { api, _, body -> api.planFlow(api.ai(), body.str("prompt").trim().also { if (it.length !in 1..2000) refuse(400, "Describe it in up to 2,000 characters.") }) }
+    write("/api/ai/repair", HttpMethod.Post, { it.canEdit }) { api, _, body -> api.repair(body) }
+    write("/api/ai/review", HttpMethod.Post, { true }) { api, _, body -> api.review(body) }
+    write("/api/ai/accessible", HttpMethod.Post, { it.canEdit }) { api, _, body -> api.accessible(body) }
     read("/api/screens") { api, it -> api.list(it) }
     read("/api/screens/{id}") { api, _ -> api.screen(id()) }
     read("/api/screens/{id}/versions/{revision}") { api, _ -> api.version(id(), call.parameters["revision"]?.toLongOrNull()) }
@@ -278,10 +284,12 @@ public fun Route.weftDashboards(limits: Limits = Limits(), find: suspend (Applic
 }
 
 private const val MAX_IMPORT = 50_000_000L
+/** The page makes pictures smaller before it sends them. */
+internal const val AI_PICTURE = 4_000_000
 internal const val MAX_PICTURE = 10_000_000
 
 /** Only formats that cannot hold a script, by what the bytes say. */
-private fun pictureType(bytes: ByteArray): ContentType? {
+internal fun pictureType(bytes: ByteArray): ContentType? {
     val start = String(bytes, 0, minOf(bytes.size, 12), Charsets.ISO_8859_1)
     return when {
         start.startsWith("\u0089PNG") -> ContentType.Image.PNG

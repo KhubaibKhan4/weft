@@ -54,7 +54,7 @@ Use the normal SavedRollouts sync and follow lifecycle. A report triggers automa
 ## Optional services
 
 - **Slack** uses an incoming webhook from hooks.slack.com. **Email** uses Resend. Supply all three mail settings with a verified sender or omit all three. Keep secrets in server configuration. The adapters send environment, screen name and operation for successful dashboard release actions, including scheduling. Actual execution of scheduled jobs outside the dashboard needs a separate hook. Delivery is asynchronous and best effort. Failures appear in Activity without secret URLs. There is no durable retry queue.
-- **Generate with AI** appears under **New screen** for editors after a generator is configured. Use a trusted HTTPS chat completions endpoint with a model supporting text responses. Only the prompt and layout instructions go to the provider. Apply your own rate and spend limits. The server rebuilds a layout from basic column, row, text and button nodes and lints it. Connect actions in the builder and review the draft before releasing. You can also supply a custom suspend function that takes a prompt and returns a Weft JSON document.
+- **Create with AI** appears under **Screens** for editors after a generator is configured. Use a trusted HTTPS chat completions endpoint with a model supporting text responses. Only the prompt and layout instructions go to the provider. Apply your own rate and spend limits. The server rebuilds a layout from basic column, row, text and button nodes and lints it. Connect actions in the builder and review the draft before releasing. You can also supply a custom suspend function that takes a prompt and returns a Weft JSON document.
 - The demo never uses external credentials. Test integrations in an authenticated staging environment.
 
 ## Organize screens
@@ -88,7 +88,7 @@ Read [App services and dashboard operations](app-services.md) for the emulator, 
 
 The Figma importer accepts pasted JSON or a dropped file from the Weft plugin. Review frame names, draft conflicts and notes, then select only the frames to import. Already drafted frames start unchecked. The UI filters images to those referenced by the selected documents. Check the resulting draft and missing connections before publishing.
 
-For AI generation, use **Generate with AI** with a server-configured provider. Try the example prompts, review a generated layout and create a draft. The same preview is reused when the prompt is unchanged. A browser never receives the provider key.
+For AI generation, use **Create with AI** with a server-configured provider. Try the example prompts, look at the screen on a phone and create a draft. With `DashboardWorkspace.writer`, editors can also copy a screenshot, plan a flow, and change, repair or translate a screen. A browser never receives the provider key.
 
 For build comparisons, assignment and priority changes, run `WEFT_DEMO_PORT=8793 node weft-dashboard/src/test/browser/triage.cjs` against a separate demo on port 8793. This test changes issue metadata.
 

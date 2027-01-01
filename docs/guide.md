@@ -514,10 +514,30 @@ into the screens you choose, as drafts. `"dynamic": true` in a theme uses the co
 ### AI and coding tools
 
 Under **AI and tools**, an owner connects Claude, ChatGPT, Gemini or another service that speaks the same language as OpenAI, with their own
-key. Editors can then describe a new screen, or a change to one. The result is always a draft.
+key. Editors can then use these. Each shows its result first, and changes nothing until someone presses **Use this** or **Create draft**:
 
-The portal is also an MCP server, at `/mcp`. Claude Code, Codex, Gemini CLI, Cursor and VS Code can read screens, look up components, check a
-screen and save drafts with a token from **API access**. The page shows the setup for each. A token can never approve a draft.
+| What | Where |
+|---|---|
+| Describe a new screen, or copy one from a screenshot | **Create with AI** under **Screens** |
+| Plan and write up to eight screens that lead to each other | **Create with AI > Whole flow**, or **Create a flow with AI** under **Flows** |
+| Change the open screen, in words or with a picture to follow | **Change with AI** beside a screen |
+| Repair broken JSON and misspelled parts | **Content > Checks > Repair it** |
+| Find and fix what is hard to use with a screen reader, large text or low vision | **Content > Checks > Accessibility** |
+| Translate the texts that are missing | **Content > Languages > Edit > Suggest translations** |
+
+- **Your data stays:** a change keeps the screen's sources, translations, icons and pictures, and the actions it had. If a field, a list or an
+  action is missing from the new version, the preview says so.
+- **Without a service:** repair, the accessibility check and its easy fixes work by rules, and send nothing.
+- **Screenshots** need a model that can look at pictures. Photos in them become icons, because Weft does not copy them.
+- **What is sent:** what you write, the picture, and the screen you change. New actions that call a server or open a link are removed.
+- **Try it without a key:** `./gradlew :weft-portal:demo` has a stand-in that answers by simple rules. Under **AI and tools**, choose
+  **Another service**, the address `http://localhost:8792/stand-in/ai` and the model `stand-in`.
+
+In your own server, `DashboardWorkspace.writer` turns this on. An own `ScreenWriter` has to override the `write` with a picture to read screenshots.
+
+The portal is also an MCP server, at `/mcp`. Claude Code, Codex, Gemini CLI, Cursor and VS Code can work on screens with a token from
+**API access**. They can read screens and how they lead to each other, look up components and shared components, check and repair a screen, check
+its accessibility, translate it, and save or discard drafts. The page shows the setup for each. A token can never approve a draft.
 
 ### Host the portal with Docker
 
@@ -538,7 +558,8 @@ computer; the browser then warns about the certificate, because Caddy made it it
 - **Emails:** set `SMTP_HOST`, `MAIL_FROM` and the others in [Send emails](#send-emails), to confirm addresses and replace forgotten passwords.
 - **Keys for AI services:** set `PORTAL_SECRET` to a long random text. Projects can then add their own service under **AI and tools**. Their
   keys are encrypted with it, so keep it: without it, they have to be entered again.
-- **Generate with AI for every project:** set `AI_URL`, `AI_MODEL` and `AI_KEY`. What an editor writes in that box is sent to that service.
+- **Describe screens with AI in every project:** set `AI_URL`, `AI_MODEL` and `AI_KEY`. What an editor writes there is sent to that service. The
+  other AI features need a service under **AI and tools**.
 - **Backups:** everything is in the database, pictures too. `docker compose exec db pg_dump -U weft weft > backup.sql` saves it to a file.
 - **Updates:** get the new code, build it, and run `docker compose up --build --detach` again. New tables are added when it starts.
 
