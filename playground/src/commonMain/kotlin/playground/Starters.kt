@@ -106,6 +106,7 @@ val starters: Map<String, Starter> = buildMap {
     add("barChart", "Data", "Bar chart") { node("chart", "kind" to "bar", "values" to listOf(4, 7, 5, 9), "labels" to listOf("Mon", "Tue", "Wed", "Thu")) }
     add("lineChart", "Data", "Line chart") { node("chart", "kind" to "line", "values" to listOf(3, 5, 4, 8, 7)) }
     add("qrCode", "Data", "QR code") { qrCode("https://github.com/KhubaibKhan4/weft", "Link to Weft") }
+    addStudioBlocks()
 }
 
 private val slots = mapOf(

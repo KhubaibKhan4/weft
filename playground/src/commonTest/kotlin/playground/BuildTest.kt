@@ -6,6 +6,10 @@ import kotlinx.serialization.json.*
 import kotlin.test.*
 
 class BuildTest {
+    @Test fun studioLibrary() {
+        assertTrue(starters.size >= 250)
+        assertEquals(200, starters.keys.count { it.startsWith("block") })
+    }
     private val source = Json.parseToJsonElement("""{ "id": "a", "mine": [1, null], "state": { "text": "x" }, "root": { "type": "column", "keep": true, "children": [
         { "type": "text", "props": { "text": "One" } },
         { "type": "row", "children": [ { "type": "text", "props": { "text": "Left" } }, { "type": "text", "props": { "text": "Right" } } ] },

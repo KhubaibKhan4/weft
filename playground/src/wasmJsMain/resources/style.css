@@ -198,3 +198,100 @@ html:not([data-bare]) #device { box-shadow:0 20px 45px #10233226,0 4px 10px #102
   main:has(#parts:not([hidden])) .right { grid-column:2; grid-row:1 }
   main:has(#parts:not([hidden])) #form { max-height:62% }
 }
+
+/* Studio workspace */
+#studio-rail,.studio-row { display:flex; align-items:center; flex-wrap:wrap; gap:6px }
+#studio-rail { padding:10px 12px; border-block:1px solid var(--line); background:var(--card); gap:3px }
+#studio-rail button,.studio-row button { font-size:12px; font-weight:600; min-height:32px; padding:6px 9px; border-radius:9px }
+#studio-rail button { border:none; color:var(--soft) }
+#studio-rail button:hover,#studio-rail button[aria-pressed=true],.studio-modal button:hover { background:color-mix(in srgb,var(--brand) 12%,var(--card)); color:var(--brand) }
+#studio-rail button:last-child { margin-left:auto; border:1px solid var(--line); font:12px var(--mono) }
+main:has(#parts[hidden]) #studio-rail,[data-compare] :is(#studio-rail,#studio-zoom) { display:none }
+#studio-category { width:100%; min-width:0; font:600 12px system-ui; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:9px; padding:9px 5px; margin:6px 0 10px }
+#parts { scrollbar-width:thin; padding:12px 10px }
+#part-tabs { position:sticky; top:-12px; z-index:2; box-shadow:0 -10px var(--card),0 5px var(--card) }
+#parts #part-list > button[data-part] { display:flex; align-items:center; gap:9px; background:transparent; text-align:left; font:500 13px system-ui; min-height:36px; padding:4px 6px }
+#parts #part-list > button[data-part]:hover { background:var(--bg); color:var(--brand) }
+#part-list > [data-glyph]::before { content:attr(data-glyph); flex:0 0 24px; line-height:24px; text-align:center; border-radius:7px; color:var(--brand); font-size:15px; background:color-mix(in srgb,var(--brand) 9%,var(--card)) }
+#part-list h2 { padding:12px 6px 0; border-top:1px solid var(--line); margin-top:10px }
+#parts [hidden],.studio-modal [hidden] { display:none!important }
+#studio-zoom { position:absolute; bottom:10px; z-index:3; left:50%; transform:translateX(-50%); padding:3px; gap:1px; border:1px solid var(--line); background:var(--card); box-shadow:0 5px 18px #112c2814; border-radius:14px; flex-wrap:nowrap }
+#studio-zoom button { border:0; min-height:25px }
+#studio-zoom button:hover { background:var(--bg) }
+html:not([data-compare]) #stage { overflow:hidden; padding-bottom:56px; background-color:light-dark(#eff2f6,#111b22) }
+.right .bar { gap:7px; min-height:56px }
+.right .bar .switch { padding:4px; background:var(--bg); border:1px solid var(--line) }
+.right .bar button { font:600 12px system-ui }
+.right .bar .switch [aria-pressed=true] { box-shadow:0 1px 4px #1c2e3621 }
+.right .bar > button:last-child[aria-pressed=true] { background:var(--brand); color:var(--on-brand) }
+#form .path { padding:8px 0; margin-bottom:8px }
+#form .tools { margin:8px 0 }
+#form > details { margin-top:18px; padding:10px; border-radius:14px; background:var(--bg) }
+#form > details summary { font-size:13px; font-weight:650; color:var(--text) }
+#form input,#form select,#form textarea { border-radius:8px; background:var(--card); min-height:30px }
+#form > .hint { font-size:13px; margin:12px 0; line-height:1.55 }
+.studio-modal { width:min(590px,92vw); max-height:84dvh; overflow:auto; box-shadow:0 24px 96px #061f2740; padding:22px; background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:21px }
+.studio-modal::backdrop { background:#06192080; backdrop-filter:blur(4px) }
+.studio-modal h2 { margin:0 auto 0 0; font-size:21px; letter-spacing:-.035em }
+.studio-content,.logic-step { display:grid; gap:12px; grid-template-columns:minmax(0,1fr); margin-top:16px }
+.studio-content label { display:grid; gap:6px; font-size:13px; font-weight:600; flex:1; min-width:0 }
+.studio-content label:has([type=checkbox]) { display:flex; justify-content:space-between; padding:8px; background:var(--bg); border-radius:8px }
+.studio-content :is(input:not([type=checkbox]),select,textarea) { padding:10px; width:100%; max-width:100%; border:1px solid var(--line); border-radius:10px; background:var(--bg); color:var(--text); font:14px system-ui }
+.studio-content > button { justify-content:flex-start; font-size:14px }
+.studio-content .studio-row select { width:auto; flex:1 }
+.studio-hint { margin:0; color:var(--soft); font-size:13px }
+.studio-hint:empty { display:none }
+.logic-step { padding:14px; border-radius:14px; border:1px solid var(--line); border-left:4px solid var(--brand); margin:0 }
+.studio-modal [role=alert] { color:var(--error) }
+[data-dual] main { display:flex!important }
+[data-dual] main :is(.left,#parts,#gallery) { display:none!important }
+[data-dual] .right { width:100%; flex:1 }
+[data-dual] #stage { gap:24px }
+[data-dual] #stage iframe { width:min(46%,432px); height:100%; max-height:912px; border:0 }
+[data-dual] #stage #device { width:46%; max-height:830px }
+@media(min-width:900px) {
+  html:not([data-code]) main:has(#parts:not([hidden])) #editor { display:none }
+  html:not([data-code]) main:has(#parts:not([hidden])) #form { flex:1; max-height:none; padding:16px }
+  [data-embed] main:has(#parts:not([hidden])) { grid-template-columns:clamp(166px,17vw,222px) minmax(310px,1fr) clamp(306px,31vw,430px) }
+  main:has(#parts:not([hidden])) .left { grid-column:3; grid-row:1; border-left:1px solid var(--line) }
+  main:has(#parts:not([hidden])) .right { grid-column:2; grid-row:1 }
+}
+@media(max-width:640px) {
+  [data-dual] #stage { flex-direction:column; height:150vh }
+  [data-dual] #stage :is(#device,iframe) { width:96%; height:48% }
+}
+#parts input[type=search] { top:34px; font-size:13px; box-shadow:0 5px var(--card) }
+#part-tabs { background:var(--bg); z-index:3 }
+#studio-rail { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px }
+#studio-rail button { font-size:12px; padding-inline:4px }
+#studio-rail button:last-child { width:100% }
+.left .file { font-weight:650; color:var(--brand) }
+#form .path button[aria-current=true] { background:color-mix(in srgb,var(--brand) 10%,var(--card)); color:var(--brand); padding:6px 9px; border-radius:7px }
+#form > .hint:first-child { border:1px dashed var(--line); border-radius:16px; padding:24px 18px; background:var(--bg) }
+
+.right .bar > button[aria-pressed=true] { background:var(--brand); color:var(--on-brand) }
+html[data-landscape]:not([data-dual]) #device:is([data-device=phone],[data-device=android],[data-device=tablet]) { width:100%; height:auto; aspect-ratio:1.95; max-width:920px; max-height:460px }
+[data-dual] #stage { padding-top:44px }
+[data-dual] .platform-label { position:absolute; top:10px; font-size:12px; font-weight:650; letter-spacing:.04em; color:var(--soft); transform:translateX(-50%) }
+.ios-label { left:calc(50% - min(24%,220px)) }
+.android-label { left:calc(50% + min(24%,220px)) }
+@media(max-width:640px) { .platform-label { display:none } }
+#studio-rail button:last-child { grid-column:span 2 }
+#studio-rail button[aria-pressed=true] { box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--brand) 16%,transparent) }
+.left .file { display:none }
+#parts #studio-category { height:36px; flex:none }
+html[data-dual] #stage { padding-top:46px }
+.studio-overview { display:grid; gap:9px; grid-template-columns:minmax(0,1fr) }
+.studio-overview small { color:var(--soft); letter-spacing:.12em; font-weight:650; margin:16px 0 2px }
+.studio-overview small:first-child { margin-top:0 }
+.studio-overview > strong { font-size:24px; letter-spacing:-.04em; text-transform:capitalize }
+.studio-overview .studio-row { margin:0 0 8px; gap:5px }
+.studio-overview .studio-row > div { flex:1; padding:12px 6px; border:1px solid var(--line); background:var(--bg); border-radius:12px; display:grid; gap:3px; text-align:center }
+.studio-overview .studio-row strong { font-size:20px; font-variant-numeric:tabular-nums }
+.studio-overview span { font-size:11px; color:var(--soft) }
+.studio-overview > button { justify-content:flex-start; font-size:13px; font-weight:550; gap:10px }
+.studio-overview > button::before { content:"↗"; color:var(--brand) }
+.studio-tree { display:grid; border:1px solid var(--line); border-radius:14px; overflow:hidden; grid-template-columns:minmax(0,1fr) }
+.studio-tree button { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:block; text-align:left; border:0; border-radius:0; font-size:13px }
+.studio-tree button+button { border-top:1px solid var(--line) }
+.studio-tree button:hover { background:var(--bg) }

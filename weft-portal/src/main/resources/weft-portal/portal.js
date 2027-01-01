@@ -324,6 +324,142 @@
   let picked = null;
   /** Opens the dashboard's AI window for several screens at once. It says itself when no service is connected. */
   const aiFlow = () => may("Editor") && button("Create a flow with AI", async () => { const { provider } = await ask("GET", here("/ai")); if (!provider) { location.hash = `#/apps/${at(app.id)}/ai`; return; } window.weftWish = "flow"; location.hash = `#/apps/${at(app.id)}/screens`; });
+  // Project board positions are personal. Moving a frame never changes navigation.
+  function studioBoard(flow,lanes) {
+    const project=app.id, key="weft.board."+project;
+    const board=make("dialog",{className:"project-board"});
+    const view=make("div",{className:"board-view"});
+    const world=make("div",{className:"board-world"});
+    const edges=draw("svg",{width:1,height:1,"aria-hidden":true});
+    const level=make("strong"), cards=new Map(), active=new Set(), live=new Map();
+    let zoom=.75, x=48, y=36, drag=null;
+    const width=300,height=534;
+    let stored={};
+    try { stored=JSON.parse(localStorage.getItem(key)) || {}; } catch { /* Use automatic layout. */ }
+    const tool=(label,onclick)=>make("button",{type:"button",textContent:label,onclick});
+    const platform=choose([["ios","iOS"],["android","Android"],["desktop","Desktop"]]);
+    platform.ariaLabel="Canvas platform";
+    function save() {
+      try { localStorage.setItem(key,JSON.stringify(Object.fromEntries([...cards].map(([id,c])=>[id,[c.x,c.y]])))); } catch { /* Private mode. */ }
+    }
+    function paint() {
+      world.style.transform="translate("+x+"px,"+y+"px) scale("+zoom+")";
+      view.style.backgroundPosition=x+"px "+y+"px";
+      view.style.backgroundSize=(24*zoom)+"px "+(24*zoom)+"px";
+      level.textContent=Math.round(zoom*100)+"%";
+      for (const [id,c] of cards) {
+        c.el.style.transform="translate("+c.x+"px,"+c.y+"px)";
+        c.el.classList.toggle("chosen",active.has(id));
+      }
+      edges.replaceChildren(...flow.links.flatMap(l=>{
+        const a=cards.get(l.from),b=cards.get(l.to);
+        if (!a || !b || a===b) return [];
+        const right=b.x>=a.x, start=a.x+(right?width:0), end=b.x+(right?0:width);
+        const ay=a.y+94,by=b.y+94, k=right?72:-72;
+        return [draw("path",{d:["M",start,ay,"C",start+k,ay,end-k,by,end,by,"m",right?-10:10,-6,"L",end,by,"l",right?-10:10,6].join(" "),class:active.has(l.from)?"selected":""})];
+      }));
+    }
+    function fit() {
+      const all=[...cards.values()], left=Math.min(...all.map(c=>c.x)), top=Math.min(...all.map(c=>c.y));
+      const w=Math.max(...all.map(c=>c.x))+width-left,h=Math.max(...all.map(c=>c.y))+height-top;
+      zoom=Math.max(.05,Math.min(1,(view.clientWidth-60)/w,(view.clientHeight-60)/h));
+      x=(view.clientWidth-w*zoom)/2-left*zoom; y=(view.clientHeight-h*zoom)/2-top*zoom;
+      paint();
+    }
+    function scale(factor,cx=view.clientWidth/2,cy=view.clientHeight/2) {
+      const next=Math.min(2,Math.max(.05,zoom*factor));
+      x=cx-(cx-x)*next/zoom; y=cy-(cy-y)*next/zoom; zoom=next; paint();
+    }
+    function begin(e,id) {
+      if (e.button || e.target.closest("button,a,iframe")) return;
+      if (id) {
+        if (e.shiftKey && active.has(id)) { active.delete(id); paint(); return; }
+        if (!e.shiftKey && !active.has(id)) active.clear();
+        active.add(id);
+      } else active.clear();
+      view.setPointerCapture(e.pointerId);
+      drag={id,x,y,sx:e.clientX,sy:e.clientY,group:[...active].map(k=>({...cards.get(k),k}))};
+      paint();
+    }
+    view.onpointerdown=e=>begin(e,e.target.closest("[data-screen]")?.dataset.screen);
+    view.onpointermove=e=>{
+      if (!drag) return;
+      const dx=e.clientX-drag.sx,dy=e.clientY-drag.sy;
+      if (!drag.id) { x=drag.x+dx; y=drag.y+dy; }
+      else for (const c of drag.group) {
+        const snap=n=>e.altKey?n:Math.round(n/12)*12;
+        Object.assign(cards.get(c.k),{x:snap(c.x+dx/zoom),y:snap(c.y+dy/zoom)});
+      }
+      paint();
+    };
+    view.onpointercancel=view.onpointerup=()=>{if(drag?.id) save();drag=null;};
+    view.onwheel=e=>{
+      e.preventDefault();
+      const box=view.getBoundingClientRect();
+      if (e.ctrlKey||e.metaKey) scale(Math.exp(-e.deltaY*.01),e.clientX-box.left,e.clientY-box.top);
+      else { x-=e.deltaX;y-=e.deltaY;paint(); }
+    };
+    const seen=new Map();
+    lanes.forEach((lane,i)=>lane.forEach((id,j)=>seen.set(id,[i*396,j*612])));
+    function display(id) {
+      const c=cards.get(id);
+      if (!c?.text) return;
+      if (live.has(id)) { live.delete(id);c.body.replaceChildren(c.sketch);c.toggle.textContent="Preview";return; }
+      if (live.size>=2) display(live.keys().next().value);
+      const frame=make("iframe",{title:id+" live preview",src:"apps/"+at(project)+"/screens/builder/index.html?embed=1&compare=1&bare=1"});
+      live.set(id,frame);c.body.replaceChildren(frame);c.toggle.textContent="Outline";
+    }
+    const receive=e=>{
+      if (e.origin!==location.origin || e.data?.weft!=="ready") return;
+      for (const [id,frame] of live) if (frame.contentWindow===e.source)
+        e.source.postMessage({weft:"open",text:cards.get(id).text,platform:platform.value,edit:false,pictures:true},location.origin);
+    };
+    platform.onchange=()=>{for (const id of [...live.keys()]) {display(id);display(id);}};
+    window.addEventListener("message",receive);
+    world.append(edges);
+    for (const s of flow.screens) {
+      const id=s.id, initial=seen.get(id)??[0,0], pos=stored[id];
+      const [left,top]=Array.isArray(pos)&&pos.length===2&&pos.every(Number.isFinite)?pos:initial;
+      const sketch=make("div",{className:"board-sketch"},"Reading draft…"), body=make("div",{className:"board-body"},sketch);
+      const toggle=tool("Preview",()=>display(id));toggle.disabled=true;
+      const edit=make("a",{href:"#/apps/"+at(project)+"/screens/"+at(id),textContent:may("Editor")?"Edit screen ↗":"View ↗",onclick:()=>board.close()});
+      const el=make("article",{},make("header",{},make("strong",{},id),make("small",{},s.draft?"Draft":"Released")),body,make("footer",{},toggle,edit));
+      el.dataset.screen=id;world.append(el);
+      cards.set(id,{x:left,y:top,el,body,toggle,sketch,initial});
+    }
+    const pending=[...cards];
+    async function read() {
+      while (pending.length && board.open && app?.id===project) {
+        const [id,c]=pending.shift();
+        try {
+          const response=await screens("GET","screens/"+at(id));
+          c.text=response.draft?.text??response.text;
+          const doc=JSON.parse(c.text), parts=[];
+          function visit(n) {
+            if (!n || parts.length>=9) return;
+            const p=n.props??{};
+            const label=p.text??p.title??p.label;
+            if (label || !n.children?.length) {
+              const words=String(label??n.type).replace(/{{(\w+)}}/g,(all,k)=>String(doc.state?.[k]??all));
+              parts.push(make("div",{className:n.type==="button"?"sketch-action":/^headline|^title/.test(p.style)?"sketch-title":"sketch-item"},words));
+            }
+            n.children?.forEach(visit);
+          }
+          visit(doc.root);c.sketch.replaceChildren(...parts);c.toggle.disabled=false;
+        } catch {c.sketch.textContent="Open this screen to inspect the draft.";}
+      }
+    }
+    const reset=()=>{for(const c of cards.values()) [c.x,c.y]=c.initial;save();fit();};
+    view.append(world);
+    board.append(make("div",{className:"board-tools"},make("strong",{},"Project canvas"),platform,
+      tool("−",()=>scale(.8)),level,tool("+",()=>scale(1.25)),tool("Fit",fit),tool("Auto layout",reset),tool("Close",()=>board.close())),
+      view,text("Drag to pan · Shift selects multiple screens · Alt bypasses snap · Preview up to two screens together","soft"));
+    const leave=()=>board.close();
+    board.onclose=()=>{window.removeEventListener("message",receive);window.removeEventListener("hashchange",leave);board.remove();};
+    window.addEventListener("hashchange",leave);
+    document.body.append(board);board.showModal();fit();
+    for (let i=0;i<3;i++) read();
+  }
   async function showFlow() {
     const mine = round, f = await ask("GET", here("/flow")); if (mine !== round) return;
     if (!f.screens.length) return show(head("Flows", "How people get from screen to screen."), empty("flows", "There are no screens yet", "Make one, and this page shows how they lead to each other. Or describe what people want to do, and AI makes all of them.", aiFlow(), make("a", { className: "cta small", href: `#/apps/${at(app.id)}/screens`, textContent: "Go to Screens" })));
@@ -374,7 +510,7 @@
     const total = new Set(missing).size + lost.filter((id) => known.has(id)).length;
     const tools = make("div",{className:"flow-tools"},
       make("strong",{},count(known.size,"screen")+" · "+count(f.links.length,"connection")),
-      jump,button("Start screen",()=>focusNode(f.start)),
+      button("Project canvas",()=>studioBoard(f,lanes),"primary"),jump,button("Start screen",()=>focusNode(f.start)),
       lost.some(id=>known.has(id)) && button("Find unreachable",()=>focusNode(lost.find(id=>known.has(id)))),
       total>0 && text(count(total,"screen needs","screens need")+" attention","bad"));
     show(make("div",{className:"wide"},head("Flows","Select a screen to edit its API and navigation. Drag a connector to link screens.",aiFlow()),
@@ -494,6 +630,8 @@
           worker.onerror = ()=>reject(Error("Could not start API tester."));
           worker.postMessage({url:target.href,method:spec.method,headers:Object.fromEntries(h),body:JSON.stringify(spec.body)});
         });
+        history.prepend(make("li",{},spec.method+" · "+target.host+" · "+(response.error?"Failed":response.status+" · "+response.ms+" ms")));
+        if (history.children.length>10) history.lastChild.remove();
         if (response.error) throw Error(response.error);
         let rendered = response.text || "No response body";
         try {
@@ -502,7 +640,7 @@
           tested = json;
           view.options[1].disabled = false;
           view.value = "test";
-          mapped(json);
+          inspect(json); mapped(json);
         } catch(e) { if (response.text) preview.textContent = e.message; }
         result.textContent = "HTTP "+response.status+" · "+response.ms+" ms\n"+rendered;
       } catch(e) { result.textContent = e.message; }
@@ -513,9 +651,89 @@
         result.scrollIntoView({block:"nearest"});
       }
     });
+    // Read definitions locally. Never import credentials, headers, scripts or customer payloads.
+    const file = input({type:"file",accept:".json,application/json"});
+    const imported = make("div",{className:"request-list"});
+    file.onchange=async()=>{
+      const f=file.files[0]; if (!f) return;
+      try {
+        if (f.size>2000000) throw Error("Choose a JSON definition below 2 MB.");
+        const spec=JSON.parse(await f.text()), operations=[];
+        const add=(verb,path,name)=>{
+          verb=String(verb).toUpperCase();
+          if (!["GET","POST","PUT","PATCH","DELETE"].includes(verb)) return;
+          if (typeof path!=="string") return;
+          const route=path.replace(/^https?:\/\/[^/]+/i,"").replace(/^{{[^}]+}}/,"").split(/[?#]/)[0];
+          if (!/^\/(?!\/)/.test(route)) return;
+          operations.push(button(verb+"   "+route,()=>{
+            method.value=verb;url.value=route;mode.value="manual";
+            body.value="";headers.value="{}";auth.value="none";authChanged();
+            baseUrl.value="";result.hidden=true;tested=undefined;view.value="sample";view.options[1].disabled=true;
+            refresh();url.focus();
+          }));
+          operations.at(-1).title=String(name??"");
+        };
+        function read(items,depth=0) {
+          if (depth>12 || !Array.isArray(items)) return;
+          for (const item of items) {
+            if (item.request) add(item.request.method,item.request.url?.raw??item.request.url,item.name);
+            else read(item.item,depth+1);
+          }
+        }
+        if (spec.openapi && spec.paths) {
+          for (const [path,methods] of Object.entries(spec.paths))
+            for (const [verb,operation] of Object.entries(methods)) add(verb,path,operation?.summary);
+        } else read(spec.item);
+        imported.replaceChildren(...(operations.length?operations:[text("No supported HTTP routes found.")]));
+      } catch (e) { imported.textContent=e.message; }
+    };
+    const library=make("details",{className:"api-test"},make("summary",{},"Import endpoints"),
+      text("OpenAPI 3 or Postman collection JSON. Select a method and path to replace the current request. Supply parameters, headers and body separately.","soft"),file,imported);
+    const query=make("textarea",{rows:4,maxLength:12000,placeholder:"query Catalog { products { name price } }"});
+    const variables=make("textarea",{rows:2,maxLength:3000,placeholder:"{}"});
+    const graphql=make("details",{className:"api-test"},make("summary",{},"GraphQL over POST"),
+      field("Query or mutation",query),field("Variables · JSON",variables),
+      button("Build POST body",()=>{
+        const args=JSON.parse(variables.value.trim() || "{}");
+        if (!args || Array.isArray(args) || typeof args!=="object") throw Error("Variables must be an object.");
+        if (!query.value.trim()) throw Error("Enter a GraphQL operation.");
+        if (body.value.trim() && !confirm("Replace the request body?")) return;
+        body.value=JSON.stringify({query:query.value.trim(),variables:args},null,2);
+        method.value="POST";mode.value="manual";
+        if (!url.value) url.value="/graphql";
+        refresh();graphql.open=false;body.focus();
+      }),text("Use data.products or another response path for mapping. Check GraphQL errors even on HTTP 200.","soft"));
+    const history=make("ol",{className:"request-history"});
+    const fields=make("div",{className:"binding-fields"});
+    function inspect(data) {
+      fields.replaceChildren();
+      const entries=[];
+      function visit(obj,prefix,depth) {
+        if (depth>6 || entries.length>=60 || !obj || typeof obj!=="object") return;
+        for (const [key,v] of Object.entries(obj)) {
+          if (entries.length>=60) return;
+          if (!/^[A-Za-z_]\w*$/.test(key)) continue;
+          const name=prefix?prefix+"."+key:key;
+          if (v && typeof v==="object") visit(v,name,depth+1);
+          else if (v!=null) entries.push(name);
+        }
+      }
+      let root=data;
+      if (path.value) for(const k of path.value.split(".")) root=root?.[k];
+      visit(Array.isArray(root)?root[0]:root,"",0);
+      for (const name of entries) {
+        const chip=make("code",{textContent:name,draggable:true});
+        chip.ondragstart=e=>e.dataTransfer.setData("text/plain",name);
+        fields.append(make("div",{},chip,...[title,value].map((target,i)=>button(i?"Value":"Title",()=>{target.value=name;refresh();}))));
+      }
+    }
+    for (const control of [title,value]) {
+      control.ondragover=e=>e.preventDefault();
+      control.ondrop=e=>{e.preventDefault(); control.value=e.dataTransfer.getData("text/plain");refresh();};
+    }
     const tester = make("details",{className:"api-test"},make("summary",{},"Test in browser"),
       text("Sends real requests. Use an HTTPS sandbox that allows CORS. Test credentials and responses stay out of the draft.","soft"),
-      pairs(field("Test origin for relative paths",baseUrl),field("Test authentication",auth)),authFields,test,result);
+      pairs(field("Test origin for relative paths",baseUrl),field("Test authentication",auth)),authFields,test,result,history);
     const parts = key=>{
       if (!key) return [];
       if (!/^[a-zA-Z_][a-zA-Z_0-9]*(\.[a-zA-Z_][a-zA-Z_0-9]*)*$/.test(key)) throw Error("Use field names separated by dots.");
@@ -543,9 +761,15 @@
       body.disabled = method.value==="GET" || url.disabled;
       headers.disabled = test.disabled = url.disabled;
       title.required = value.required = kind.value!=="receipt";
-      try { mapped(view.value==="test" ? tested : undefined); } catch(e) { preview.textContent = e.message; }
+      fields.replaceChildren();
+      try {
+        const data=view.value==="test" ? tested : JSON.parse(sample.value);
+        inspect(data);
+        mapped(data);
+      } catch(e) { preview.textContent = e.message; }
     }
     function reset() {
+      query.value=variables.value="";
       const cfg = blocks[pick.value];
       kind.value = cfg?.kind ?? "stat";
       mode.value = cfg?.mode ?? "auto";
@@ -625,18 +849,19 @@
       await save("Saved "+key,updated);
     },existing.length ? field("Edit block",pick) : null,
       pairs(field("Component",kind),field("Load data",mode)),
-      pairs(field("Method",method),field("Endpoint",url)),
+      library, graphql, pairs(field("Method",method),field("Endpoint",url)),
       pairs(field("Public headers · JSON",headers),field("Request body · JSON",body)),
       text("The app receives the saved URL, headers and body. Keep all secrets in the SDK transport. Writes run on tap only.","soft"),
       tester,
       field("Sample JSON",sample,"Use fictional data only. Samples are stored in the document. Preview uses this sample."),
       field("Object or array path",path,"Leave blank for the response root."),
       make("div",{className:"row"},field("Title field",title),field("Value field",value)),
-      field("Mapping preview",view),preview,remove);
+      field("Mapping preview",view), fields,preview,remove);
     $("dialog").className = "api-dialog";
     $("dialog").addEventListener("close",()=>{
       worker?.terminate();
       tested = undefined;
+      fields.replaceChildren(); history.replaceChildren(); imported.replaceChildren();
       secret.value = user.value = result.textContent = preview.textContent = "";
     },{once:true});
     reset();

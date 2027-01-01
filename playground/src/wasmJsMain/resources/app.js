@@ -73,6 +73,7 @@
   function tell() { if (embedded && given !== null && source.value !== given && !shares?.editing) { given = source.value; parent.postMessage({ weft: "changed", text: given }, location.origin); } }
   let kind = "", shares = null, sharedButtons = [];
   function apply() {
+    studio?.sync();
     record(kind); kind = "";
     if (!weft) return repaint();
     const { ok, issues, look } = JSON.parse(weft.edit(source.value));
@@ -161,6 +162,7 @@
   for (const b of document.querySelectorAll("button[data-device]")) b.onclick = () => {
     for (const other of document.querySelectorAll("button[data-device]")) other.setAttribute("aria-pressed", other === b);
     $("device").dataset.device = b.dataset.device; weft?.statusBar(["phone","android"].includes(b.dataset.device) && !bare);
+    weft?.platform(studio.platform()); studio.device();
   };
   // Compose measures its container only when the window changes size, and stretches the picture otherwise.
   new ResizeObserver(() => dispatchEvent(new Event("resize"))).observe($("preview"));
@@ -207,6 +209,7 @@
   for (const jump of document.querySelectorAll("[data-jump]")) jump.onclick = () => {
     const target = document.querySelector(jump.dataset.jump);
     if (target.hidden && builder) setBuilding(true);
+    if (target.id==="editor") document.documentElement.setAttribute("data-code","");
     target.scrollIntoView({block:"start"});
     if (target.id === "parts") target.querySelector("input")?.focus({preventScroll:true});
   };
@@ -224,12 +227,16 @@
       for (const child of $("part-list").children) {
         if (child.tagName === "H2") { title = child; title.hidden = true; }
         if (child.dataset.part) {
-          child.hidden = ![child.dataset.part, child.textContent, title?.textContent].some(t => t?.toLowerCase().includes(query));
+          child.hidden = (categories.value && title?.textContent!==categories.value) || ![child.dataset.part, child.textContent, title?.textContent].some(t => t?.toLowerCase().includes(query));
           if (!child.hidden && title) title.hidden = false;
         }
       }
     };
-    const list = make("div", { id: "part-list" }, filter, recent, hint, ...partButtons(builder.parts)), tree = make("div", { id: "layers", hidden: true });
+    const families = [...new Set(builder.parts.map(p=>p.group))];
+    const categories=make("select",{id:"studio-category"},new Option("All "+builder.parts.length+" parts",""),...families.map(g=>new Option(g,g)));
+    categories.ariaLabel="Component category";
+    categories.onchange=()=>filter.oninput();
+    const list = make("div", { id: "part-list" }, filter, categories, recent, hint, ...partButtons(builder.parts)), tree = make("div", { id: "layers", hidden: true });
     const tab = (label, mine) => { const b = make("button", { type: "button", textContent: label, onclick: () => { for (const [e, x] of [[list, tabs[0]], [tree, tabs[1]]]) { e.hidden = e !== mine; x.setAttribute("aria-pressed", e === mine); } $("parts").scrollTop = 0; if (mine === tree) layers.draw(form?.place ?? null); } }); b.setAttribute("aria-pressed", mine === list); return b; };
     const tabs = [tab("Add", list), tab("Layers", tree)], both = make("div", { className: "switch", id: "part-tabs" }, ...tabs); both.setAttribute("role", "group"); both.setAttribute("aria-label", "Left panel");
     layers = weftLayers(tree, { make, status, builder: () => builder, edit: (change) => { flush(); forget(); return change(); }, name: (type) => labels.get(type) ?? type });
@@ -266,6 +273,8 @@
       const h = document.createElement("h2"); h.textContent = group; all.push(h);
       for (const { id, label } of parts.filter((p) => p.group === group)) {
         const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.dataset.part = id;
+        b.dataset.glyph = ({text:"T",button:"▭",image:"▧",lottie:"▷",icon:"☆",iconButton:"⊙",avatar:"◯",listItem:"☷",column:"▥",row:"▤",lazyColumn:"☰",divider:"―",spacer:"↕",badge:"◉",markdown:"M",banner:"⚑"})[id] ??
+          ({Layout:"▦",Input:"✎",Finance:"↗",Store:"◇",Analytics:"▥",Messages:"◌",Data:"⌁"})[group] ?? "⁖";
         // A finger scrolls the list, so it has to rest on a part for a moment before it lifts it.
         b.ontouchmove = (e) => { if (drag?.ghost) e.preventDefault(); };
         b.oncontextmenu = (e) => { if (drag) e.preventDefault(); };
@@ -307,7 +316,7 @@
     }
     const box = $("preview").getBoundingClientRect(), x = e.clientX - box.left, y = e.clientY - box.top;
     const inside = x >= 0 && y >= 0 && x < box.width && y < box.height;
-    drag.ghost.classList.toggle("ok", builder.over(inside ? x : -1, inside ? y : -1));
+    drag.ghost.classList.toggle("ok", builder.over(inside ? studio.unscale(x) : -1, inside ? studio.unscale(y) : -1));
     drag.ghost.style.transform = `translate(${Math.min(e.clientX + 12, innerWidth - drag.ghost.offsetWidth - 4)}px, ${e.clientY + 12}px)`;
     pointer = { clientX: e.clientX, clientY: e.clientY }; roll();
   }
@@ -320,7 +329,7 @@
       if (clientX < box.left || clientX > box.right || clientY < box.top || clientY > box.bottom) return;
       const by = clientY < box.top + 48 ? -18 : clientY > box.bottom - 48 ? 18 : 0; if (!by) return;
       canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: by, clientX, clientY, bubbles: true, cancelable: true }));
-      if (drag?.ghost) builder.over(clientX - box.left, clientY - box.top); roll();
+      if (drag?.ghost) builder.over(studio.unscale(clientX - box.left), studio.unscale(clientY - box.top)); roll();
     }, 30);
   }
   // Parts of the screen itself are dragged inside it, and need the same.
@@ -338,6 +347,7 @@
   function endDrag() { drag?.ghost?.remove(); drag = null; pointer = null; aimed = ""; label(); }
 
   const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+  const studio = weftStudio({ make, source, flush, status, forget, update, past, position:()=>at, travel, selected:()=>form?.place, select:path=>builder.select(path) });
   /** The screen as it is now, for the pickers. */
   let pick = null, wanting = "", parsed = { text: null, json: {} };
   function screen() { if (parsed.text !== source.value) { let json = {}; try { json = JSON.parse(source.value) ?? {}; } catch { /* half typed */ } parsed = { text: source.value, json }; } return parsed.json; }
@@ -352,7 +362,7 @@
     if (building && !$("layers").hidden) layers.draw(next?.place ?? null);
     if (!next) pick?.close();
     const paste = clipped() && make("button", { type: "button", className: "quiet", textContent: "Paste", onclick: pastePart });
-    if (!next) return box.replaceChildren(make("p", { className: "hint", textContent: "Click a part of the screen to change it. Drag it to move it." }), ...(paste ? [make("div", { className: "tools" }, paste)] : []));
+    if (!next) return box.replaceChildren(studio.overview(), ...(paste ? [make("div", { className: "tools" }, paste)] : []));
     const path = make("div", { className: "path" }, ...next.path.map(({ place, type }) => { const b = make("button", { type: "button", textContent: type, onclick: () => builder.select(place) }); b.setAttribute("aria-current", place === next.place); return b; }));
     const tool = (name, label, on) => make("button", { type: "button", className: "quiet", textContent: label, disabled: !on, onclick: () => act(name) });
     const parts = [path, make("div", { className: "tools" }, tool("up", "Move up", next.up), tool("down", "Move down", next.down), tool("duplicate", "Duplicate", next.copy), make("button", { type: "button", className: "quiet", textContent: "Copy", onclick: copyPart }), ...(paste ? [paste] : []), tool("remove", "Delete", next.remove))];
@@ -550,7 +560,7 @@
   addEventListener("dragover", (e) => {
     if (!carriesFile(e)) return; e.preventDefault();
     const box = $("preview").getBoundingClientRect(), x = e.clientX - box.left, y = e.clientY - box.top, inside = x >= 0 && y >= 0 && x < box.width && y < box.height;
-    e.dataTransfer.dropEffect = builder.over(inside ? x : -1, inside ? y : -1) ? "copy" : "none";
+    e.dataTransfer.dropEffect = builder.over(inside ? studio.unscale(x) : -1, inside ? studio.unscale(y) : -1) ? "copy" : "none";
   });
   addEventListener("dragleave", (e) => { if (carriesFile(e) && !e.relatedTarget) builder.over(-1, -1); });
   addEventListener("drop", (e) => {
@@ -634,6 +644,7 @@
       return b;
     }));
     $("live").disabled = false; api.statusBar(["phone","android"].includes($("device").dataset.device) && !bare);
+    api.platform(studio.platform());
     if (matchMedia("(prefers-color-scheme: dark)").matches) setDark(true);
     restart();
     if (embedded) return parent.postMessage({ weft: "ready" }, location.origin);
@@ -645,6 +656,7 @@
   addEventListener("message", (e) => {
     if (!embedded || e.source !== parent || e.origin !== location.origin || !weft) return;
     if (e.data?.weft === "open") {
+      if (e.data.platform) weft.platform(e.data.platform);
       served = e.data.pictures === true; keeps = e.data.uploads === true;
       const own = JSON.parse(builder.learn(JSON.stringify(e.data.components ?? []))); document.querySelector("#part-list > input").after(...partButtons(own)); shares.learn(e.data.shared); drawShared();
       given = e.data.text; past.length = 0; at = -1; lastKind = ""; source.readOnly = !e.data.edit; $("build").disabled = $("format").disabled = $("look").disabled = !e.data.edit;
