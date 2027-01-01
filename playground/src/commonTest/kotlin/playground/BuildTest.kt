@@ -42,6 +42,34 @@ class BuildTest {
         val copy = Document.decode(e.text).root.children[3]; assertEquals("c2", copy.id); assertEquals("b2", copy.children[0].id); assertEquals("b2", copy.children[0].on.getValue("click")[0].args["id"]!!.jsonPrimitive.content)
         assertEquals(emptyList(), check(e.text).issues.filter { it.severity == "error" })
     }
+    @Test fun hidingKeepsTheOldCondition() {
+        val off = clean(hide(source, "root/0")!!); assertTrue(isHidden(off.json.node("root/0")!!)); assertEquals(source, hide(off.json, "root/0")!!.json)
+        val had = change(source, "root/0", "node", "if", JsonPrimitive("{{ text == 'x' }}"))!!.json; val gone = hide(had, "root/0")!!
+        assertEquals("false && (text == 'x')", gone.json.node("root/0")!!["if"]!!.jsonPrimitive.content); assertTrue(check(gone.text).issues.none { it.severity == "error" }, check(gone.text).issues.toString())
+        assertEquals("text == 'x'", hide(gone.json, "root/0")!!.json.node("root/0")!!["if"]!!.jsonPrimitive.content); assertNull(hide(source, "root"))
+    }
+    @Test fun namesAndLocksAreForTheEditor() {
+        val named = clean(rename(source, "root/1", "  Both sides ")!!).json; val held = clean(lock(named, "root/1")!!)
+        assertTrue(isHeld(held.json, "root/1/0")); assertFalse(isHeld(held.json, "root/0")); assertEquals(check(pretty.encodeToString(JsonElement.serializer(), source)).issues.size, check(held.text).issues.size)
+        val rows = outline(held.json).map { it.jsonObject }; assertEquals(listOf("root", "root/0", "root/1", "root/1/0", "root/1/1", "root/2", "root/2/0"), rows.map { it["place"]!!.jsonPrimitive.content })
+        assertEquals("Both sides", rows[2]["name"]!!.jsonPrimitive.content); assertEquals("One", rows[1]["text"]!!.jsonPrimitive.content); assertEquals(JsonPrimitive(true), rows[2]["locked"])
+        assertEquals(source, rename(lock(held.json, "root/1")!!.json, "root/1", "")!!.json)
+        assertEquals(JsonPrimitive(false), describe(held.json, "root/1/0")!!["remove"])
+    }
+    @Test fun aCopyBringsWhatItUses() {
+        val from = Json.parseToJsonElement("""{ "id": "b", "state": { "cart": 2, "other": 1, "tax": 3 }, "computed": { "total": "cart + tax" }, "icons": { "leaf": "M1 1Z", "unused": "M2 2Z" }, "animations": { "tick": "{}" },
+            "root": { "type": "column", "children": [ { "type": "row", "id": "c", "editor": { "locked": true }, "children": [ { "type": "text", "props": { "text": "{{total}} in your other cart" } }, { "type": "icon", "props": { "name": "leaf" } }, { "type": "lottie", "props": { "name": "tick", "alt": "Done" } } ] } ] } }""").jsonObject
+        val text = copyOf(from, "root/0")!!; val clip = Json.parseToJsonElement(text).jsonObject
+        assertEquals(setOf("cart", "tax"), clip["state"]!!.jsonObject.keys); assertEquals(setOf("leaf"), clip["icons"]!!.jsonObject.keys)
+        val into = JsonObject(source + ("icons" to buildJsonObject { put("leaf", "M9 9Z") })); val e = paste(into, "root/0", text)!!; clean(e)
+        assertEquals("root/1", e.selected); val node = e.json.node("root/1")!!; assertEquals("c2", node["id"]!!.jsonPrimitive.content); assertFalse(isLocked(node))
+        assertEquals("leaf2", e.json.node("root/1/1")!!["props"]!!.jsonObject["name"]!!.jsonPrimitive.content); assertEquals("M1 1Z", e.json["icons"]!!.jsonObject["leaf2"]!!.jsonPrimitive.content); assertEquals("M9 9Z", e.json["icons"]!!.jsonObject["leaf"]!!.jsonPrimitive.content)
+        assertEquals(setOf("text", "cart", "tax"), e.json["state"]!!.jsonObject.keys); assertEquals("tick", e.json.node("root/1/2")!!["props"]!!.jsonObject["name"]!!.jsonPrimitive.content)
+        val again = paste(e.json, "root/1/1", text)!!; assertEquals("root/1/2", again.selected); assertEquals(setOf("leaf", "leaf2"), again.json["icons"]!!.jsonObject.keys)
+        assertNull(paste(source, null, "hello")); assertNull(paste(source, null, "{}")); assertNull(paste(source, null, """{"weft":"part","node":{"type":3,"children":4}}"""))
+        val bar = Json.parseToJsonElement("""{ "id": "d", "root": { "type": "scaffold", "slots": { "topBar": { "type": "topBar", "props": { "title": "Hi" } } }, "children": [ { "type": "text", "props": { "text": "In" } } ] } }""").jsonObject
+        assertEquals("root/@topBar", paste(source, "root/0", copyOf(bar, "root/@topBar")!!)!!.selected); assertEquals("In", paste(source, null, copyOf(bar, "root")!!)!!.texts("root").last())
+    }
     @Test fun everyStarterIsClean() {
         val empty = Json.parseToJsonElement("""{ "id": "a", "root": { "type": "column" } }""").jsonObject
         starters.filterValues { s -> s.node { it }.type !in setOf("topBar", "bottomBar", "fab") }.forEach { (id, s) ->

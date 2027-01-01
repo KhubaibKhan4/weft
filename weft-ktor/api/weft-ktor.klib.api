@@ -41,6 +41,15 @@ final class dev.weft.ktor/PortalClient { // dev.weft.ktor/PortalClient|null[0]
     final suspend fun send() // dev.weft.ktor/PortalClient.send|send(){}[0]
 }
 
+final class dev.weft.ktor/PreviewLink { // dev.weft.ktor/PreviewLink|null[0]
+    final val host // dev.weft.ktor/PreviewLink.host|{}host[0]
+        final fun <get-host>(): kotlin/String // dev.weft.ktor/PreviewLink.host.<get-host>|<get-host>(){}[0]
+
+    final object Companion { // dev.weft.ktor/PreviewLink.Companion|null[0]
+        final fun parse(kotlin/String): dev.weft.ktor/PreviewLink? // dev.weft.ktor/PreviewLink.Companion.parse|parse(kotlin.String){}[0]
+    }
+}
+
 final class dev.weft.ktor/WeftAppClient { // dev.weft.ktor/WeftAppClient|null[0]
     constructor <init>(io.ktor.client/HttpClient, kotlin/String, kotlin/String, kotlin/Int, kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/Function0<kotlin.collections/Map<kotlin/String, kotlin/String>> = ...) // dev.weft.ktor/WeftAppClient.<init>|<init>(io.ktor.client.HttpClient;kotlin.String;kotlin.String;kotlin.Int;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.Function0<kotlin.collections.Map<kotlin.String,kotlin.String>>){}[0]
 
@@ -50,4 +59,5 @@ final class dev.weft.ktor/WeftAppClient { // dev.weft.ktor/WeftAppClient|null[0]
 }
 
 final fun (io.ktor.client/HttpClient).dev.weft.ktor/livePatches(kotlin/String, kotlin/Long = ..., kotlin.coroutines/SuspendFunction1<kotlin/String, dev.weft.core/Patch> = ..., kotlin/Function1<kotlin/Throwable, kotlin/Unit> = ..., kotlin/Function1<io.ktor.client.request/HttpRequestBuilder, kotlin/Unit> = ...): kotlinx.coroutines.flow/Flow<dev.weft.core/Patch> // dev.weft.ktor/livePatches|livePatches@io.ktor.client.HttpClient(kotlin.String;kotlin.Long;kotlin.coroutines.SuspendFunction1<kotlin.String,dev.weft.core.Patch>;kotlin.Function1<kotlin.Throwable,kotlin.Unit>;kotlin.Function1<io.ktor.client.request.HttpRequestBuilder,kotlin.Unit>){}[0]
+final fun (io.ktor.client/HttpClient).dev.weft.ktor/previewDrafts(dev.weft.ktor/PreviewLink, dev.weft.core/Limits = ..., kotlin/Function1<kotlin/Throwable, kotlin/Unit> = ...): kotlinx.coroutines.flow/Flow<dev.weft.core/Document> // dev.weft.ktor/previewDrafts|previewDrafts@io.ktor.client.HttpClient(dev.weft.ktor.PreviewLink;dev.weft.core.Limits;kotlin.Function1<kotlin.Throwable,kotlin.Unit>){}[0]
 final fun (io.ktor.client/HttpClient).dev.weft.ktor/serverEvents(kotlin/String, kotlin/Long = ..., kotlin/Function1<io.ktor.client.request/HttpRequestBuilder, kotlin/Unit> = ...): kotlinx.coroutines.flow/Flow<kotlin/String> // dev.weft.ktor/serverEvents|serverEvents@io.ktor.client.HttpClient(kotlin.String;kotlin.Long;kotlin.Function1<io.ktor.client.request.HttpRequestBuilder,kotlin.Unit>){}[0]

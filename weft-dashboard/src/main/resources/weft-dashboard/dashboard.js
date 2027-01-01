@@ -245,6 +245,20 @@
       openDialog("Tests for this screen", "Download", async () => download(name, text, "text/plain"), hint("They compare pictures in light, dark and on a tablet, tap every button, and type into the fields. Put the file in src/jvmTest/kotlin and add weft-test. Your computer runs them, not this page."), code);
     } catch (x) { notice(x.message); }
   };
+  $("phone").onclick = async () => {
+    try {
+      await save(); const name = id, { link, until, code } = await ask("POST", `screens${at(name)}/phone`), n = code.length + 8, ns = "http://www.w3.org/2000/svg";
+      const svg = document.createElementNS(ns, "svg"), path = document.createElementNS(ns, "path"); svg.setAttribute("viewBox", `0 0 ${n} ${n}`); svg.setAttribute("role", "img"); svg.setAttribute("aria-label", "Code with the link to this draft"); svg.setAttribute("shape-rendering", "crispEdges");
+      path.setAttribute("d", code.flatMap((row, y) => [...row.matchAll(/1+/g)].map((m) => `M${m.index + 4} ${y + 4}h${m[0].length}v1h-${m[0].length}z`)).join("")); svg.append(path);
+      const seen = make("p", { className: "seen", role: "status" }, make("i"), make("span", { textContent: "Waiting for a phone" })), here = /^(localhost|127\.)/.test(new URL(link).hostname);
+      const copy = make("button", { type: "button", textContent: "Copy link", onclick: async () => { try { await navigator.clipboard.writeText(link); copy.textContent = "Copied"; } catch { copy.textContent = "Could not copy"; } setTimeout(() => copy.textContent = "Copy link", 1800); } });
+      const stop = make("button", { type: "button", textContent: "End all links", title: "Nobody can open this draft with a code any more", onclick: async () => { try { await ask("DELETE", `screens${at(name)}/phone`); $("wire").close(); notice("The links to this draft have ended."); } catch (x) { $("wire-say").textContent = x.message; } } });
+      openDialog("See it on your phone", "", null, make("div", { className: "scan" }, svg, make("div", {}, make("p", { textContent: "Point your phone's camera at the code. What you change here shows on the phone about a second later." }), seen,
+        hint(here ? "This address only works on this computer. Your phone cannot open it until the portal has an address in your network." : "The phone has to reach this portal, for example in the same Wi-Fi."),
+        hint(`Anyone with the code can see this draft, until ${new Date(until).toLocaleString([], { weekday: "long", hour: "2-digit", minute: "2-digit" })}.`), make("div", { className: "row" }, make("a", { href: link, target: "_blank", rel: "noreferrer", textContent: "Open it here" }), copy, stop))));
+      (async function look() { while ($("wire").open && seen.isConnected) { const { watching } = await ask("GET", `screens${at(name)}/phone`).catch(() => ({ watching: 0 })); seen.classList.toggle("on", watching > 0); const now = watching ? `${watching} ${watching === 1 ? "phone shows" : "phones show"} this draft` : "Waiting for a phone"; if (seen.lastChild.textContent !== now) seen.lastChild.textContent = now; await new Promise((r) => setTimeout(r, 2000)); } })();
+    } catch (x) { notice(x.message); }
+  };
   $("share-link").onclick = async () => {
     try { await navigator.clipboard.writeText(location.href); $("share-link").lastChild.textContent = "Copied";
       setTimeout(() => $("share-link").lastChild.textContent = "Copy link", 1800);
@@ -737,9 +751,9 @@
   function know(next) { const more = next.release !== user.release; user = next; preferences(); if (more) studio.permissions(); $("person").textContent = user.name + (user.release ? "" : user.edit ? " (can edit)" : user.approve ? " (can approve)" : " (can look)"); }
 
   // ---- The panel beside a screen ----
-  const SHAPE = { compare: "M4 4h6v16H4z M14 4h6v16h-6z", copy: "M9 9h11v11H9z M5 15H4V4h11v1", save: "M12 4v11 M8 11l4 4 4-4 M4 20h16", link: "M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1 M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1",
+  const SHAPE = { phone: "M7 3h10v18H7z M11 18h2", compare: "M4 4h6v16H4z M14 4h6v16h-6z", copy: "M9 9h11v11H9z M5 15H4V4h11v1", save: "M12 4v11 M8 11l4 4 4-4 M4 20h16", link: "M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1 M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1",
     live: "M5 12l5 5L20 7", rise: "M4 20v-5 M10 20V9 M16 20V4", test: "M8 3h8 M10 3v7L4 20q0 1 2 1h12q2 0 2-1l-6-10V3 M8 14h8", clock: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 7v5l3 2", off: "M5 5l14 14 M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z", draft: "M4 16 16 4q2-2 4 0t0 4L8 20l-5 1z", back: "M9 14 4 9l5-5 M4 9h10a6 6 0 0 1 0 12h-3", people: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M2 21q0-7 7-7t7 7 M17 4a4 4 0 0 1 0 7 M18 14q4 1 4 7", go: "M9 5l7 7-7 7", warn: "M12 3 2 21h20z M12 10v4 M12 17v.5", tuck: "M4 4h16v16H4z M15 4v16 M8 9l3 3-3 3", open: "M4 4h16v16H4z M15 4v16 M11 9l-3 3 3 3" };
-  for (const [name, shape] of [["compare", "compare"], ["copy-screen", "copy"], ["download", "save"], ["make-tests", "live"], ["ai-change", "draft"], ["share-link", "link"]]) $(name).replaceChildren(icon(SHAPE[shape]), make("span", { textContent: $(name).textContent }));
+  for (const [name, shape] of [["compare", "compare"], ["copy-screen", "copy"], ["download", "save"], ["make-tests", "live"], ["ai-change", "draft"], ["share-link", "link"], ["phone", "phone"]]) $(name).replaceChildren(icon(SHAPE[shape]), make("span", { textContent: $(name).textContent }));
   const tabs = [...$("panel-tabs").children];
   function tab(name, focus) {
     for (const t of tabs) { const on = t.id === "tab-" + name; t.setAttribute("aria-selected", on); t.tabIndex = on ? 0 : -1; $(t.getAttribute("aria-controls")).hidden = !on; if (on && focus) t.focus(); }
@@ -1122,6 +1136,7 @@
     lookAgain(); review();
     const r = data.rollout, test = r?.test, p = data.plan, changed = unsaved !== null || data.draft;
     $("compare").disabled = versionOptions().length < 2;
+    $("phone").hidden = !(data.phone && (user.edit || user.approve));
     $("copy-screen").hidden = !user.edit;
     const now = JSON.stringify([id, user, r, p, data.version, data.published, changed && (unsaved !== null || [data.draft.by, ago(data.draft.at), data.draft.review]), data.history]);
     if (now === drawn) return; drawn = now;

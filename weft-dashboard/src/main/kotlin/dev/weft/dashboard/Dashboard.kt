@@ -109,9 +109,23 @@ public class Dashboard(
     workspace: DashboardWorkspace = DashboardWorkspace("Workspace"),
     /** The addresses of the pictures that `saveImage` kept, newest first, so the builder can offer them again. */
     listImages: (suspend () -> List<String>)? = null,
+    /** Adds a button that shows a draft on a phone. */
+    phone: PhonePreviews? = null,
 ) {
-    internal val api = DashboardApi(rollouts, store, linter, limits, saveImage, loadImage != null, goals, facts, needsApproval, translate, workspace, listImages)
+    internal val api = DashboardApi(rollouts, store, linter, limits, saveImage, loadImage != null, goals, facts, needsApproval, translate, workspace, listImages, phone)
 }
+
+/** Links that show the draft of one screen without signing in. Whoever has a link sees the draft, so let them end. */
+public interface PhonePreviews {
+    /** [by] is the [DashboardUser.name]. An [IllegalStateException] says why there is no link. */
+    public suspend fun open(screen: String, by: String): PhonePreview
+    /** How many phones show the screen right now. */
+    public suspend fun watching(screen: String): Int
+    /** Ends every link to this screen. */
+    public suspend fun close(screen: String)
+}
+/** [until] is when the link ends, in milliseconds. */
+public class PhonePreview(public val link: String, public val until: Long)
 
 /**
  * Like [weftDashboard], for many apps in one route, such as `route("/apps/{app}/screens") { weftDashboards { ... } }`. [find] looks at each
@@ -225,6 +239,10 @@ public fun Route.weftDashboards(limits: Limits = Limits(), find: suspend (Applic
     write("/api/screens/{id}/plan", HttpMethod.Post, { it.canRelease }) { api, person, body -> api.plan(id(), body, person) }
     write("/api/screens/{id}/plan/end", HttpMethod.Post, { it.canRelease }) { api, person, body -> api.endPlan(id(), body, person, keep = false) }
     write("/api/screens/{id}/plan/cancel", HttpMethod.Post, { it.canRelease }) { api, person, body -> api.endPlan(id(), body, person, keep = true) }
+
+    write("/api/screens/{id}/phone", HttpMethod.Post, { it.canEdit || it.canApprove }) { api, person, _ -> api.phone(id(), person) }
+    write("/api/screens/{id}/phone", HttpMethod.Delete, { it.canEdit || it.canApprove }) { api, _, _ -> api.phone?.close(id()); buildJsonObject {} }
+    read("/api/screens/{id}/phone") { api, _ -> buildJsonObject { put("watching", api.phone?.watching(id()) ?: 0) } }
 
     get("/api/image") {
         val (app) = signedIn() ?: return@get

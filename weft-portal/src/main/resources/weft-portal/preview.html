@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>Weft preview</title>
+  <link rel="stylesheet" href="preview.css">
+</head>
+<body>
+  <main id="wait" role="status"><div class="thread" aria-hidden="true"><i></i><i></i><i></i></div><h1 id="title">Opening your screen…</h1><p id="say">The first time takes a few seconds.</p></main>
+  <button id="pill" type="button" aria-haspopup="dialog" hidden><i aria-hidden="true"></i><span id="state">Live</span></button>
+  <dialog id="about" aria-labelledby="about-title">
+    <h2 id="about-title"></h2><p id="about-project"></p><p id="about-until"></p>
+    <a id="app" class="wide">Open in your app</a><p class="soft">This needs an app that was set up for previews.</p>
+    <button id="again" type="button">Start the screen over</button><button id="close" type="button">Close</button>
+  </dialog>
+  <noscript>The preview needs JavaScript.</noscript>
+  <script src="preview.js"></script>
+</body>
+</html>

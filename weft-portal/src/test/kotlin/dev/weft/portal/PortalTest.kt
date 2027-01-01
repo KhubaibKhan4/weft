@@ -64,6 +64,39 @@ class PortalTest {
         scope.cancel()
     }
 
+    @Test fun aLinkShowsOneDraftOnAPhone() = with { _, new ->
+        val ann = new().first(); val app = ann.app(); val phone = createClient { followRedirects = false }
+        fun text(words: String) = screen("home", """{"type":"column","children":[{"type":"text","props":{"text":"$words"}},{"type":"image","props":{"url":"http://localhost/pictures/$app/a.png","alt":"A cup"}}]}""")
+        suspend fun save(words: String, version: Long) = ann.dash(app, HttpMethod.Put, "screens/home/draft", buildJsonObject { put("text", words); put("version", version) }.toString())["version"]!!.jsonPrimitive.long
+        suspend fun look(secret: String, after: String = "") = phone.get("/preview/api/draft?after=$after") { header("Weft-Preview", secret); header("Weft-Phone", "p1") }
+        ann.dash(app, HttpMethod.Post, "screens/home/phone", "{}", 404); var version = save(text("One"), 0)
+        assertTrue(ann.dash(app, HttpMethod.Get, "screens/home")["phone"]!!.jsonPrimitive.boolean)
+        val made = ann.dash(app, HttpMethod.Post, "screens/home/phone", "{}"); val secret = made["link"]!!.jsonPrimitive.content.substringAfter("http://localhost/preview/#")
+        assertTrue(made["code"]!!.jsonArray.let { rows -> rows.size > 20 && rows.all { it.jsonPrimitive.content.length == rows.size } })
+        // Without signing in, and with pictures the phone can load.
+        val first = Json.parseToJsonElement(look(secret).bodyAsText()).jsonObject; assertTrue("One" in first["text"]!!.jsonPrimitive.content); assertTrue("http://localhost/preview/pictures/$app/a.png" in first["text"]!!.jsonPrimitive.content)
+        assertEquals(1, ann.dash(app, HttpMethod.Get, "screens/home/phone")["watching"]!!.jsonPrimitive.int)
+        // The next answer comes with the change.
+        coroutineScope { val next = async { look(secret, first["mark"]!!.jsonPrimitive.content).bodyAsText() }; delay(300); version = save(text("Two"), version); assertTrue("Two" in withTimeout(5_000) { next.await() }) }
+        for (wrong in listOf("", "nope", secret.dropLast(1) + "!")) assertEquals(404, look(wrong).status.value)
+        // Viewers cannot make links, and nobody else can.
+        new().join(ann, app, "Viewer", "vic").dash(app, HttpMethod.Post, "screens/home/phone", "{}", 403); assertEquals(401, new().raw(HttpMethod.Post, "apps/$app/screens/api/screens/home/phone", "{}", "Weft-Dashboard").status.value)
+        // A link ends with the membership of who made it, when someone stops it, and after a day.
+        val ed = new().join(ann, app, "Editor", "ed"); suspend fun link(p: Person) = p.dash(app, HttpMethod.Post, "screens/home/phone", "{}")["link"]!!.jsonPrimitive.content.substringAfter('#')
+        val his = link(ed); assertEquals(200, look(his).status.value); ann.post("apps/$app/members", """{"email":"ed@example.com","role":null}"""); now += 3_000; assertEquals(404, look(his).status.value); assertEquals(200, look(secret).status.value)
+        ann.dash(app, HttpMethod.Delete, "screens/home/phone"); assertEquals(404, look(secret).status.value)
+        val late = link(ann); assertEquals(200, look(late).status.value); now += 86_400_001; assertEquals(404, look(late).status.value)
+    }
+
+    @Test fun phonesOnlyReachThePreviews() = testApplication {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default); val portal = Portal(MemoryPortalStore(), "http://localhost:1", scope, "CODE", clock = { now }, hashRounds = 1_000, previews = "http://192.168.1.20:2/")
+        routing { weftPreviews(portal) }; val http = createClient { followRedirects = false }
+        try {
+            assertEquals("http://192.168.1.20:2", portal.links.address); val page = http.get("/preview/"); assertEquals(200, page.status.value); assertTrue("frame-ancestors 'none'" in page.headers["Content-Security-Policy"]!!)
+            for (path in listOf("", "api/me", "api/apps", "portal.js", "apps/x/screens/", "v1/x/screens/home", "mcp", "preview/player/../../portal.js", "preview/player/%2e%2e/index.html", "preview/api/image?url=http://localhost:1/pictures/a/b.png")) assertEquals(404, http.get("/$path").status.value, path)
+        } finally { scope.cancel() }
+    }
+
     @Test fun onlyTheCodeMakesTheFirstAccount() = with { _, new ->
         val ann = new(); assertTrue(ann.get("me")["setup"]!!.jsonPrimitive.boolean)
         ann.post("setup", """{"code":"nope","name":"Ann","email":"a@b.co","password":"a long password"}""", 403)

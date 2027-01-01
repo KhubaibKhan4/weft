@@ -154,6 +154,7 @@ internal class Accounts(private val store: PortalStore, private val clock: () ->
         val now = clock()
         store.all("session").forEach { if (Json.decodeFromString<Session>(it.data).until < now) store.delete("session", it.id) }
         store.all("ticket").forEach { if (Json.decodeFromString<Ticket>(it.data).until < now) store.delete("ticket", it.id) }
+        store.all("preview").forEach { if (Json.decodeFromString<Preview>(it.data).until < now) store.delete("preview", it.id) }
     }
 
     private suspend fun <T> read(kind: String, id: String, serializer: KSerializer<T>): Pair<T, Long>? = store.get(kind, id)?.let { Json.decodeFromString(serializer, it.data) to it.version }

@@ -55,9 +55,12 @@ public class Portal(
     secret: String? = null,
     /** Sends emails, such as [SmtpMail]. Without it, nobody confirms their address, and only the first account can make links for a new password. */
     internal val mail: PortalMail? = null,
+    /** Where phones see drafts, if that is not [url]: the address of a server with [weftPreviews]. */
+    previews: String? = null,
 ) {
     internal val vault = secret?.let { require(it.length >= 32) { "The secret needs at least 32 characters." }; Vault(it) }
     internal val url = url.trimEnd('/')
+    internal val links by lazy { Previews(this, previews ?: url) }
     internal val accounts = Accounts(store, clock, hashRounds); internal val troubles = Troubles(store, clock)
 
     internal class Running(val rollouts: SavedRollouts, val screens: ScreenStore, val drafts: LiveDocuments, val workspace: DashboardWorkspace)
@@ -168,7 +171,7 @@ public class Portal(
         val pictures = "$url/pictures/${app.id}/"
         Dashboard(r.rollouts, r.screens, linter, saveImage = { name, bytes -> store.savePicture(app.id, name, bytes); pictures + name },
             loadImage = { address -> if (address.startsWith(pictures)) store.picture(app.id, address.removePrefix(pictures)) else null }, goals = app.goals, facts = app.facts, needsApproval = app.needsApproval, translate = translate, workspace = r.workspace,
-            listImages = { store.pictures(app.id).map { pictures + it } })
+            listImages = { store.pictures(app.id).map { pictures + it } }, phone = links.of(app))
     }
 
     // ---- Events ----
