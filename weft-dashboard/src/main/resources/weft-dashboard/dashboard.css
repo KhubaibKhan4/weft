@@ -171,3 +171,8 @@ nav button[aria-pressed=true] { background: #205448; color: #beffe4; }
 .framed header { min-height: 56px; padding-block: 8px; } .framed header .home { font-size: 15px; letter-spacing: 0; color: var(--brand); } .framed #commands { margin-left: auto; }
 #collections { gap: 8px; margin-bottom: 16px; } #collections button { display: flex; gap: 8px; align-items: center; } #collections button[aria-pressed=true] { border-color: var(--brand); color: var(--brand); }
 #find { width: 100%; margin-bottom: 14px; } #wire .words textarea.guess { border-color: var(--brand); border-style: dashed; } .activity { max-height: 55vh; overflow-y: auto; margin: 0; padding: 0; list-style: none; } .activity li { padding: 7px 0; } .activity li + li { border-top: 1px solid var(--line); }
+
+/* The code that opens a draft on a phone */
+.scan { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 20px; align-items: start; } .scan svg { width: 100%; height: auto; background: #fff; border: 1px solid var(--line); border-radius: 14px; } .scan svg path { fill: #000; } .scan p { margin: 0 0 10px; } .scan .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 4px; }
+.scan .seen { display: flex; align-items: center; gap: 8px; font-weight: 600; } .seen i { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--soft); } .seen.on i { background: var(--brand); } @media (prefers-reduced-motion: no-preference) { .seen:not(.on) i { animation: waiting 1.4s ease-in-out infinite; } @keyframes waiting { 50% { opacity: .25; } } }
+@media (max-width: 560px) { .scan { grid-template-columns: 1fr; } .scan svg { max-width: 240px; margin: auto; } }

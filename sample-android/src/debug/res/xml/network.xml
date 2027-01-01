@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds may use plain http, since a portal in your own network has no certificate. -->
+<network-security-config><base-config cleartextTrafficPermitted="true" /></network-security-config>

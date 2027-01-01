@@ -8,7 +8,7 @@ import java.security.MessageDigest
 import java.util.Base64
 
 /** What the page can ask for. Every change names the version the person was looking at, so nobody acts on something they have not seen. */
-internal class DashboardApi(private val rollouts: SavedRollouts, private val store: ScreenStore, private val linter: Linter, private val limits: Limits, private val saveImage: (suspend (String, ByteArray) -> String)?, private val loadsImages: Boolean = false, private val goals: List<String> = emptyList(), private val facts: Map<String, List<String>> = emptyMap(), private val needsApproval: Boolean = false, private val translate: Translate? = null, internal val workspace: DashboardWorkspace = DashboardWorkspace("Workspace"), private val listImages: (suspend () -> List<String>)? = null) {
+internal class DashboardApi(private val rollouts: SavedRollouts, private val store: ScreenStore, private val linter: Linter, private val limits: Limits, private val saveImage: (suspend (String, ByteArray) -> String)?, private val loadsImages: Boolean = false, private val goals: List<String> = emptyList(), private val facts: Map<String, List<String>> = emptyMap(), private val needsApproval: Boolean = false, private val translate: Translate? = null, internal val workspace: DashboardWorkspace = DashboardWorkspace("Workspace"), private val listImages: (suspend () -> List<String>)? = null, internal val phone: PhonePreviews? = null) {
     /** The team's own components, or its own idea of a built-in one, for the builder. */
     private val components = buildJsonArray {
         linter.catalog.components.values.filter { it != Catalog.Default.components[it.name] }.forEach { c ->
@@ -51,7 +51,7 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
         val saved = store.load(id); val draft = store.draft(id); val notes = if (draft == null) emptyList() else store.notes(id)
         if (saved == null && draft == null) refuse(404, "There is no screen named '$id'.")
         return buildJsonObject {
-            put("id", id); put("version", saved?.version ?: 0); put("components", components); put("pictures", loadsImages); put("uploads", saveImage != null); putJsonArray("goals") { goals.forEach { add(it) } }
+            put("id", id); put("version", saved?.version ?: 0); put("components", components); put("pictures", loadsImages); put("uploads", saveImage != null); put("phone", phone != null); putJsonArray("goals") { goals.forEach { add(it) } }
             putJsonArray("facts") { facts.forEach { (name, values) -> addJsonObject { put("name", name); putJsonArray("values") { values.forEach { add(it) } } } } }; put("needsApproval", needsApproval)
             // What someone would change next: the newest version that is out.
             (saved?.next?.document ?: saved?.plan?.takeIf { it.back == null }?.document ?: saved?.published)?.let { put("text", text(it)) }
@@ -372,6 +372,14 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
                 }
             }
         }
+    }
+    /** A link to this draft for a phone, and the code that holds it: one text for each row, with 1 where it is dark. */
+    suspend fun phone(id: String, user: DashboardUser): JsonObject {
+        val previews = phone ?: refuse(404, "This server does not show drafts on phones.")
+        if (store.draft(id) == null && store.load(id) == null) refuse(404, "There is no screen named '$id'.")
+        val made = try { previews.open(id, user.name) } catch (e: IllegalStateException) { refuse(422, e.message.orEmpty()) }
+        val code = QrCode.of(made.link) ?: refuse(422, "The address of this server is too long for a code.")
+        return buildJsonObject { put("link", made.link); put("until", made.until); putJsonArray("code") { for (y in 0 until code.size) add(String(CharArray(code.size) { x -> if (code[x, y]) '1' else '0' })) } }
     }
     /** Pictures that were used before, newest first. */
     suspend fun pictures(): JsonObject = buildJsonObject { putJsonArray("pictures") { listImages?.invoke().orEmpty().take(500).forEach { add(it) } } }

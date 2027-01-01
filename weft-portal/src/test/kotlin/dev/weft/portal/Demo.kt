@@ -18,7 +18,7 @@ import java.util.Base64
  * the password "tea and biscuits". It forgets everything when it stops.
  */
 fun main(): Unit = runBlocking(Dispatchers.Default) {
-    val store = MemoryPortalStore(); val portal = Portal(store, "http://localhost:$PORT", this, openSignUp = true, google = google(), secret = "only-for-the-demo-only-for-the-demo", mail = mail())
+    val store = MemoryPortalStore(); val portal = Portal(store, "http://localhost:$PORT", this, openSignUp = true, google = google(), secret = "only-for-the-demo-only-for-the-demo", mail = mail(), previews = phones())
     val ann = portal.accounts.create("ann@example.com", "Ann Ames", "tea and biscuits", first = true); val ed = portal.accounts.create("ed@example.com", "Ed Eaton", "tea and biscuits")
     for (p in listOf(ann, ed)) portal.accounts.change(p.email) { it.copy(confirmed = true) }
     val tea = portal.create("Tea shop", ann, listOf("android", "ios", "web")); more(portal, ann, ed)
@@ -38,8 +38,13 @@ fun main(): Unit = runBlocking(Dispatchers.Default) {
     fun trouble(times: Int, version: String, platform: String, report: ProblemReport) = repeat(times) { portal.troubles.add(tea.id, report, mapOf("app_version" to version, "platform" to platform)) }
     trouble(9, "2.3", "android", ProblemReport("home", 1, "Unknown component \"map\". It was left out.", "root/2")); trouble(4, "2.4", "ios", ProblemReport("home", 2, "Unknown component \"map\". It was left out.", "root/2"))
     trouble(3, "2.4", "ios", ProblemReport("basket", 0, "The screen could not be loaded: it needs a newer version of the app.")); trouble(1, "2.4", "web", ProblemReport("tea", 3, "The picture could not be loaded.", "root/0"))
+    // Phones only reach the pages that need a secret link. The portal itself, with its known password, stays on this computer.
+    phones()?.let { embeddedServer(Netty, port = PORT + 1, host = "0.0.0.0") { routing { weftPreviews(portal) } }.start(wait = false); println("Phones in this network can open previews at $it") }
     embeddedServer(Netty, port = PORT, host = "127.0.0.1") { routing { standIn(); weftPortal(portal) } }.start(wait = true)
 }
+
+/** With `PHONES=yes` in the environment, phones in the same network can show drafts. */
+private fun phones(): String? = if (System.getenv("PHONES") != "yes") null else networkAddress()?.let { "http://$it:${PORT + 1}" }
 
 /** Google, if there are keys for it in the environment. Otherwise a page of this demo that only pretends, so the button can be tried. */
 private fun google(): GoogleSignIn {

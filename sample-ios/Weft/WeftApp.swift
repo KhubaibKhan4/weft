@@ -8,5 +8,5 @@ struct ComposeView: UIViewControllerRepresentable {
 
 @main
 struct WeftApp: App {
-    var body: some Scene { WindowGroup { ComposeView().ignoresSafeArea() } }
+    var body: some Scene { WindowGroup { ComposeView().ignoresSafeArea().onOpenURL { MainKt.openPreview(link: $0.absoluteString) } } }
 }

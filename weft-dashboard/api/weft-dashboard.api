@@ -17,8 +17,8 @@ public final class dev/weft/dashboard/AiWriter : dev/weft/dashboard/ScreenWriter
 }
 
 public final class dev/weft/dashboard/Dashboard {
-	public fun <init> (Ldev/weft/server/SavedRollouts;Ldev/weft/server/ScreenStore;Ldev/weft/core/Linter;Ldev/weft/core/Limits;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Ljava/util/List;Ljava/util/Map;ZLkotlin/jvm/functions/Function4;Ldev/weft/dashboard/DashboardWorkspace;Lkotlin/jvm/functions/Function1;)V
-	public synthetic fun <init> (Ldev/weft/server/SavedRollouts;Ldev/weft/server/ScreenStore;Ldev/weft/core/Linter;Ldev/weft/core/Limits;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Ljava/util/List;Ljava/util/Map;ZLkotlin/jvm/functions/Function4;Ldev/weft/dashboard/DashboardWorkspace;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ldev/weft/server/SavedRollouts;Ldev/weft/server/ScreenStore;Ldev/weft/core/Linter;Ldev/weft/core/Limits;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Ljava/util/List;Ljava/util/Map;ZLkotlin/jvm/functions/Function4;Ldev/weft/dashboard/DashboardWorkspace;Lkotlin/jvm/functions/Function1;Ldev/weft/dashboard/PhonePreviews;)V
+	public synthetic fun <init> (Ldev/weft/server/SavedRollouts;Ldev/weft/server/ScreenStore;Ldev/weft/core/Linter;Ldev/weft/core/Limits;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Ljava/util/List;Ljava/util/Map;ZLkotlin/jvm/functions/Function4;Ldev/weft/dashboard/DashboardWorkspace;Lkotlin/jvm/functions/Function1;Ldev/weft/dashboard/PhonePreviews;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 }
 
 public final class dev/weft/dashboard/DashboardKt {
@@ -73,6 +73,18 @@ public final class dev/weft/dashboard/DashboardWorkspace {
 public final class dev/weft/dashboard/McpKt {
 	public static final fun getMCP_VERSIONS ()Ljava/util/List;
 	public static final fun mcp (Ldev/weft/dashboard/Dashboard;Lkotlinx/serialization/json/JsonObject;Ldev/weft/dashboard/DashboardUser;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class dev/weft/dashboard/PhonePreview {
+	public fun <init> (Ljava/lang/String;J)V
+	public final fun getLink ()Ljava/lang/String;
+	public final fun getUntil ()J
+}
+
+public abstract interface class dev/weft/dashboard/PhonePreviews {
+	public abstract fun close (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun open (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun watching (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public abstract interface class dev/weft/dashboard/ScreenWriter {

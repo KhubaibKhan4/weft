@@ -38,6 +38,20 @@ public final class dev/weft/ktor/PortalClient {
 	public final fun track (Ljava/lang/String;)V
 }
 
+public final class dev/weft/ktor/PreviewKt {
+	public static final fun previewDrafts (Lio/ktor/client/HttpClient;Ldev/weft/ktor/PreviewLink;Ldev/weft/core/Limits;Lkotlin/jvm/functions/Function1;)Lkotlinx/coroutines/flow/Flow;
+	public static synthetic fun previewDrafts$default (Lio/ktor/client/HttpClient;Ldev/weft/ktor/PreviewLink;Ldev/weft/core/Limits;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
+}
+
+public final class dev/weft/ktor/PreviewLink {
+	public static final field Companion Ldev/weft/ktor/PreviewLink$Companion;
+	public final fun getHost ()Ljava/lang/String;
+}
+
+public final class dev/weft/ktor/PreviewLink$Companion {
+	public final fun parse (Ljava/lang/String;)Ldev/weft/ktor/PreviewLink;
+}
+
 public final class dev/weft/ktor/WeftAppClient {
 	public fun <init> (Lio/ktor/client/HttpClient;Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function0;)V
 	public synthetic fun <init> (Lio/ktor/client/HttpClient;Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V

@@ -607,6 +607,48 @@ weftDashboard(rollouts, store, saveImage = { name, bytes -> bucket.upload(name, 
 ```
 With `listImages = { bucket.addresses() }` people can also choose from the pictures that are already there. The portal does both by itself.
 
+### Layers, and copying parts
+
+In the builder, **Layers** lists everything on the screen. Click a layer to select it, double-click to name it, and drag it to move it.
+The arrow keys work too.
+
+- **Hide** gives a part a condition that is never true, so it is hidden in the app as well. A condition it already had comes back when you
+  show it again.
+- **Lock** keeps a part from being moved or deleted in the builder, and lets clicks through to what is behind it. Its name and lock are kept
+  in the node's `editor`, which apps skip.
+- **Copy and paste** with the buttons or the usual keys, also into another screen or project of the same portal. The state, computed values,
+  templates, icons and animations the part uses come along. If the screen already has state with the same name, the part uses that.
+
+### See a draft on your phone
+
+Open a screen in the portal, press **On a phone**, and scan the code with the phone's camera. The draft opens in the browser, and each change
+you make shows there about a second later. What you typed on the phone stays. An iPhone needs iOS 18.2 or later.
+
+- **Who can see it:** anyone with the code, without signing in, but only the draft of this one screen. Each link ends after a day, when you
+  press **End all links**, or when the person who made it leaves the project. Viewers cannot make links.
+- **The phone has to reach the portal.** Online, that just works. A portal on your own computer only answers that computer. Give phones in
+  your Wi-Fi the previews, and nothing else of the portal, with a second server:
+
+```kotlin
+val address = "http://${networkAddress()}:8081"
+val portal = Portal(store, "http://localhost:8080", scope, previews = address)
+embeddedServer(Netty, port = 8081, host = "0.0.0.0") { routing { weftPreviews(portal) } }.start(wait = false)
+```
+
+  The demo does this with `PHONES=yes ./gradlew :weft-portal:demo`. Without https, others in the same network could read along, so only do
+  this in a network you trust.
+
+The browser draws Weft's own components. To see a draft with yours, open the link in a build of your own app for your team:
+
+```kotlin
+val link = PreviewLink.parse(text) ?: return // from the code, or weft://preview?link=...
+httpClient.previewDrafts(link, onProblem = { showProblem(it.message) }).collect { document -> show(document) }
+```
+
+**Open in your app** on the phone's page uses `weft://preview`. The sample apps handle it: see `PreviewActivity` for Android, `onOpenURL` in
+`WeftApp.swift` for iOS, and `PreviewScreen` for what both show. Any page can open such a link, so ask before you load it, and leave this out
+of the app you release.
+
 ### Choose icons, pictures and colors
 
 Add an icon, a picture or an avatar in the builder, and a list opens to choose what it shows. The button in front of a field opens it again.

@@ -382,6 +382,8 @@ public fun Route.weftPortal(portal: Portal) {
         call.respondBytes(bytes, type)
     }
 
+    weftPreviews(portal)
+
     // ---- The page ----
     get("/docs/{name}") {
         val bytes = call.parameters["name"]?.takeIf(DOC::matches)?.let { Portal::class.java.getResourceAsStream("/weft-portal/docs/$it.md") }?.use { it.readBytes() } ?: return@get call.respondText("Not found", status = HttpStatusCode.NotFound)

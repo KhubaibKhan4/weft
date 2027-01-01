@@ -123,6 +123,10 @@ Android apps need `compileSdk` 37.1, because of Compose 1.13. The libraries work
   [Choose icons, pictures and colors](docs/guide.md#choose-icons-pictures-and-colors).
 - **Animations to choose from:** the builder has 36 of its own, with a search. They go into the screen as Lottie, so they play offline.
 - **New screen** in the portal offers all templates, with pictures.
+- **Layers in the builder:** everything on the screen as a list, to find, name, hide, lock and move parts. The parts you added last come first.
+- **See a draft on your phone:** press **On a phone** and scan the code. Each change shows about a second later, without signing in or
+  building an app. `previewDrafts` shows the same link in your own app. See [See a draft on your phone](docs/guide.md#see-a-draft-on-your-phone).
+- **Copy and paste in the builder,** also into other screens and projects. The state, icons and animations a part uses come along.
 - **The first steps after signing up** work with all 15 templates: the newer ones follow your words on the phone too.
 - **Pickers for everything else:** pictures, colors, values, emoji and numbers have their own controls in the builder, and lists have a row
   for each item. `listImages` tells the dashboard which pictures there are.
