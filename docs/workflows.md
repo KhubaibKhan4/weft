@@ -16,7 +16,7 @@ Sign in and open **Templates → App starter kits**. Explore a kit and create a 
 In **Flows**, select a node, choose **Add or replace a rule**, choose the trigger and destinations and save the draft. Existing actions require replacement confirmation. Use Undo to restore the earlier draft. The last lane identifies screens with no static path from the selected start. Dynamic routes and external app links are outside that analysis.
 
 - A condition reads a boolean state path such as `eligible`. Authentication reads a host-supplied boolean in `env.params`, defaulting to `signedIn`. The guard applies to this navigation action. Protect every private resource independently on the server.
-- API rules perform GET through the SDK network policy. Leave the response field empty for HTTP success or specify a boolean such as `data.allowed`. Errors use the alternative route.
+- API rules perform a GET or copy a saved data source through the SDK network policy. Leave the response field empty for HTTP success or specify a boolean such as `data.allowed`. Errors use the alternative route.
 - Validation runs the screen's existing input rules. HTTPS deep links use the host URL handler. Register Universal Links or Android App Links in the host for native routing.
 
 ## Connect a Kotlin Multiplatform host
@@ -84,7 +84,7 @@ The portal creates a dedicated Stripe customer for the signed-in account. It que
 The library contains six individually designed kits and 108 variations in 12 collections. Filter by category or search for the sample, app or screen name. An installation uses one project slot. Each kit starts at `home`.
 
 1. In **Flows**, connect the splash screen to `home` using your existing navigation. For an automatic splash transition, have the host open Home when startup finishes. Attach the request to Home so it runs when that screen starts.
-2. Select **home → Add data block → Repeating list**. Use **GET when this screen opens** and enter `/api/home`. Choose **GET on button tap** for a manual request or **Sample data only** for an offline prototype.
+2. Select **home → Add data block → Repeating list**. Use **GET when this screen opens** and enter `/api/home`. Choose **On button tap** for a manual request or **Sample data only** for an offline prototype.
 3. Paste this fictional sample into **Sample JSON**.
 
 ```json
@@ -96,3 +96,19 @@ The library contains six individually designed kits and 108 variations in 12 col
 6. Reopen **Add data block** to edit or remove a saved block. Editing regenerates the selected block, including its children. Other screen content is retained. Undo is available immediately after saving.
 
 Blocks use schema 1 components on column or lazyColumn screens. Each has a separate source and state key such as `dataBlock1`. To reuse its data in another text component, bind `{{dataBlock1.products[0].name}}`. Keep the block while using its bindings. The SDK calls external HTTPS hosts only when allowed by the app's policy. Configure authentication in the app transport for the intended host. Never put secrets or real customer data in a URL or sample. The document ships to clients.
+
+## Configure and test requests
+
+In **Flows → Add data block**, select GET, POST, PUT, PATCH or DELETE. Only GET can run on screen open. Writes require a tap. Data sources automatically retry reads only. Verify the remote state after a timeout before retrying a write.
+
+- Use an HTTPS URL or an app-relative path. Supply public headers as a JSON object of strings, for example `{"X-Region":"west"}`. Write requests accept a JSON body, for example `{"quantity":2}`. Use an API that returns JSON or select **Success confirmation** for empty responses such as HTTP 204.
+- Open **Test in browser** to send a real request to a separate HTTPS origin. For a relative URL, enter the test origin. Use a sandbox with CORS enabled for the portal origin, method and headers. The tester omits cookies, rejects redirects, times out after 15 seconds and accepts responses up to 256 KiB. A CORS error can occur after the server made a change.
+- The tester supports bearer, Basic and API key authentication. Credentials and responses are temporary. **Mapping preview** switches between the last JSON response and the fictional sample. Keep a matching sample for save-time validation. The test sends literal JSON. SDK expressions are evaluated in the app only.
+- For runtime authentication, supply short-lived credentials from the app's transport, for example the KtorTransport headers callback. Restrict that callback to the intended HTTPS origin and disable redirects. Never save private headers, tokens, passwords or real customer data in a document.
+- To navigate after an API call, choose **Add or replace a rule → API response** on a separate button. Select the request and optionally enter a boolean response path. A rule copies the request at save time. Reapply after changes. To branch on data already loaded without calling the endpoint again, use a Boolean condition such as `dataBlock1.ready`.
+
+## Preview and styling
+
+**Build → Layout → Lazy Column** adds a bounded, scrollable list. iOS and Android use different phone frames. Tablet and Desktop show larger layouts where space permits. All four use the shared Compose web renderer. Verify native behavior on a device. Dropdowns use a rounded, filled field and checked selection menu.
+
+**Design system → Theme library** offers eight original themes plus twelve hue families with nine presets each. Select a family, compare light and dark mode and save the desired colors, spacing, corners and type scale.

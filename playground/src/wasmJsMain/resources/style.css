@@ -76,7 +76,7 @@ main:has(#device[data-device=tablet], #device[data-device=desktop]) { grid-templ
 #device[data-device=desktop] { max-width: 1280px; max-height: 860px; border: 1px solid var(--line); border-radius: 12px; }
 #preview { flex: 1; min-height: 0; width: 100%; transition: opacity .13s ease; } #preview.dip { opacity: .1; }
 .phone-top, .desktop-top { display: none; }
-[data-device=phone] .phone-top { position: absolute; inset: 0 0 auto; z-index: 1; height: 44px; display: flex; align-items: center; justify-content: space-between; padding: 4px 26px 0 32px; font-size: 14px; font-weight: 600; pointer-events: none; color: #14181a; } .dark .phone-top { color: #fff !important; }
+:is([data-device=phone],[data-device=android]) .phone-top { position: absolute; inset: 0 0 auto; z-index: 1; height: 44px; display: flex; align-items: center; justify-content: space-between; padding: 4px 26px 0 32px; font-size: 14px; font-weight: 600; pointer-events: none; color: #14181a; } .dark .phone-top { color: #fff !important; }
 .phone-top i { width: 92px; height: 26px; border-radius: 14px; background: #0b0d0e; }
 [data-device=desktop] .desktop-top { flex: none; display: flex; gap: 7px; padding: 10px 13px; background: var(--card); border-bottom: 1px solid var(--line); } .desktop-top i { width: 11px; height: 11px; border-radius: 50%; background: #ff5f57; } .desktop-top i:nth-child(2) { background: #febc2e; } .desktop-top i:nth-child(3) { background: #28c840; }
 #loading { position: absolute; inset: 0; margin: 0; display: grid; place-content: center; padding: 24px; text-align: center; color: var(--soft); }
@@ -177,3 +177,24 @@ dialog h2 { margin: 0 0 6px; font-size: 20px; } dialog pre { margin: 10px 0; pad
 @media (prefers-reduced-motion: no-preference) { #editing { animation: shared-in .25s ease-out; } @keyframes shared-in { from { opacity: 0; transform: translateY(-8px); } } }
 @media (max-width: 640px) { #editing { position: sticky; top: 0; z-index: 6; } }
 .share-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 8px 0; } #form .share-row .hint { margin: 0; font-size: 13px; } .share { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 4px 13px; border: 1px solid var(--shared); background: color-mix(in srgb, var(--shared) 12%, transparent); color: var(--shared); font-weight: 600; font-size: 14px; } .share:hover { background: color-mix(in srgb, var(--shared) 22%, transparent); } .share svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+
+/* Studio canvas and device frames */
+.right .bar { flex-wrap:wrap; background:var(--card); border-bottom:1px solid var(--line); padding-block:10px }
+.right .switch { max-width:100%; flex-wrap:wrap; border-radius:14px }
+.right .switch button { font-weight:600 }
+html:not([data-bare]) #stage { background:radial-gradient(circle,color-mix(in srgb,var(--soft) 24%,transparent) 1px,transparent 1.2px) center/18px 18px; padding-block:20px }
+html:not([data-bare]) #device { box-shadow:0 20px 45px #10233226,0 4px 10px #1023321f }
+#device[data-device=android] { max-width:412px; max-height:892px; border:6px solid #191e21; border-radius:30px; outline:1px solid #6a7579 }
+[data-device=android] .phone-top i { width:12px; height:12px }
+#parts { background:var(--card) }
+#part-list h2 { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.09em; margin:18px 0 8px }
+#part-list > button { border-radius:9px; padding:7px 9px; margin-bottom:3px; border:1px solid transparent }
+#part-list > button:hover { background:var(--tint); border-color:var(--line) }
+#form { background:var(--card) }
+#form .tools { gap:6px; flex-wrap:wrap }
+@media(min-width:1180px) {
+  main:has(#parts:not([hidden])) { grid-template-columns:202px minmax(340px,.9fr) minmax(0,1.1fr) }
+  main:has(#parts:not([hidden])) .left { grid-column:3; grid-row:1; border-left:1px solid var(--line) }
+  main:has(#parts:not([hidden])) .right { grid-column:2; grid-row:1 }
+  main:has(#parts:not([hidden])) #form { max-height:62% }
+}

@@ -17,6 +17,17 @@ class WiringTest {
     private fun errors(text: String) = Linter().lint(Document.decode(text)).filter { it.severity == Severity.Error || it.rule in setOf("unknown-state", "unknown-prop", "unknown-event") }.map { it.message }
     private fun refused(step: String, text: String) = assertFailsWith<Refused> { wire(text, step) }.message.orEmpty()
 
+    @Test fun copySourceIntoNavigationRule() {
+        val doc = """{"schema":1,"id":"home","root":{"type":"button","props":{"text":"Go"}},
+            "sources":{"cart":{"method":"PATCH","url":"/cart","auto":false,"headers":{"X-Region":"west"},"body":{"items":2}}}}"""
+        val rule = """{"do":"tap","at":"root","does":"rule","mode":"api","copySource":"cart","field":"ready","route":"done","fallback":"login"}"""
+        val args = Document.decode(after(doc, rule)).root.on.getValue("click").single().args
+        assertEquals("PATCH", args.s("method"))
+        assertEquals("west", args.getValue("headers").jsonObject.s("X-Region"))
+        assertEquals("2", args.getValue("body").jsonObject.s("items"))
+        assertTrue(refused(rule.replace("cart","missing"),doc).isNotEmpty())
+    }
+
     @Test fun navigationRules() {
         val doc = """{"schema":1,"id":"home","root":{"type":"button","props":{"text":"Go"}}}"""
         for (mode in listOf("auth","condition","api","validation","link")) {

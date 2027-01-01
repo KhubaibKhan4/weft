@@ -334,7 +334,16 @@
     if (!known.has(picked)) picked = f.start;
     const W = 180, H = 66, X = W + 90, Y = H + 34, place = new Map(); lanes.forEach((lane, x) => lane.forEach((id, y) => place.set(id, [24 + x * X, 46 + y * Y])));
     const width = 24 + lanes.length * X, height = 46 + Math.max(...lanes.map((l) => l.length)) * Y, map = make("div", { id: "map", className: "card" }), side = make("aside", { className: "card beside" });
+    const jump = choose([...known.keys()].sort().map(id=>[id,id]),picked);
+    jump.setAttribute("aria-label","Jump to screen");
+    function focusNode(id) {
+      picked = id;
+      redraw();
+      map.querySelector("[aria-pressed=true]")?.scrollIntoView({block:"nearest",inline:"center"});
+    }
+    jump.onchange = ()=>focusNode(jump.value);
     const redraw = () => {
+      jump.value = picked;
       const arrow = (id, name) => draw("marker", { id, class: name, viewBox: "0 0 8 8", refX: 7, refY: 4, markerWidth: 7, markerHeight: 7, orient: "auto" }, draw("path", { d: "M0 0L8 4L0 8z" }));
       const lines = [...new Set(f.links.map((l) => JSON.stringify([l.from, l.to])))].map((k) => JSON.parse(k)).filter(([a, b]) => a !== b).sort((a) => (a.includes(picked) ? 1 : -1)).map(([a, b]) => {
         const [x1, y1] = place.get(a), [x2, y2] = place.get(b), on = a === picked || b === picked, onward = x2 > x1;
@@ -354,7 +363,7 @@
       // A box of the full size, so the last screens can be scrolled to.
       const size = make("div"); size.style.width = width + "px"; size.style.height = height + "px"; map.append(size);
       const out = f.links.filter((l) => l.from === picked), into = [...new Set(f.links.filter((l) => l.to === picked && l.from !== picked).map((l) => l.from))];
-      const s = known.get(picked), step = (from, id, there = true) => make(there ? "button" : "div", { className: "step" + (there ? "" : " bad"), ...(there ? { type: "button", onclick: () => { picked = id; redraw(); } } : {}) }, icon(there ? "screens" : "problems"), make("span", {}, make("b", { textContent: id }), make("span", { className: "soft", textContent: there ? from : `${from} · does not exist` })), there && icon("next"));
+      const s = known.get(picked), step = (from, id, there = true) => make(there ? "button" : "div", { className: "step" + (there ? "" : " bad"), ...(there ? { type: "button", onclick: () => focusNode(id) } : {}) }, icon(there ? "screens" : "problems"), make("span", {}, make("b", { textContent: id }), make("span", { className: "soft", textContent: there ? from : `${from} · does not exist` })), there && icon("next"));
       side.replaceChildren(make("div", { className: "about-screen" }, make("span", { className: "tile" }, icon("screens")), make("div", {}, make("h2", { textContent: picked }), make("span", { className: "soft", textContent: s.released ? `${s.opened.toLocaleString("en")} opened in 7 days` : "Not released yet" }))),
         make("div", { className: "row acts" }, make("a", { className: "side-cta", href: `#/apps/${at(app.id)}/screens/${at(picked)}`, textContent: may("Editor") ? "Edit this screen" : "Look at this screen" }), may("Editor") && button("Connect a button", () => connect(picked, f.screens.map((s) => s.id)), "primary")),
         may("Editor") && button("Add data block", () => dataBlock(picked)),
@@ -363,7 +372,13 @@
         make("h3", { textContent: "Reached from" }), into.length ? make("div", { className: "steps-list" }, into.map((id) => step("Opens this screen", id))) : text(picked === f.start ? "The app starts here." : "No screen leads here.", picked === f.start ? "soft" : "bad"));
     };
     const total = new Set(missing).size + lost.filter((id) => known.has(id)).length;
-    show(make("div", { className: "wide" }, head("Flows", `How people get from screen to screen. ${may("Editor") ? "Drag the dot beside a screen to another one to connect them. " : ""}Drafts count too, and “opened” is from the last 7 days.${total ? ` ${count(total, "screen needs", "screens need")} a look.` : ""}`, aiFlow()), make("div", { className: "flow" }, map, side))); redraw();
+    const tools = make("div",{className:"flow-tools"},
+      make("strong",{},count(known.size,"screen")+" · "+count(f.links.length,"connection")),
+      jump,button("Start screen",()=>focusNode(f.start)),
+      lost.some(id=>known.has(id)) && button("Find unreachable",()=>focusNode(lost.find(id=>known.has(id)))),
+      total>0 && text(count(total,"screen needs","screens need")+" attention","bad"));
+    show(make("div",{className:"wide"},head("Flows","Select a screen to edit its API and navigation. Drag a connector to link screens.",aiFlow()),
+      tools,make("div",{className:"flow"},map,side))); redraw();
   }
   /** What can open another screen on [id], with the text it was read from. */
   async function doors(id) {
@@ -391,8 +406,8 @@
     const existing = children.filter(n=>/^dataBlock[0-9]+$/.test(n.id) && Object.hasOwn(blocks,n.id));
     const pick = choose([["","New block"],...existing.map(n=>[n.id,n.id+" · "+blocks[n.id].kind])]);
     const kind = choose([["stat","Metric tile"],["row","Directory row"],["story","Headline card"],
-      ["chat","Message preview"],["quote","Quote card"],["list","Repeating list"]]);
-    const mode = choose([["auto","GET when this screen opens"],["manual","GET on button tap"],["sample","Sample data only"]]);
+      ["chat","Message preview"],["quote","Quote card"],["list","Repeating list"],["receipt","Success confirmation (no body)"]]);
+    const mode = choose([["auto","GET when this screen opens"],["manual","On button tap"],["sample","Sample data only"]]);
     const url = input({placeholder:"/api/home",maxLength:2048});
     const path = input({placeholder:"data.products",maxLength:128});
     const title = input({required:true,maxLength:128}), value = input({required:true,maxLength:128});
@@ -408,13 +423,106 @@
       await save("Removed data block",updated);
       $("dialog").close();
     });
+    const method = choose(["GET","POST","PUT","PATCH","DELETE"].map(v=>[v,v]));
+    const headers = make("textarea",{rows:2,placeholder:'{"Accept":"application/json"}',maxLength:4096});
+    const body = make("textarea",{rows:4,placeholder:'{"name":"Canvas"}',maxLength:16000});
+    const auth = choose([["none","No test credentials"],["bearer","Bearer token"],["basic","Basic"],["key","API key"]]);
+    const user = input({placeholder:"Username"}), keyName = input({value:"X-API-Key"});
+    const secret = input({type:"password",autocomplete:"new-password"});
+    const baseUrl = input({placeholder:"https://sandbox.example.com"});
+    const result = make("pre",{className:"api-response",role:"status",hidden:true});
+    const pairs = (...items)=>make("div",{className:"api-pair"},...items);
+    const authFields = make("div",{className:"api-pair"});
+    function authChanged() {
+      secret.value = "";
+      authFields.replaceChildren();
+      if (auth.value==="basic") authFields.append(field("Username",user));
+      if (auth.value==="key") authFields.append(field("API key header",keyName));
+      if (auth.value!=="none") authFields.append(field(auth.value==="basic"?"Password":"Test credential",secret));
+    }
+    auth.onchange = authChanged;
+    function requestSpec() {
+      const endpoint = url.value.trim();
+      if (!/^(?:\/(?!\/)|https:\/\/[^/])/i.test(endpoint) || /[\\{}#\s]/.test(endpoint))
+        throw Error("Use HTTPS or a path such as /api/home.");
+      const parsed = new URL(endpoint,location.origin);
+      if (parsed.username || parsed.password) throw Error("Remove credentials from the URL.");
+      const h = JSON.parse(headers.value.trim() || "{}");
+      if (!h || Array.isArray(h) || typeof h!=="object") throw Error("Provide a JSON object of public headers.");
+      for (const [k,v] of Object.entries(h)) {
+        if (!/^[a-z][a-z0-9-]*$/i.test(k) || typeof v!=="string" || /[\r\n]/.test(v)) throw Error("Invalid header name or value.");
+        if (/auth|cookie|token|secret|key|^host$|^origin$|^content-length$|^sec-|^proxy-/i.test(k))
+          throw Error("Keep private headers in the SDK transport and test credentials section.");
+      }
+      const spec = {url:endpoint,method:method.value,headers:h,auto:method.value==="GET" && mode.value==="auto"};
+      if (method.value!=="GET" && body.value.trim()) {
+        spec.body = JSON.parse(body.value);
+        if (spec.body===null) throw Error("Use a JSON object, array or value, or leave the body blank.");
+      }
+      return spec;
+    }
+    let worker, tested;
+    const view = choose([["sample","Sample JSON"],["test","Last test response"]]);
+    view.setAttribute("aria-label","Mapping preview");
+    view.options[1].disabled = true;
+    view.onchange = ()=>refresh();
+    const test = button("Test request",async()=>{
+      result.hidden = false;
+      result.textContent = "";
+      try {
+        const spec = requestSpec();
+        const target = new URL(spec.url,spec.url.startsWith("/") ? baseUrl.value.trim() : undefined);
+        if (target.protocol!=="https:" || target.origin===location.origin || target.username || target.password)
+          throw Error("Use a separate HTTPS test origin.");
+        const h = new Headers(spec.headers);
+        if (spec.body!==undefined && !h.has("Content-Type")) h.set("Content-Type","application/json");
+        if (auth.value!=="none" && !secret.value) throw Error("Enter a test credential.");
+        if (auth.value==="bearer") h.set("Authorization","Bearer "+secret.value);
+        if (auth.value==="basic") h.set("Authorization","Basic "+btoa(String.fromCharCode(...new TextEncoder().encode(user.value+":"+secret.value))));
+        if (auth.value==="key") h.set(keyName.value,secret.value);
+        if ((spec.method!=="GET" || auth.value!=="none") &&
+          !confirm("Send "+spec.method+" to "+target.href+"? This is a real request and may change remote data.")) return;
+        result.textContent = "Sending…";
+        tested = undefined;
+        view.value = "sample";
+        view.options[1].disabled = true;
+        pick.disabled = true;
+        result.scrollIntoView({block:"nearest"});
+        const response = await new Promise((resolve,reject)=>{
+          worker = new Worker("request-worker.js");
+          worker.onmessage = e=>resolve(e.data);
+          worker.onerror = ()=>reject(Error("Could not start API tester."));
+          worker.postMessage({url:target.href,method:spec.method,headers:Object.fromEntries(h),body:JSON.stringify(spec.body)});
+        });
+        if (response.error) throw Error(response.error);
+        let rendered = response.text || "No response body";
+        try {
+          const json = JSON.parse(response.text);
+          rendered = JSON.stringify(json,null,2);
+          tested = json;
+          view.options[1].disabled = false;
+          view.value = "test";
+          mapped(json);
+        } catch(e) { if (response.text) preview.textContent = e.message; }
+        result.textContent = "HTTP "+response.status+" · "+response.ms+" ms\n"+rendered;
+      } catch(e) { result.textContent = e.message; }
+      finally {
+        pick.disabled = false;
+        worker?.terminate();
+        worker = null;
+        result.scrollIntoView({block:"nearest"});
+      }
+    });
+    const tester = make("details",{className:"api-test"},make("summary",{},"Test in browser"),
+      text("Sends real requests. Use an HTTPS sandbox that allows CORS. Test credentials and responses stay out of the draft.","soft"),
+      pairs(field("Test origin for relative paths",baseUrl),field("Test authentication",auth)),authFields,test,result);
     const parts = key=>{
       if (!key) return [];
       if (!/^[a-zA-Z_][a-zA-Z_0-9]*(\.[a-zA-Z_][a-zA-Z_0-9]*)*$/.test(key)) throw Error("Use field names separated by dots.");
       return key.split(".");
     };
-    function mapped() {
-      const data = JSON.parse(sample.value);
+    function mapped(data = JSON.parse(sample.value)) {
+      if (kind.value==="receipt") { preview.textContent = "Success confirmation"; return data; }
       const get = (obj,key)=>parts(key).reduce((v,k)=>v && Object.hasOwn(v,k) ? v[k] : undefined,obj);
       const collection = get(data,path.value);
       const rows = kind.value==="list" ? collection : [collection];
@@ -430,13 +538,29 @@
     function refresh() {
       url.disabled = mode.value==="sample";
       url.required = !url.disabled;
-      try { mapped(); } catch(e) { preview.textContent = e.message; }
+      mode.options[0].disabled = method.value!=="GET";
+      if (mode.options[0].disabled && mode.value==="auto") mode.value="manual";
+      body.disabled = method.value==="GET" || url.disabled;
+      headers.disabled = test.disabled = url.disabled;
+      title.required = value.required = kind.value!=="receipt";
+      try { mapped(view.value==="test" ? tested : undefined); } catch(e) { preview.textContent = e.message; }
     }
     function reset() {
       const cfg = blocks[pick.value];
       kind.value = cfg?.kind ?? "stat";
       mode.value = cfg?.mode ?? "auto";
-      url.value = doc.sources?.[pick.value]?.url ?? "";
+      const source = doc.sources?.[pick.value];
+      url.value = source?.url ?? "";
+      method.value = source?.method ?? "GET";
+      headers.value = JSON.stringify(source?.headers ?? {},null,2);
+      body.value = source?.body===undefined ? "" : JSON.stringify(source.body,null,2);
+      auth.value = "none";
+      authChanged();
+      tested = undefined;
+      view.value = "sample";
+      view.options[1].disabled = true;
+      result.hidden = true;
+      result.textContent = "";
       path.value = cfg?.path ?? "";
       title.value = cfg?.title ?? "name";
       value.value = cfg?.value ?? "value";
@@ -444,6 +568,7 @@
       remove.hidden = !pick.value;
       refresh();
     }
+    method.onchange = refresh;
     pick.onchange = reset;
     for (const control of [mode,path,title,value,sample]) control.oninput = refresh;
     kind.onchange = ()=>{
@@ -461,14 +586,10 @@
       await rewire(id,{now,source:original,text:JSON.stringify(updated,null,2)},null,message+" on "+id);
     }
     dialog("Data block · "+id,"Save draft",async()=>{
+      if (worker) throw Error("Wait for the test to finish before saving.");
+      view.value = "sample";
       const data = mapped(), live = !url.disabled;
-      const endpoint = url.value.trim();
-      if (live) {
-        if (!/^(?:\/(?!\/)|https:\/\/[^/])/i.test(endpoint) || /[\\{}#\s]/.test(endpoint))
-          throw Error("Use an HTTPS endpoint or a path such as /api/home.");
-        const parsed = new URL(endpoint,location.origin);
-        if (parsed.username || parsed.password) throw Error("Keep credentials in the app transport.");
-      }
+      const request = live ? requestSpec() : null;
       let index = 1;
       while (original.includes('"dataBlock'+index+'"')) index++;
       const key = pick.value || "dataBlock"+index;
@@ -478,6 +599,7 @@
       const label = (text,style)=>({type:"text",props:{text,style}});
       const row = {type:"listItem",props:{title:a,subtitle:b}};
       const content = {
+        receipt:[label("Request completed","titleMedium")],
         stat:[{type:"stat",props:{label:a,value:b}}],
         row:[row],story:[label(a,"headlineSmall"),label(b,"bodyLarge")],
         chat:[{type:"chatBubble",props:{name:a,text:b,mine:false}}],
@@ -487,11 +609,11 @@
       const status = "source."+key;
       const updated = JSON.parse(original);
       if (live) {
-        (updated.sources ??= {})[key] = {url:endpoint,auto:mode.value==="auto"};
-        for (const node of content) node.if = status+".loaded";
+        (updated.sources ??= {})[key] = request;
+        for (const node of content) node.if = status+".loaded && !"+status+".loading && "+status+".error == null";
         content.push({...label("Loading…","bodyMedium"),if:status+".loading"},
           {...label("Could not load data. Try again.","bodyMedium"),if:status+".error != null"},
-          {type:"button",if:"!"+status+".loading",props:{text:"Load data"},on:{click:[{do:"load",args:{source:key}}]}});
+          {type:"button",if:"!"+status+".loading",props:{text:request.method==="GET" ? "Load data" : request.method==="DELETE" ? "Delete" : "Submit"},on:{click:[{do:"load",args:{source:key}}]}});
       } else delete updated.sources?.[key];
       (updated.state ??= {})[key] = data;
       const config = {kind:kind.value,mode:mode.value,path:path.value,title:title.value,value:value.value};
@@ -502,11 +624,21 @@
       else nodes.unshift(card);
       await save("Saved "+key,updated);
     },existing.length ? field("Edit block",pick) : null,
-      field("Component",kind),field("Load data",mode),field("Endpoint",url,"Use your SDK transport for authentication. Allow external hosts in the app."),
+      pairs(field("Component",kind),field("Load data",mode)),
+      pairs(field("Method",method),field("Endpoint",url)),
+      pairs(field("Public headers · JSON",headers),field("Request body · JSON",body)),
+      text("The app receives the saved URL, headers and body. Keep all secrets in the SDK transport. Writes run on tap only.","soft"),
+      tester,
       field("Sample JSON",sample,"Use fictional data only. Samples are stored in the document. Preview uses this sample."),
       field("Object or array path",path,"Leave blank for the response root."),
       make("div",{className:"row"},field("Title field",title),field("Value field",value)),
-      preview,remove);
+      field("Mapping preview",view),preview,remove);
+    $("dialog").className = "api-dialog";
+    $("dialog").addEventListener("close",()=>{
+      worker?.terminate();
+      tested = undefined;
+      secret.value = user.value = result.textContent = preview.textContent = "";
+    },{once:true});
     reset();
   }
   /** Configure the action that opens another screen. */
@@ -518,13 +650,17 @@
     const mode = choose([["condition","Boolean condition"],["auth","Authentication guard"],["api","API response"],["validation","Form validation"],["link","HTTPS deep link"]]);
     const path = input({maxLength:128}), url = input({maxLength:2048});
     const options = ids.map(n => [n,n]), yes = choose(options, ids.find(n => n !== id)), no = choose(options,id);
+    const sources = Object.entries(JSON.parse(source.source).sources ?? {});
+    const copy = choose([["","New GET request"],...sources.map(([id,s])=>[id,id+" · "+(s.method || "GET")+" "+s.url])]);
+    const requestField = field("Request",copy,"Copies the request into this rule. Reapply the rule after changing the source.");
     const by = field("Boolean field",path), address = field("Address",url), pass = field("On success",yes), fail = field("Otherwise",no);
     const help = text("", "soft");
     function update() {
       const m = mode.value;
       by.hidden = !["condition","auth","api"].includes(m);
       path.required = m === "condition" || m === "auth";
-      address.hidden = !["link","api"].includes(m); url.required = !address.hidden;
+      requestField.hidden = m!=="api" || !sources.length;
+      address.hidden = m!=="link" && (m!=="api" || !!copy.value); url.required = !address.hidden;
       pass.hidden = fail.hidden = m === "link";
       path.value = m === "auth" ? "signedIn" : "";
       path.placeholder = m === "api" ? "Optional, e.g. data.eligible" : "e.g. eligible";
@@ -532,18 +668,20 @@
       help.textContent = {
         condition:"Read a boolean from screen state. Only true follows the success route.",
         auth:"Read a host-supplied boolean from env.params. Enforce authorization on the server.",
-        api:"GET a permitted endpoint. Optionally check a boolean field on the response. Failures take the other route.",
+        api:"Use a button for writes. Check a response field or branch on HTTP success. Failures take the other route.",
         validation:"Run the screen’s validation rules before navigating.",
         link:"Open a verified HTTPS app link through the device’s URL handler."
       }[m];
     }
-    mode.onchange = update; update();
+    mode.onchange = update;
+    copy.onchange = ()=>{ address.hidden = !!copy.value; url.required = !copy.value; };
+    update();
     dialog("Navigation rule","Save rule", async () => {
       const action = source.all.find(b => b.at === trigger.value);
       if (action.does !== "nothing" && !window.confirm("Replace the existing action on " + action.text + "?")) return;
       await rewire(id,source,{do:"tap",does:"rule",at:trigger.value,mode:mode.value,route:yes.value,fallback:no.value,
-        field:by.hidden ? "" : path.value.trim(),url:url.value.trim()}, "Navigation updated on " + id);
-    },field("Trigger",trigger),field("Rule",mode),help,by,address,pass,fail);
+        field:by.hidden ? "" : path.value.trim(),url:url.value.trim(),copySource:copy.value}, "Navigation updated on " + id);
+    },field("Trigger",trigger),field("Rule",mode),help,requestField,by,address,pass,fail);
   }
   async function connect(id, all, target) {
     const it = await doors(id), { free } = it;
@@ -607,6 +745,10 @@
       const title = e("mini-line", null, "onSurface", "Good morning", { size: 22 }), chip = e("mini-chip", "tertiaryContainer", "onTertiaryContainer", "New", { r: r.small }), wrong = e("mini-line", null, "error", "This field needs an answer", { size: 12 });
       const body = make("div", { className: "mini-body" }, title, chip, cardy, field1, wrong, row); body.style.gap = px(g.medium, 12); body.style.padding = px((g.medium ?? 12) + 4); screen.style.background = c.surface; screen.append(body, bar); screen.setAttribute("aria-hidden", "true"); return screen;
     };
+    const families = [...new Set(designs.ready.map(r=>r.family))];
+    const family = choose(families.map(v=>[v,v]),designs.ready.find(r=>r.theme.light.primary===t().light.primary)?.family);
+    family.setAttribute("aria-label","Design family");
+    family.onchange = ()=>draw1();
     const draw1 = () => {
       const c = t()[side()], tab = (label, on) => { const b = make("button", { type: "button", textContent: label, onclick: () => { night = on; draw1(); } }); b.setAttribute("aria-pressed", night === on); return b; };
       stage.replaceChildren(make("div", { className: "row pick" }, tab("Light", false), tab("Dark", true)), sample(), make("h3", { textContent: "Easy to read?" }), make("ul", { className: "plain checks" }, designs.PAIRS.filter(([a, b]) => c[a] && c[b]).map(([a, b, what]) => { const n = designs.contrast(c[a], c[b]), ok = n >= 4.5; return make("li", {}, make("span", { textContent: what }), make("span", { className: ok ? "good" : "bad", textContent: `${n.toFixed(1)} : 1${ok ? "" : ", needs 4.5"}` })); })));
@@ -616,7 +758,7 @@
       const wall = make("input", { type: "checkbox", checked: t().dynamic === true, disabled: !edit }); wall.onchange = () => set({ ...d, theme: { ...t(), dynamic: wall.checked || undefined } });
       const name = input({ value: d.name, maxLength: 60, placeholder: `${app.name} design`, disabled: !edit }); name.oninput = () => { d.name = name.value; dirty = true; };
       const known = new Set(Object.keys(designs.ready[0].theme.light)), roles = Object.entries(c).filter(([k]) => known.has(k)), own = Object.entries(c).filter(([k]) => !known.has(k));
-      work.replaceChildren(part("Start from", "One main color makes all the others, for light and dark.", make("div", { className: "ready" }, designs.ready.map((r) => { const b = make("button", { type: "button", disabled: !edit, onclick: () => set({ name: d.name || r.name, theme: { ...structuredClone(r.theme), dynamic: t().dynamic } }) }, make("span", { className: "dots" }, ["primary", "secondaryContainer", "tertiary"].map((k) => { const i = make("i"); i.style.background = r.theme.light[k]; return i; })), r.name); b.setAttribute("aria-pressed", r.theme.light.primary === t().light.primary); return b; })), make("div", { className: "row" }, make("label", { className: "seed" }, seed, "Your own color"), edit && make("button", { type: "button", textContent: "From Figma or a file", onclick: bring }), make("button", { type: "button", textContent: "Save as file", onclick: keep })), note),
+      work.replaceChildren(part("Theme library", designs.ready.length+" presets with light and dark colors, typography scale, spacing and corners.", field("Design family",family), make("div", { className: "ready" }, designs.ready.filter(r=>r.family===family.value).map((r) => { const b = make("button", { type: "button", disabled: !edit, onclick: () => set({ name: d.name || r.name, theme: { ...structuredClone(r.theme), dynamic: t().dynamic } }) }, make("span", { className: "dots" }, ["primary", "secondaryContainer", "tertiary"].map((k) => { const i = make("i"); i.style.background = r.theme.light[k]; return i; })), r.name); b.setAttribute("aria-pressed", r.theme.light.primary === t().light.primary); return b; })), make("div", { className: "row" }, make("label", { className: "seed" }, seed, "Your own color"), edit && make("button", { type: "button", textContent: "From Figma or a file", onclick: bring }), make("button", { type: "button", textContent: "Save as file", onclick: keep })), note),
         part("Shape and size", "Corners, space between parts, and text.", range("Corners", t().radius?.medium ?? 12, 0, 40, 1, (n) => set({ ...d, theme: { ...t(), radius: { ...t().radius, ...designs.corners(n) } } })), range("Space", t().spacing?.medium ?? 12, 4, 32, 1, (n) => set({ ...d, theme: { ...t(), spacing: { ...t().spacing, ...designs.gaps(n) } } })), range("Text size", t().fontScale ?? 1, 0.8, 1.5, 0.05, (n) => set({ ...d, theme: { ...t(), fontScale: n } })), make("label", { className: "tick" }, wall, "Use the colors of the phone's wallpaper on Android 12 and later")),
         part(`Colors, ${side()}`, "Change any of them by hand.", make("div", { className: "swatches" }, roles.map(swatch)), own.length > 0 && make("h3", { textContent: "Your own names" }), own.length > 0 && make("div", { className: "swatches" }, own.map(swatch))),
         edit && make("div", { className: "row saves" }, make("button", { type: "button", className: "primary", textContent: "Save", onclick: run(async () => { await save(); said.textContent = "Saved"; }) }), make("button", { type: "button", textContent: "Use it in your screens", onclick: run(apply) }), said), part("Name", "", field("Name of this design system", name)));

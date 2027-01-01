@@ -15,3 +15,7 @@ test("reads what the plugin for Figma makes, and screens", () => {
   const whole = D.complete(theme); assert.equal(whole.light.primary, "#0B6E4F"); assert.ok(whole.dark.surface); assert.ok(D.contrast(whole.light.primary, whole.light.onPrimary) >= 4.5);
   assert.throws(() => D.read("{"), /JSON/); assert.throws(() => D.read("{}"), /no colors/); assert.throws(() => D.read("[]"), /no design system/); assert.doesNotThrow(() => { try { D.read(JSON.stringify({ a: { $value: "{b}" }, b: { $value: "{a}" } })); } catch (e) { assert.match(e.message, /no colors/); } }, "aliases in a circle end");
 });
+
+test("at least 100 distinct preset themes", () => {
+  assert.ok(new Set(D.ready.map(r=>JSON.stringify(r.theme))).size>=100);
+});

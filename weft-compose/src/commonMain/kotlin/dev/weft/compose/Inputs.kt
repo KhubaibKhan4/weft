@@ -165,18 +165,24 @@ internal val inputRenderers: Map<String, Renderer> = renderers {
         }
         ExposedDropdownMenuBox(open && enabled, { if (enabled) { open = it; query = "" } }, modifier) {
             val current = all.firstOrNull { it.value == value }
-            OutlinedTextField(
+            TextField(
                 if (searchable && open) query else current?.label.orEmpty(),
                 { query = it; open = true },
                 Modifier.menuAnchor(if (searchable) ExposedDropdownMenuAnchorType.PrimaryEditable else ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled).fillMaxWidth(),
                 readOnly = !searchable, enabled = enabled, singleLine = true,
-                shape = MaterialTheme.shapes.medium,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                colors = TextFieldDefaults.colors(
+                    focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+                    disabledIndicatorColor = Color.Transparent,
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                ),
                 label = props.textOrNull("label")?.let { { Text(it) } },
                 placeholder = props.textOrNull("placeholder")?.let { { Text(it) } },
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(open) },
+                trailingIcon = { Text(if (open) "⌃" else "⌄", fontSize = 20.sp, color = MaterialTheme.colorScheme.primary) },
                 isError = problem != null, supportingText = problem?.let { { ErrorText(it) } },
             )
-            ExposedDropdownMenu(open && enabled, { open = false }, modifier = Modifier.heightIn(max = 320.dp)) {
+            ExposedDropdownMenu(open && enabled, { open = false }, modifier = Modifier.heightIn(max = 320.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)) {
                 if (matching.isEmpty()) DropdownMenuItem({ Text(props.textOrNull("emptyText") ?: "No matches") }, {}, enabled = false)
                 matching.forEach { c ->
                     val selected = c.value == value

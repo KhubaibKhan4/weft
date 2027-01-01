@@ -184,6 +184,25 @@ class SessionTest {
         s.bind("f.email", "a@b.co"); assertFalse("f.email" in s.state.value.errors)
         s["f.p2"] = "abcdefgh"; s["rows[0].q"] = 1; assertTrue(s.validate("f")); assertFalse(s.validate())
     }
+    @Test fun portalWritesAreManualAndNeverAutoRetried() = runTest {
+        for (verb in listOf("POST", "PUT", "PATCH", "DELETE")) {
+            val transport = FakeTransport { HttpResponse(503, "unavailable") }
+            val page = doc(""""sources":{"write":{"method":"$verb","url":"/cart","auto":false,
+                "headers":{"X-Region":"west"},"body":{"item":"ink"}}}""")
+            val s = session(page, WeftConfig(baseUrl = "https://api.test", transport = transport))
+            assertTrue(transport.sent.isEmpty())
+            s.loadNow("write")
+            val request = transport.sent.single()
+            assertEquals(verb, request.method)
+            assertEquals("west", request.headers["X-Region"])
+            assertEquals("""{"item":"ink"}""", request.body)
+            assertNotNull(s.evaluate("source.write.error"))
+            transport.handler = { HttpResponse(200, """{"result":{"status":"done"}}""") }
+            s.loadNow("write")
+            assertEquals("done", s["write.result.status"])
+            assertTrue(s.check("source.write.loaded && !source.write.loading && source.write.error == null"))
+        }
+    }
     @Test fun portalListOnOpenAndReload() = runTest {
         val transport = FakeTransport { HttpResponse(200, """{"products":[{"name":"Canvas","value":"48"},{"name":"Ink","value":"12"}]}""") }
         val page = Document.decode("""{"schema":1,"id":"home","sources":{"dataBlock1":{"url":"/api/home","auto":true}},

@@ -77,6 +77,52 @@ const assert = require("node:assert/strict");
     assert.equal(await form.getByLabel("Endpoint").inputValue(),"/api/home");
     await form.getByText("Remove block").click();
     await page.getByText("Removed data block on home").waitFor();
+    await page.getByText("Add data block",{exact:true}).click();
+    const sent = [];
+    await page.context().route("https://sandbox.test/**",async route=>{
+      const req = route.request();
+      if (req.method()!=="OPTIONS") sent.push([req.method(),req.headers().authorization,req.postData()]);
+      await route.fulfill({status:200,contentType:"application/json",headers:{
+        "access-control-allow-origin":"*", "access-control-allow-methods":"GET, PUT, POST, PATCH, DELETE",
+        "access-control-allow-headers":"authorization,content-type,x-region"
+      },body:'{"name":"Mapped result","value":17}'});
+    });
+    await form.getByLabel("Endpoint").fill("https://sandbox.test/cart");
+    await form.getByLabel("Public headers").fill('{"X-Region":"west"}');
+    await form.locator("summary").click();
+    await form.getByLabel("Test authentication").selectOption("bearer");
+    await form.getByLabel("Test credential",{exact:true}).fill("test-only");
+    for (const method of ["GET","POST","PUT","DELETE","PATCH"]) {
+      await form.getByLabel("Method").selectOption(method);
+      if (method!=="GET") await form.getByLabel("Request body").fill('{"item":"ink"}');
+      await form.getByText("Test request",{exact:true}).click();
+      await form.locator(".api-response").filter({hasText:"HTTP 200"}).waitFor();
+      assert.deepEqual(sent.at(-1),[method,"Bearer test-only",method==="GET" ? null : '{"item":"ink"}']);
+      await form.locator(".binding-preview strong").filter({hasText:"Mapped result"}).waitFor();
+    }
+    const saveWrite = page.waitForResponse(r=>r.url().endsWith("/draft") && r.request().method()==="PUT");
+    await page.click("#dialog-yes");
+    const write = await saveWrite;
+    assert.ok(write.ok());
+    const savedText = write.request().postDataJSON().text;
+    assert.ok(!savedText.includes("test-only") && !savedText.includes("Mapped result"));
+    const source = JSON.parse(savedText).sources.dataBlock1;
+    assert.equal(source.auto,false);
+    assert.equal(source.method,"PATCH");
+    assert.equal(source.headers["X-Region"],"west");
+    assert.equal(source.body.item,"ink");
+    await page.getByText("Saved dataBlock1 on home").waitFor();
+    await page.getByText("Add or replace a rule").click();
+    const selects = form.locator("select");
+    await selects.nth(1).selectOption("api");
+    await selects.nth(2).selectOption("dataBlock1");
+    await form.getByLabel("Boolean field").fill("result.ready");
+    const navigation = page.waitForResponse(r=>r.url().endsWith("/draft") && r.request().method()==="PUT");
+    await page.click("#dialog-yes");
+    const nav = await navigation;
+    assert.ok(nav.ok());
+    const actions = JSON.parse(nav.request().postDataJSON().text).root.children;
+    assert.ok(JSON.stringify(actions).includes('"method":"PATCH"'));
     assert.deepEqual(errors,[]);
     console.log("Flow guard and undo passed");
   } finally {await browser.close();}
