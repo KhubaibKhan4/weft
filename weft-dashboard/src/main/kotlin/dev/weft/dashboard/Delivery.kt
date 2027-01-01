@@ -57,6 +57,8 @@ internal class Delivery {
                 if (target !in listOf("Android", "iOS") || key != "update.$target" ||
                     (item.long("latest") ?: -1L) !in 1..Int.MAX_VALUE.toLong() || (item.long("minimum") ?: -1L) !in 0..item.long("latest")!!)
                     refuse(400, "Check the update platform and build numbers.")
+                if (item.str("title").length > 80 || item.str("button").length > 32)
+                    refuse(400, "Use up to 80 characters for the title and 32 for the button.")
                 val uri = runCatching { java.net.URI(item.str("url")) }.getOrNull()
                 if (uri?.scheme != "https" || uri.rawUserInfo != null || uri.host != (if (target == "Android") "play.google.com" else "apps.apple.com"))
                     refuse(400, "Use an HTTPS URL from the platform's official store.")
@@ -114,6 +116,7 @@ internal class Delivery {
                 putJsonObject("update") {
                     put("required", build < it.long("minimum")!!); put("latest", it.long("latest"))
                     put("message", it.str("value")); put("url", it.str("url"))
+                    for (field in listOf("title", "button")) if (it.str(field).isNotBlank()) put(field, it.str(field))
                 }
             }
         }

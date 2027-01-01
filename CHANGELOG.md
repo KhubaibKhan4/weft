@@ -12,6 +12,8 @@ Android apps need `compileSdk` 37.1, because of Compose 1.13. The libraries work
   frames, theme controls and a live demo of a server update.
 - **Builder:** press **Build** in the playground to drag components onto the screen, click a part to change or move it, and undo.
   **Copy as Kotlin** gives you the code. `Document.toKotlin()` does the same for any document.
+- **Portal pages:** folders and tags for screens, custom analytics intervals, a live event list with a checker, custom team roles,
+  tokens that expire, environment labels and pretend purchases. `reportWithFrames` adds function names to a crash report.
 - **Hot reload:** save a screen, and the running app shows it and keeps what you typed. See
   [Edit screens while the app runs](docs/guide.md#edit-screens-while-the-app-runs).
 - **Rollouts:** show a new screen to a share of your users, with rollback by hand or when too many report a problem. See

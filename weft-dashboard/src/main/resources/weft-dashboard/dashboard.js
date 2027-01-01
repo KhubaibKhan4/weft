@@ -86,7 +86,7 @@
   }
   $("query").oninput = $("order").onchange = drawList;
   $("reset-list").onclick = () => {
-    setCollection(""); selected = "All screens"; $("query").value = ""; $("order").value = "name";
+    $("folder").value = ""; setCollection(""); selected = "All screens"; $("query").value = ""; $("order").value = "name";
     drawList(); $("query").focus();
   };
 
@@ -110,12 +110,28 @@
     drawList();
   }
 
+  $("folder").onchange = drawList;
+  function organize(id) {
+    const current = prefs.labels[id];
+    const folder = make("input", { maxLength: 48, value: current?.folder || "" });
+    const tags = make("input", { maxLength: 180, value: current?.tags.join(", ") || "" });
+    openDialog("Organize " + id, "Save", async () => {
+      const names = [...new Set(tags.value.split(",").map(t => t.trim()).filter(Boolean))];
+      prefs.labels[id] = { folder: folder.value.trim(), tags: names };
+      remember(); drawList();
+    }, line("Folder", folder, "Leave blank to remove from a folder."),
+      line("Tags", tags, "Separate with commas. Folders and tags are private to this browser."));
+  }
   function drawList() {
+    const folder = $("folder"), previous = folder.value;
+    const names = new Set(inventory.map(s => prefs.labels[s.id]?.folder).filter(Boolean));
+    folder.replaceChildren(new Option("All folders", ""), ...[...names].sort().map(n => new Option(n,n)));
+    if (names.has(previous)) folder.value = previous;
     let i = 0;
     for (const label of filters.keys()) $("metrics").children[i++].setAttribute("aria-pressed", label === selected);
     const query = $("query").value.trim().toLowerCase();
     const sort = collection === "recent" ? (a, b) => prefs.recent.indexOf(a.id) - prefs.recent.indexOf(b.id) : sorts[$("order").value];
-    const subset = inventory.filter(inCollection);
+    const subset = inventory.filter(inCollection).filter(s => !folder.value || prefs.labels[s.id]?.folder === folder.value);
     let j = 0;
     for (const accepts of filters.values()) {
       const count = subset.filter(accepts).length, metric = $("metrics").children[j++];
@@ -123,14 +139,17 @@
       metric.style.setProperty("--share", (count * 100 / (subset.length || 1)) + "%");
     }
     visible = subset.filter(filters.get(selected)).filter(s =>
-      [s.id, s.draft?.by ?? ""].some(value => value.toLowerCase().includes(query))
+      [s.id, s.draft?.by ?? "", prefs.labels[s.id]?.folder ?? "", ...(prefs.labels[s.id]?.tags ?? [])].some(value => value.toLowerCase().includes(query))
     ).sort((a, b) => sort(a, b) || sorts.name(a, b));
-    const rows = visible.map((s) => make("li", {}, favorite(s.id), make("a", { href: "#" + at(s.id) }, make("b", {}, icon("M7 2h10q2 0 2 2v16q0 2-2 2H7q-2 0-2-2V4q0-2 2-2 M11 18h2"), s.id),
+    const rows = visible.map((s) => make("li", {}, favorite(s.id),
+      make("button", { type: "button", className: "organize", title: "Organize " + s.id, ariaLabel: "Organize " + s.id, onclick: () => organize(s.id) },
+        icon("M3 6h7l2 2h9v11H3Z")), make("a", { href: "#" + at(s.id) }, make("b", {}, icon("M7 2h10q2 0 2 2v16q0 2-2 2H7q-2 0-2-2V4q0-2 2-2 M11 18h2"), s.id),
       s.plan ? make("span", { className: "tag plan", textContent: s.plan.running ? `A planned version shows until ${when(s.plan.until)}${s.plan.audience ? ` to ${those(s.plan.audience)}` : ""}` : `A new version is planned for ${when(s.plan.at)}` })
         : s.rollout ? make("span", { className: "tag rollout" }, s.rollout.test ? `A/B test: ${word(s.rollout.test.goal)}` : `Rollout · ${percent(s.rollout.percent)}${s.rollout.audience ? ` of ${those(s.rollout.audience)}` : ""}`, s.rollout.failing ? make("span", { className: "bad", textContent: ` · ${s.rollout.failing} affected` }) : null)
         : s.offline ? make("span", { className: "tag bad", textContent: "Offline: nobody gets it" })
         : make("span", { className: s.published != null ? "tag live" : "tag", title: s.published != null ? "Revision " + s.published : "", textContent: s.published != null ? "Live" : "Not released yet" }),
-      make("span", { className: "soft", textContent: s.draft ? `Draft by ${s.draft.by}, ${ago(s.draft.at)}${s.draft.review ? `, ${REVIEW[s.draft.review]}` : ""}` : "No draft" }))));
+      make("span", { className: "soft", textContent: s.draft ? `Draft by ${s.draft.by}, ${ago(s.draft.at)}${s.draft.review ? `, ${REVIEW[s.draft.review]}` : ""}` : "No draft" },
+        prefs.labels[s.id] ? make("div", { textContent: [prefs.labels[s.id].folder, ...prefs.labels[s.id].tags.map(t => "#" + t)].filter(Boolean).join(" · ") }) : null))));
     const summary = !inventory.length ? "There are no screens yet." :
       !subset.length && collection === "favorites" ? "Star a screen in the library to save it here." :
       !subset.length && collection === "mine" ? "You have no drafts in this workspace." :
@@ -140,7 +159,7 @@
     const list = $("results"), active = document.activeElement;
     const focused = list.contains(active) && active.closest("li")?.querySelector("a").href;
     list.hidden = !rows.length; $("columns").hidden = !rows.length || !!prefs.grid;
-    $("reset-list").hidden = !collection && selected === "All screens" && !query && $("order").value === "name"; $("export-all").hidden = !inventory.length;
+    $("reset-list").hidden = !folder.value && !collection && selected === "All screens" && !query && $("order").value === "name"; $("export-all").hidden = !inventory.length;
     list.replaceChildren(...rows);
     if (focused) {
       const link = [...list.querySelectorAll("a")].find(a => a.href === focused);
@@ -169,7 +188,7 @@
     let saved;
     try { saved = JSON.parse(localStorage.getItem(key)); } catch { /* storage unavailable */ }
     const ids = values => Array.isArray(values) ? values.filter(v => typeof v === "string") : [];
-    prefs = { alerts:saved?.alerts !== false, compact:!!saved?.compact, read:Number(saved?.read) || 0,
+    prefs = { labels: Object.assign(Object.create(null), saved?.labels), alerts:saved?.alerts !== false, compact:!!saved?.compact, read:Number(saved?.read) || 0,
       frequency:[2,5,15,60].includes(saved?.frequency) ? saved.frequency : 2, favorites: ids(saved?.favorites), recent: ids(saved?.recent), grid: !!saved?.grid, tucked: !!saved?.tucked,
       theme: ["dark", "light"].includes(saved?.theme) ? saved.theme : "system" };
     applyPrefs(); tuck(); studio.preferences();

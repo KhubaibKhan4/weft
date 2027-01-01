@@ -15,6 +15,7 @@ internal fun fingerprint(salt: String, value: String): String =
 internal fun encode(hit: Insights.Hit): String = buildJsonObject {
     put("time",hit.time); put("session",hit.session); put("token",hit.token)
     put("duration",hit.latency); put("revenue",hit.value); put("issue",hit.issue)
+    if (hit.frames.isNotEmpty()) putJsonArray("frames") { hit.frames.forEach { add(it) } }
     putJsonObject("dimensions") { hit.dimension.forEach { (key,value) -> put(key,value) } }
 }.toString()
 
@@ -23,7 +24,7 @@ internal fun decode(line: String): Insights.Hit {
     val dimensions = item.getValue("dimensions").jsonObject.mapValues { it.value.jsonPrimitive.content }
     require(dimensions.keys == Insights.dimensions.toSet())
     return Insights.Hit(requireNotNull(item.long("time")),item.str("session"),dimensions,item.long("duration"),
-        item.long("revenue"),item.str("issue").ifBlank { null },item.str("token"))
+        item.long("revenue"),item.str("issue").ifBlank { null },item.str("token"), item["frames"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty())
 }
 
 /** Append one normalized event at a time. Owned by the synchronized Insights instance. */

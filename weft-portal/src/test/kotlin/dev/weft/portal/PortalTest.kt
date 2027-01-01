@@ -17,6 +17,15 @@ import kotlinx.serialization.json.*
 import kotlin.test.*
 
 class PortalTest {
+    @Test fun tokenLifetime() = runBlocking {
+        val accounts = Accounts(MemoryPortalStore(), { now }, 1000)
+        val token = accounts.token(Access("shop", "test", Role.Viewer, "a", now, expires = now + 10))
+        assertEquals(1L, accounts.access(token)?.uses)
+        now += 10
+        assertNull(accounts.access(token))
+        assertEquals(1L, accounts.tokens("shop").single().second.uses)
+    }
+
     private companion object { val db: EmbeddedPostgres by lazy { EmbeddedPostgres.builder().start().also { Runtime.getRuntime().addShutdownHook(Thread(it::close)) } } }
     private var now = 1_800_000_000_000L
 
@@ -230,7 +239,7 @@ class PortalTest {
         val ann = new().first(); val app = ann.app(); ann.release(app, "home", screen("home", """{"type":"text","props":{"text":"Hello"}}""")); ann.post("apps/$app/goals", """{"name":"ordered","on":true}""")
         ann.dash(app, HttpMethod.Put, "screens/new/draft", buildJsonObject { put("text", "not finished"); put("version", 0) }.toString())
         val vera = new().join(ann, app, "Viewer", "vera"); vera.post("apps/$app/copy", """{"name":"Mine"}""", 403)
-        val copy = ann.post("apps/$app/copy", """{"name":"Tea shop staging"}""")["id"]!!.jsonPrimitive.content; val made = ann.get("apps/$copy"); val old = ann.get("apps/$app")
+        val copy = ann.post("apps/$app/copy", """{"name":"Tea shop staging","environment":"Staging"}""")["id"]!!.jsonPrimitive.content; val made = ann.get("apps/$copy"); assertEquals("Staging", made["environment"]!!.jsonPrimitive.content); val old = ann.get("apps/$app")
         assertNotEquals(old["key"], made["key"]); assertEquals(1, made["members"]!!.jsonArray.size); assertEquals(old["goals"], made["goals"])
         val screens = ann.get("apps/$copy/flow")["screens"]!!.jsonArray.map { it.jsonObject }; assertEquals(listOf("home", "new"), screens.map { it["id"]!!.jsonPrimitive.content }); assertTrue(screens.all { it["draft"]!!.jsonPrimitive.boolean && !it["released"]!!.jsonPrimitive.boolean })
         assertTrue("Hello" in ann.dash(copy, HttpMethod.Get, "screens/home").toString()); assertTrue(ann.get("apps/$app/flow")["screens"]!!.jsonArray.first().jsonObject["released"]!!.jsonPrimitive.boolean)
@@ -386,6 +395,21 @@ class PortalTest {
         assertEquals(listOf("home", "island", "teas"), flow["screens"]!!.jsonArray.map { it.jsonObject["id"]!!.jsonPrimitive.content })
     }
 
+    @Test fun teamControls() = with { _, new ->
+        val ann = new().first(); val app = ann.app()
+        val guest = new().join(ann, app, "Viewer", "guest")
+        val role = """{"name":"Author","level":"Editor","approve":false}"""
+        guest.post("apps/$app/roles", role, 403)
+        ann.post("apps/$app/roles", role)
+        ann.post("apps/$app/members", """{"email":"guest@example.com","custom":"Author"}""")
+        assertEquals("Editor", guest.get("apps/$app")["role"]!!.jsonPrimitive.content)
+        ann.post("apps/$app/roles", """{"name":"Author","remove":true}""", 409)
+        ann.post("apps/$app/invites", """{"role":"Viewer"}""")
+        val invite = ann.get("apps/$app/invites")["pending"]!!.jsonArray.single().jsonObject
+        ann.post("apps/$app/invites/revoke", invite.toString())
+        assertTrue(ann.get("apps/$app/invites")["pending"]!!.jsonArray.isEmpty())
+    }
+
     @Test fun aTestCountsGoalsFromEvents() = with { _, new ->
         val ann = new().first(); val app = ann.app(); val key = ann.get("apps/$app")["key"]!!.jsonPrimitive.content
         ann.post("apps/$app/goals", """{"name":"screen_opened","on":true}""", 422); ann.post("apps/$app/goals", """{"name":"ordered","on":true}""")
@@ -453,6 +477,9 @@ class PortalTest {
         assertEquals("""["android","web"]""", ann.get("apps/$app")["platforms"].toString()); ann.post("apps", """{"name":"X","platforms":["fridge"]}""", 422)
         suspend fun save(json: String, status: Int = 422, who: Person = ann) = who.ask(status, HttpMethod.Put, "apps/$app/payments", json)
         val link = """{"product":{"id":"plus","title":"Plus","price":"5"},"url":"https://buy.stripe.com/a"}"""; val good = """{"use":{"android":"RevenueCat","web":"Stripe"},"products":["plus"],"revenueCat":{"android":"goog_abc"},"stripe":[$link]}"""
+        ann.post("apps/$app/payments/sandbox", good, 422)
+        ann.post("apps/$app/payments/sandbox", good.replace("goog_abc", "test_abc").replace("stripe.com/a", "stripe.com/test_a"))
+        assertFalse("test_abc" in ann.get("apps/$app/payments").toString())
         save(good, 403, bo); save(good, 200); assertEquals("goog_abc", bo.get("apps/$app/payments")["revenueCat"]!!.jsonObject["android"]!!.jsonPrimitive.content)
         for (bad in listOf("""{"revenueCat":{"android":"sk_live"}}""", """{"products":["sk_test_1"]}""", """{"use":{"ios":"GooglePlay"}}""", """{"use":{"android":"RevenueCat"}}""", """{"use":{"web":"Stripe"}}""", """{"use":{"web":"Cash"}}""", """{"revenueCat":{"ios":"goog_a"}}""", """{"stripe":[$link,$link]}""", """{"stripe":[${link.replace("https", "http")}]}""", """{"stripe":7}""", """{"products":["a b"]}""")) save(bad)
         val key = ann.get("apps/$app")["key"]!!.jsonPrimitive.content; assertEquals(401, client.get("/v1/$app/payments").status.value)

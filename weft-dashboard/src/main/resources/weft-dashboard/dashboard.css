@@ -120,7 +120,7 @@ nav button[aria-pressed=true] { background: #205448; color: #beffe4; }
 #results b { display: flex; align-items: center; gap: 12px; font-size: 15px; }
 #results b svg { box-sizing: content-box; padding: 10px; background: var(--bg); border-radius: 10px; color: var(--soft); }
 #results .soft { font-size: 13px; text-align: right; }
-.favorite { padding: 8px; color: var(--soft); border-color: transparent; background: transparent; display: flex; }
+.organize, .favorite { padding: 8px; color: var(--soft); border-color: transparent; background: transparent; display: flex; }
 .favorite[aria-pressed=true] svg { color: #cb790a; fill: #ffcc64 !important; }
 .tag { justify-self: start; font-size: 13px; font-weight: 500; padding: 5px 10px; color: var(--soft); background: var(--bg); border-radius: 8px; }
 .live { color: var(--brand); background: light-dark(#e3f6ed, #12392c); }

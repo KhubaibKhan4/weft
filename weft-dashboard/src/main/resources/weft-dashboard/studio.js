@@ -158,6 +158,7 @@ function appStudio({ $, make, ask, actionButton: button, card, hint, csv, when, 
         const actions = issueActions(i);
         const trail = make("details",{open:expanded.has(i.key)}, make("summary",{textContent:"Latest report details"}),
           hint("First seen in this window " + when(i.first) + " · " + i.network),
+          ...(i.frames.length ? [strong("Stack trace"), make("pre", { textContent: i.frames.join("\n") })] : []),
           ...(i.trail.length ? i.trail.map(t => row(strong(t.event),label(t.screen),label(t.secondsAgo + "s before report"))) :
             [hint("No earlier events in this filtered session.")]));
         trail.dataset.key = i.key;
@@ -202,7 +203,7 @@ function appStudio({ $, make, ask, actionButton: button, card, hint, csv, when, 
     const coverage = d.discarded || d.first > d.from + 60000 ? hint("Rolling sample · up to 20,000 events from the last 24 hours. Earliest matching window data " + (d.first ? when(d.first) : "unavailable") + ".") : null;
     const kpis = health ? stats(stat("Crash-free sessions", crashFree(d), d.crashed + " affected"),stat("Crash reports",count(d.crashes),"Fatal events"),
       stat("P95 duration",latency(d.p95),"Timed events"),stat("Median duration",latency(d.p50),"Timed events")) :
-      stats(stat("Active now",count(d.active),"Sessions in the last minute"),stat("Sessions",count(d.sessions),count(d.events) + " events"),
+      stats(stat($("range").value === "custom" ? "Final minute" : "Active now",count(d.active),"Sessions in the last minute"),stat("Sessions",count(d.sessions),count(d.events) + " events"),
         stat("Installs",count(d.installs),"Sessions with install"),stat("Revenue",money(d.revenue),ratio(d.buyers,d.sessions) + " purchase rate"));
     const blocks = [kpis];
     if (!health) drawFunnel(d);
@@ -210,6 +211,8 @@ function appStudio({ $, make, ask, actionButton: button, card, hint, csv, when, 
     if (!d.events) blocks.push(card("Waiting for events", hint("Connect the app client or broaden your filters. No events were received for this selection.")));
     else if (health) blocks.push(block(breakdown("build",true),breakdown("revision",true),breakdown("device",true)));
     else {
+      blocks.push(card("Screen performance · top 20 by events", ...d.performance.map(s =>
+        make("div", { className: "hit" }, strong(s.screen), label(count(s.events) + " events · " + count(s.timed) + " timed"), label("P95 " + latency(s.p95))))));
       const feed = card("Latest events", ...d.recent.slice(0,5).map(e =>
         make("div", { className:"hit" }, strong(e.event), label(e.screen + " · " + e.platform), make("time", { textContent:new Date(e.at).toLocaleTimeString() }))));
       blocks.push(make("div", { className:"trend" }, timeline(d), feed),
@@ -233,7 +236,17 @@ function appStudio({ $, make, ask, actionButton: button, card, hint, csv, when, 
     clearTimeout(timer);
     pending = false;
     if (!active()) return;
-    const q = new URLSearchParams({ minutes:$("range").value });
+    const custom = $("range").value === "custom";
+    $("interval").hidden = !custom;
+    const q = new URLSearchParams();
+    if (custom) {
+      const from = Date.parse($("since").value), to = Date.parse($("until").value);
+      if (!(from < to && from >= Date.now() - 86400000 && to <= Date.now())) {
+        $("stream-state").textContent = "Choose an interval within the last 24 hours. Previous results shown.";
+        return;
+      }
+      q.set("from", from); q.set("to", to);
+    } else q.set("minutes", $("range").value);
     for (const [key, field] of Object.entries(filters)) q.set(key,$(field).value);
     for (const step of steps) q.append("step",step);
     try {
@@ -242,7 +255,7 @@ function appStudio({ $, make, ask, actionButton: button, card, hint, csv, when, 
       if (request !== epoch || !active()) return;
       data = response;
       for (const [key, vals] of Object.entries(data.options)) if (filters[key]) fillOptions(key,vals);
-      $("stream-state").textContent = (paused ? "Paused" : "Live") + (state().workspace.simulated ? " · Simulated traffic" : "") + " · " + new Date(data.at).toLocaleTimeString();
+      $("stream-state").textContent = (custom ? "Interval ending" : paused ? "Paused" : "Live") + (state().workspace.simulated ? " · Simulated traffic" : "") + " · " + new Date(data.at).toLocaleTimeString();
       const applied = Object.values(filters).filter(field => $(field).value).length;
       $("filter-toggle").textContent = applied ? "Filters · " + applied : "Filters";
       render();
@@ -257,7 +270,16 @@ function appStudio({ $, make, ask, actionButton: button, card, hint, csv, when, 
     const expanded = $("segments").classList.toggle("expanded");
     $("filter-toggle").setAttribute("aria-expanded",expanded);
   };
-  $("segments").onchange = refresh;
+  $("segments").onchange = () => {
+    if ($("range").value === "custom" && !$("since").value) {
+      for (const [id, offset] of [["since", 3600000], ["until", 0]]) {
+        const date = new Date(Date.now() - offset);
+        $(id).value = new Date(+date - date.getTimezoneOffset() * 60000).toISOString().slice(0,16);
+      }
+    }
+    refresh();
+  };
+  $("interval").onchange = refresh;
   $("clear-segments").onclick = () => { for (const key of Object.values(filters)) $(key).value = ""; refresh(); };
   $("pause-stream").onclick = () => {
     paused = !paused; $("pause-stream").textContent = paused ? "Resume" : "Pause";
@@ -294,6 +316,8 @@ function appStudio({ $, make, ask, actionButton: button, card, hint, csv, when, 
     const value = make("textarea",{ rows:3,required:true,maxLength:500,value:original?.value ?? (update ? "Update to get the latest improvements." : "") });
     const enabled = choose([["true","True"],["false","False"]],original?.value);
     const share = numeric(original?.percent ?? 100,0,100);
+    const title = field(original?.title ?? "", {required:false,maxLength:80,placeholder:"Automatic title"});
+    const caption = field(original?.button ?? "", {required:false,maxLength:32,placeholder:"Update now"});
     const latest = numeric(original?.latest ?? 1,1,2147483647), minimum = numeric(original?.minimum ?? 0,0,2147483647);
     const url = field(original?.url ?? "",{type:"url",placeholder:"https://…"});
     const preview = hint("");
@@ -311,12 +335,12 @@ function appStudio({ $, make, ask, actionButton: button, card, hint, csv, when, 
     if (!update) fields.unshift(line("Unique key",key));
     if (!update && !message) fields.push(line("Type",kind),boolField);
     if (update) fields.push(line("Latest build",latest),line("Minimum supported build",minimum,"Use 0 for an optional update only."),
-      line("Store URL",url,"Use play.google.com or apps.apple.com."));
+      line("Dialog title",title), line("Store button",caption), line("Store URL",url,"Use play.google.com or apps.apple.com."));
     fields.push(textField,preview);
     openDialog(update ? "In-app update" : message ? "In-app announcement" : "Remote parameter", "Publish", async () => {
       const item = { key:update ? "update." + platform.value : key.value.trim(), kind:update || message ? type : kind.value,
         value:value.disabled ? enabled.value : value.value.trim(), platform:platform.value, percent:Number(share.value) };
-      if (update) Object.assign(item,{ minimum:Number(minimum.value),latest:Number(latest.value),url:url.value.trim() });
+      if (update) Object.assign(item,{ title:title.value.trim(),button:caption.value.trim(),minimum:Number(minimum.value),latest:Number(latest.value),url:url.value.trim() });
       if (!original && current.entries.some(e => e.key === item.key)) throw Error("That key or platform already exists. Edit the existing entry.");
       if (update && item.minimum > 0 && item.percent > 0 &&
         !await confirm("Require an update?", "Eligible " + item.platform + " builds below " + item.minimum + " will block app content. Verify the store listing is available.", "Publish",true))

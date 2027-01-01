@@ -12,6 +12,27 @@ import kotlinx.serialization.json.*
 import kotlin.test.*
 
 class WorkspaceTest {
+    @Test fun symbolicStack() {
+        val insights = Insights()
+        val event = buildJsonObject {
+            put("event", "crash"); put("code", "Failure")
+            putJsonArray("frames") { add("Checkout.submit") }
+        }
+        insights.add("test", event)
+        val issue = insights.snapshot(1, emptyMap())["issues"]!!.jsonArray.single().jsonObject
+        assertEquals(event["frames"], issue["frames"])
+        assertFails { insights.add("test", JsonObject(event + ("frames" to JsonArray(listOf(JsonPrimitive("/private/path")))))) }
+    }
+
+    @Test fun boundedPerformance() {
+        val insights = Insights { 100000L }
+        val hit = buildJsonObject { put("event", "tap"); put("screen", "home"); put("durationMs", 45) }
+        for (time in listOf(1L, 50L, 99L)) insights.add("test", hit, time)
+        val result = insights.snapshot(1, emptyMap(), from = 20L, to = 80L)
+        assertEquals(1L, result.long("events"))
+        assertEquals(45L, result["performance"]!!.jsonArray.single().jsonObject.long("p95"))
+    }
+
     @Test fun workspacePermissionsAndIsolation() = testApplication {
         val dev = MemoryScreenStore()
         val live = MemoryScreenStore()

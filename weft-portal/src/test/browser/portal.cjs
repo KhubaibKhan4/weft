@@ -86,7 +86,7 @@ const base = "http://localhost:" + Number(process.env.PORT || 8792) + "/", shots
     for (const label of ["Flows", "A/B tests", "Team", "Settings"]) { await page.click(`#side a:text-is("${label}")`); await page.waitForSelector(`main h1:text-is("${label}")`); await snap("6-" + label.replace(/\W/g, "-")); }
     // Why screens failed, and what is done about it
     await page.click('#side a:text-is("Screen problems")'); await page.waitForSelector(".trouble"); const troubles = await page.locator(".trouble").count(); assert.ok(troubles >= 3); await page.waitForSelector(".trouble:has-text('13 times'):has-text('app 2.4, 2.3')"); await snap("6-problems");
-    await page.click(".trouble:has-text('picture') button"); await page.waitForFunction((n) => document.querySelectorAll(".trouble").length === n - 1, troubles);
+    await page.click(".trouble:has-text('picture') button:text-is('Mark as fixed')"); await page.waitForFunction((n) => document.querySelectorAll(".trouble").length === n - 1, troubles);
     // A script comes in with a token, exactly as the page says
     await page.click('#side a:text-is("API access")'); await page.click("text=New token"); await page.fill("#dialog input", "Build server"); await page.click("#dialog-yes"); await page.waitForSelector("#dialog input[readonly]"); const token = await page.inputValue("#dialog input[readonly]"); await page.click("#dialog-no"); await snap("6-api");
     const dir = require("node:fs").mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "weft-")); require("node:fs").writeFileSync(dir + "/home.json", JSON.stringify({ schema: 1, id: "from-a-script", root: { type: "text", props: { text: "Sent by a script" } } }));

@@ -58,6 +58,8 @@ public final class dev/weft/ktor/WeftAppClient {
 	public final fun configuration (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun report (Ljava/lang/Throwable;ZLjava/lang/String;Ljava/lang/Long;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun report$default (Ldev/weft/ktor/WeftAppClient;Ljava/lang/Throwable;ZLjava/lang/String;Ljava/lang/Long;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun reportWithFrames (Ljava/lang/String;ZLjava/lang/String;Ljava/util/List;Ljava/lang/Long;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun reportWithFrames$default (Ldev/weft/ktor/WeftAppClient;Ljava/lang/String;ZLjava/lang/String;Ljava/util/List;Ljava/lang/Long;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun track (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun track$default (Ldev/weft/ktor/WeftAppClient;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }

@@ -54,7 +54,8 @@
     <div id="metrics" role="group" aria-label="Filter screens"></div>
 
     <div class="row tools">
-      <input id="query" type="search" placeholder="Search screens or draft authors" aria-label="Search screens or draft authors">
+      <input id="query" type="search" placeholder="Search screens, authors or tags" aria-label="Search screens or draft authors">
+      <select id="folder" aria-label="Folder"></select>
       <select id="order" aria-label="Sort screens">
         <option value="name">Name A–Z</option>
         <option value="recent">Newest drafts first</option>
@@ -76,7 +77,7 @@
       <div class="row tools" id="segments">
         <select id="range" aria-label="Time range">
           <option value="5">Last 5 minutes</option><option value="15">Last 15 minutes</option>
-          <option value="60" selected>Last hour</option><option value="360">Last 6 hours</option><option value="1440">Last day</option>
+          <option value="60" selected>Last hour</option><option value="360">Last 6 hours</option><option value="1440">Last day</option><option value="custom">Custom interval</option>
         </select>
         <button id="filter-toggle" aria-expanded="false" aria-controls="platform build screen-filter source country campaign device os network revision clear-segments">Filters</button>
         <select id="platform" aria-label="Platform"></select><select id="build" aria-label="App build"></select>
@@ -86,6 +87,11 @@
         <select id="os" aria-label="Operating system"></select><select id="network" aria-label="Network"></select>
         <select id="revision" aria-label="Screen revision"></select>
         <button id="clear-segments">Reset filters</button>
+      </div>
+      <div id="interval" hidden>
+        <p class="soft">Local time · up to 20,000 events from the last 24 hours</p>
+        <div class="row"><label>From <input type="datetime-local" id="since"></label>
+        <label>To <input type="datetime-local" id="until"></label></div>
       </div>
       <div class="row tickline">
         <span id="stream-state" class="soft"></span>
