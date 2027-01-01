@@ -431,7 +431,7 @@
     if (w.storageError && !workspace?.storageError) notice("Activity storage failed. Recent decisions may be lost on restart.");
     // Releases come from the store, in its own words.
     w.events = w.events.map(e => e.kind ? { ...e, action: happened({ action: e.kind, detail: e.detail }) + " ·" } : e);
-    workspace = w; $("ai-change").hidden = !(w.aiChanges && user?.edit);
+    workspace = w; $("ai-change").hidden = !(w.aiChanges && user?.edit); wished();
     $("scope").textContent = w.name + (w.demo ? " · Demo" : "");
     agenda();
     studio.preferences();
@@ -507,8 +507,8 @@
   }
 
   function createForm() {
-    $("creation").replaceChildren(actionButton("Generate with AI", () => {
-      if (workspace.ai) newScreen("",true);
+    $("creation").replaceChildren(actionButton("Create with AI", () => {
+      if (workspace.ai) ai.create();
       else if (framed) window.parent.postMessage({ weft: "ai" }, location.origin);
       else openDialog("Connect an AI provider", "Done", async () => {}, hint("Configure DashboardWorkspace.generate on the server with a trusted provider. Only your prompt is shared. Drafts are validated before saving."),
         make("pre",{className:"json-view",textContent:"generate = screenGenerator(endpoint, model, key)"}));
@@ -520,37 +520,15 @@
     Offer: ["Weekend special", "Save 20% on your next order.", "Shop now"],
     Help: ["How can we help?", "Orders and delivery", "Returns", "Contact us"],
   };
-  function newScreen(source = "", ai = false) {
+  function newScreen(source = "") {
     const name = words(source ? source.slice(0, 95) + "-copy" : "", "e.g. checkout", {
       required: true, maxLength: 100, pattern: "[A-Za-z0-9_\\-][A-Za-z0-9._\\-]*"
     });
     // The portal around this page has complete screens, with pictures. On its own, the dashboard has a few plain ones.
     let starts = null; try { starts = framed ? window.parent.weftStarts : null; } catch { /* a page of someone else */ }
     const options = starts ? [["Blank", "Blank"], ...starts.all.map(t => ["start:" + t.id, t.name])] : Object.keys(templates).map(t => [t, t]);
-    if (workspace.ai) options.push(["ai", "Generate with AI"]);
-    const start = choose([...options, ...inventory.map(s => ["copy:" + s.id, "Copy · " + s.id])], source ? "copy:" + source : ai ? "ai" : "Blank");
-    const prompt = make("textarea", { rows: 4, maxLength: 2000 });
-    const description = line("Describe your screen", prompt, "Sent to the configured AI provider. Leave out confidential information.");
-    const examples = make("div",{className:"row"}, ...["Welcome","Checkout","Profile"].map(name => actionButton(name,() => {
-      prompt.value = {Welcome:"Create a welcome screen with a headline, three benefits and a get started button.",Checkout:"Build a shopping cart summary with three line items, total and a checkout button.",Profile:"Create an account page with a name, membership status and profile settings buttons."}[name];
-    })));
-    let proposal = null;
-    const generated = make("pre",{className:"json-view",hidden:true});
-    const preview = actionButton("Preview generated layout",async () => {
-      if (!prompt.value.trim()) { prompt.focus(); return; }
-      const request = prompt.value;
-      preview.disabled = true; preview.textContent = "Generating…";
-      try {
-        const result = await ask("POST","generate",{prompt:request});
-        if (request !== prompt.value || !prompt.isConnected) return;
-        proposal = {request, text:result.text};
-        generated.textContent = result.text; generated.hidden = false;
-        $("wire-say").textContent = "";
-      } catch(e) { if (prompt.isConnected) $("wire-say").textContent = e.message; }
-      finally { preview.disabled = false; preview.textContent = "Generate another layout"; }
-    });
-    prompt.oninput = () => { generated.hidden = true; proposal = null; };
-    for (const b of examples.children) b.addEventListener("click",prompt.oninput);
+    if (workspace.ai) options.push(["ai", "Create with AI"]);
+    const start = choose([...options, ...inventory.map(s => ["copy:" + s.id, "Copy · " + s.id])], source ? "copy:" + source : "Blank");
     const tiles = starts && !source ? make("div", { className: "starts" }, ...[{ id: "", name: "Blank", about: "An empty screen." }, ...starts.all].map(t => {
       const tile = make("button", { type: "button", title: t.about, value: t.id ? "start:" + t.id : "Blank" }, t.id ? make("img", { src: starts.picture(t.id), alt: "", loading: "lazy" }) : make("span", { className: "plain", textContent: "+" }), make("span", { textContent: t.name }));
       tile.onclick = () => { start.value = tile.value; start.onchange(); return false; }; return tile;
@@ -565,7 +543,7 @@
       for (let n = 2; wish && inventory.some(s => s.id === free); n++) free = `${wish}-${n}`;
       name.value = given = free;
     }
-    start.onchange = () => { follow(); generated.hidden = true; preview.hidden = examples.hidden = description.hidden = start.value !== "ai"; prompt.required = !description.hidden; };
+    start.onchange = () => { if (start.value === "ai") { $("wire").close(); return ai.create(); } follow(); };
     start.onchange();
     openDialog(source ? "Duplicate screen" : "New screen", "Create draft", async () => {
       const target = name.value, template = start.value;
@@ -577,9 +555,6 @@
         if (doc.meta) delete doc.meta.replies;
       } else if (template.startsWith("start:")) {
         doc = starts.documentOf(starts.all.find(t => "start:" + t.id === template), target);
-      } else if (template === "ai") {
-        if (preview.disabled) throw Error("Wait for the preview before creating this draft.");
-        doc = JSON.parse(proposal?.request === prompt.value ? proposal.text : (await ask("POST", "generate", { prompt: prompt.value })).text);
       } else {
         const children = templates[template].map((text, i, items) => {
           if (!i) return { type: "text", props: { text: template === "Blank" ? target : text, style: "headlineSmall" } };
@@ -593,7 +568,7 @@
       doc.id = target; delete doc.revision;
       await ask("PUT", "screens" + at(target) + "/draft", { text: JSON.stringify(doc, null, 2), version: 0 });
       location.hash = "#" + at(target);
-    }, line("Screen name", name), ...(tiles ? [tiles] : []), line("Start from", start, "Copies use the latest draft when available. Review actions and links before release."), description, examples, preview, generated);
+    }, line("Screen name", name), ...(tiles ? [tiles] : []), line("Start from", start, "Copies use the latest draft when available. Review actions and links before release."));
   }
   $("copy-screen").onclick = async () => {
     try { await save(); newScreen(id); } catch (e) { if (!e.shown) notice(e.message); }
@@ -672,7 +647,7 @@
   addEventListener("message", e => {
     if (e.origin !== location.origin || e.data?.weft !== "ready") return;
     for (const [frame, text] of previews) if (frame.contentWindow === e.source)
-      e.source.postMessage({ weft: "open", text, edit: false, components: data.components, pictures: data.pictures }, location.origin);
+      e.source.postMessage({ weft: "open", text, edit: false, components: data?.components, pictures: data?.pictures }, location.origin);
   });
   // ---- Designs from Figma ----
   let design = null, fileRead = 0;
@@ -828,15 +803,7 @@
     if (!await confirm("Release to everyone?", `These screens get the new component: ${ready.map((r) => r.id).join(", ")}.`, "Release")) return;
     try { const { released, left, ...next } = await ask("POST", "shared-release", { screens: ready }); library = { ...library, ...next }; (left.length ? notice : good)([released.length && `Released: ${released.join(", ")}.`, ...left.map((l) => `${l.id}: ${l.why}`)].filter(Boolean).join(" "), ["OK", () => notice()]); } catch (e) { notice(e.message, ["Close", () => notice()]); }
   }
-  $("ai-change").onclick = () => {
-    const name = id, wish = make("textarea", { rows: 4, maxLength: 2000, required: true, placeholder: "Add a search field at the top, and show the list as cards" });
-    openDialog("Change with AI", "Change it", async () => {
-      await save(); const before = data.draft?.text ?? data.text, { text } = await ask("POST", "generate", { prompt: wish.value, text: before });
-      if (name !== id || !wish.isConnected) return;
-      const put = async (t) => { unsaved = t; hand(t); await save(); };
-      await put(text); notice("The draft is changed. Nobody else sees it yet.", ["Undo", async () => { notice(); if (name === id) await put(before); }]);
-    }, line("What should change?", wish, "This screen and what you write here are sent to the AI service your project uses. It can take a minute."));
-  };
+  $("ai-change").onclick = () => ai.change();
   function toBuilder(message) { $("builder").contentWindow.postMessage(message, location.origin); }
   addEventListener("message", (e) => {
     if (e.origin !== location.origin || e.source !== $("builder").contentWindow || !id) return;
@@ -1060,13 +1027,19 @@
   let checked = null, found = null;
   async function check() {
     const now = text(), name = id, key = JSON.stringify([now, data?.version]); if (!name || !now || key === checked) return;
-    let next; try { next = await ask("POST", `screens${at(name)}/check`, { text: now }); } catch { return; } // half-typed JSON
+    let next; try { next = await ask("POST", `screens${at(name)}/check`, { text: now }); } catch (e) {
+      // Half-typed JSON, or broken for good. Someone who is still typing just goes on.
+      if (e.status !== 422 || name !== id || now !== text() || !user.edit) return;
+      checked = null; found = { count: 1 }; $("changes").hidden = true; mark("content", 1, "");
+      return redraw($("checks"), make("h2", { textContent: "Checks" }), callout("bad", "warn", make("b", { textContent: "This screen does not work" }), " " + e.message), make("div", { className: "row" }, button("Repair it", () => ai.repair(), "Repair this screen", "repair")));
+    }
     if (name !== id || now !== text()) return;
     checked = key; found = next;
     // Languages already counts the texts that are missing.
     const list = next.findings.filter((f) => f.rule !== "missing-translation"), spot = (label, place, n) => place ? button(label, () => toBuilder({ weft: "select", place }), `Show on the screen: ${label}`, `at ${n} ${place}`) : label;
     found.count = list.length; mark("content", list.length, warnings().trim());
-    redraw($("checks"), make("h2", { textContent: "Checks" }), list.length ? make("ul", {}, ...list.map((f, n) => make("li", { className: f.error ? "found error" : "found" }, icon(SHAPE.warn), make("span", { className: f.error ? "bad" : "" }, f.error ? "Has to be fixed: " : "", spot(f.message, f.at, n))))) : callout("good", "live", make("b", { textContent: "Nothing found" }), " Contrast, labels, sizes and expressions were checked."));
+    redraw($("checks"), make("h2", { textContent: "Checks" }), list.length ? make("ul", {}, ...list.map((f, n) => make("li", { className: f.error ? "found error" : "found" }, icon(SHAPE.warn), make("span", { className: f.error ? "bad" : "" }, f.error ? "Has to be fixed: " : "", spot(f.message, f.at, n))))) : callout("good", "live", make("b", { textContent: "Nothing found" }), " Contrast, labels, sizes and expressions were checked."),
+      make("div", { className: "row ai-tools" }, button("Accessibility", () => ai.accessibility(), "Find what makes this screen hard to use", "accessibility"), list.some((f) => f.error) && user.edit ? button("Repair errors", () => ai.repair(), "Repair the errors on this screen", "repair") : ""));
     const open = $("changes").querySelector("details")?.open ?? true, changes = next.changes ?? [];
     if (changes.length && (data.draft || unsaved !== null)) redraw($("changes"), make("details", { open }, make("summary", {}, make("h2", { textContent: `What changes (${changes.length})` })), make("ul", {}, ...changes.map((c, n) => make("li", {}, make("span", {}, spot(c.text, c.at, n))))))); else $("changes").hidden = true;
   }
@@ -1261,7 +1234,7 @@
     // Leaving a screen saves it first, and stays if that fails.
     if (unsaved !== null || saving) { try { await save(); } catch { history.replaceState(null, "", here); return; } }
     menu.close(); releaseMode(false); window.scrollTo(0,0);
-    here = location.hash; $("palette").close(); $("phones").close(); wanted = null; $("import").close(); $("wire").close(); $("ask").close("no"); notice(); $("saved").textContent = ""; drawn = "";
+    here = location.hash; $("palette").close(); $("phones").close(); wanted = null; $("import").close(); $("wire").close(); ai.close(); $("ask").close("no"); notice(); $("saved").textContent = ""; drawn = "";
     // "#view/analytics" opens a page of the menu, and "#/home" a screen.
     const page = document.querySelector(`nav [data-view="${/^#view\/([a-z]+)$/.exec(here)?.[1]}"]`);
     const name = page ? "" : decodeURIComponent(here.replace(/^#\/?/, ""));
@@ -1269,10 +1242,15 @@
     $("builder").removeAttribute("src");
     if (page) page.click(); else if (!name) studio.navigate(); else studio.watchChanges();
     if (!page) tell(name || null);
-    try { await (name ? showScreen(name) : showList()); } catch (e) { if (name) $("screen").hidden = true; notice(e.message, reload); }
+    try { await (name ? showScreen(name) : showList()); const then = arrived; arrived = null; then?.(); } catch (e) { if (name) $("screen").hidden = true; notice(e.message, reload); }
   }
   addEventListener("hashchange", open);
   addEventListener("beforeunload", (e) => { if (unsaved !== null || saving) e.preventDefault(); });
+  let arrived = null;
+  const ai = aiStudio({ $, make, ask, at, icon, SHAPE, hint, good, notice, text, toBuilder, line, words, state: () => ({ user, workspace, inventory, id, data }), go: (name, then) => { arrived = then; location.hash = "#" + at(name); } });
+  /** The page around this one can ask for a window, such as from its Flows page. */
+  function wished() { let wish = null; try { wish = framed && !id && workspace?.ai && user.edit && window.parent.weftWish; if (wish) window.parent.weftWish = null; } catch { return; } if (wish) ai.create(wish); }
+  addEventListener("message", (e) => { if (e.origin === location.origin && e.source === window.parent && framed && e.data?.weft === "wish" && workspace) wished(); });
   const studio = appStudio({ $, make, ask, actionButton, card, hint, csv, when, percent, at, run, notice, confirm,
     openDialog, line, words, choose, state: () => ({ user, workspace, view, prefs, inventory, id }), remember, eventRow, results });
   preferences();

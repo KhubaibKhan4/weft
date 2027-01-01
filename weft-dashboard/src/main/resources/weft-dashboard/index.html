@@ -200,6 +200,12 @@
     <div id="deltas" hidden></div>
     <div id="pair"></div>
   </dialog>
+  <dialog id="ai" aria-labelledby="ai-title">
+    <div class="overview"><h2 id="ai-title"></h2><button id="ai-close" aria-label="Close">✕</button></div>
+    <div id="ai-body"></div>
+    <p id="ai-say" role="alert"></p>
+    <div id="ai-foot" class="row"></div>
+  </dialog>
   <dialog id="ask" aria-labelledby="ask-title">
     <form method="dialog"><h2 id="ask-title"></h2><p id="ask-text"></p><div class="row"><button id="ask-yes" value="yes" class="primary"></button><button value="no">Cancel</button></div></form>
   </dialog>
@@ -221,6 +227,7 @@
   </dialog>
   <noscript>The dashboard needs JavaScript.</noscript>
   <script src="studio.js"></script>
+  <script src="ai.js"></script>
   <script src="dashboard.js"></script>
 </body>
 </html>

@@ -8,7 +8,7 @@ import java.security.MessageDigest
 import java.util.Base64
 
 /** What the page can ask for. Every change names the version the person was looking at, so nobody acts on something they have not seen. */
-internal class DashboardApi(private val rollouts: SavedRollouts, private val store: ScreenStore, private val linter: Linter, private val limits: Limits, private val saveImage: (suspend (String, ByteArray) -> String)?, private val loadsImages: Boolean = false, private val goals: List<String> = emptyList(), private val facts: Map<String, List<String>> = emptyMap(), private val needsApproval: Boolean = false, private val translate: Translate? = null, internal val workspace: DashboardWorkspace = DashboardWorkspace("Workspace"), private val listImages: (suspend () -> List<String>)? = null, internal val phone: PhonePreviews? = null) {
+internal class DashboardApi(private val rollouts: SavedRollouts, private val store: ScreenStore, internal val linter: Linter, internal val limits: Limits, private val saveImage: (suspend (String, ByteArray) -> String)?, private val loadsImages: Boolean = false, private val goals: List<String> = emptyList(), private val facts: Map<String, List<String>> = emptyMap(), private val needsApproval: Boolean = false, private val translate: Translate? = null, internal val workspace: DashboardWorkspace = DashboardWorkspace("Workspace"), private val listImages: (suspend () -> List<String>)? = null, internal val phone: PhonePreviews? = null) {
     /** The team's own components, or its own idea of a built-in one, for the builder. */
     private val components = buildJsonArray {
         linter.catalog.components.values.filter { it != Catalog.Default.components[it.name] }.forEach { c ->
@@ -58,7 +58,7 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
             // What someone would change next: the newest version that is out.
             (saved?.next?.document ?: saved?.plan?.takeIf { it.back == null }?.document ?: saved?.published)?.let { put("text", text(it)) }
             saved?.published?.let { put("liveText", text(it)) }
-            put("published", saved?.published?.revision); put("offline", saved?.offline == true); put("suggests", translate != null)
+            put("published", saved?.published?.revision); put("offline", saved?.offline == true); put("suggests", translate != null || workspace.writer != null)
             rollouts.status(id)?.let { put("rollout", rollout(it)) }
             saved?.plan?.let { put("plan", plan(it)) }
             draft?.let { putJsonObject("draft") { put("text", it.text); put("by", it.by); put("at", it.at); put("version", it.version)
@@ -105,12 +105,12 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
 
     /** Suggestions for the texts that [language] does not have yet. Nothing is saved: a person looks at them first. */
     suspend fun suggest(body: JsonObject): JsonObject {
-        val ask = translate ?: refuse(404, "This server cannot translate.")
+        val ask = translate ?: workspace.writer?.let(::translator) ?: refuse(404, "This server cannot translate.")
         val parts = Languages.parts(screen(body)); val base = parts["base"]?.jsonPrimitive?.contentOrNull ?: refuse(409, "Prepare the screen's own texts first."); val code = (body["language"] as? JsonPrimitive)?.contentOrNull.orEmpty()
         if (parts["languages"]!!.jsonArray.none { it.jsonObject["code"] == JsonPrimitive(code) } || code == base) refuse(409, "This screen no longer has that language.")
         val open = parts["texts"]!!.jsonArray.map { it.jsonObject }.mapNotNull { t -> val own = t["in"]!!.jsonObject; own[base]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() && own[code]?.jsonPrimitive?.content.isNullOrBlank() }?.let { t["key"]!!.jsonPrimitive.content to it } }
         if (open.isEmpty()) refuse(409, "Every text is translated already.")
-        val said = try { ask(open.map { it.second }, base, code) } catch (e: CancellationException) { throw e } catch (e: Exception) { System.err.println("Weft dashboard, translating: $e"); refuse(502, "The translation service did not answer. Try again, or type the texts.") }
+        val said = try { ask(open.map { it.second }, base, code) } catch (e: CancellationException) { throw e } catch (e: Refused) { throw e } catch (e: Exception) { System.err.println("Weft dashboard, translating: $e"); refuse(502, "The translation service did not answer. Try again, or type the texts.") }
         if (said.size != open.size) refuse(502, "The translation service sent an answer that does not fit.")
         // The app puts values where the names in braces are, so a text that lost one would show wrong.
         val good = open.zip(said).filter { (o, s) -> s.isNotBlank() && BRACES.findAll(o.second).map { it.value }.sorted().toList() == BRACES.findAll(s).map { it.value }.sorted().toList() }
@@ -152,6 +152,10 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
     private suspend fun newest(id: String, draft: ScreenDraft?): JsonObject? =
         if (draft != null) try { Json.parseToJsonElement(draft.text) as? JsonObject } catch (_: IllegalArgumentException) { null } else base(id)
     private suspend fun base(id: String): JsonObject? = store.load(id)?.let { s -> JsonObject(json(s.next?.document ?: s.plan?.takeIf { it.back == null }?.document ?: s.published) - "revision") }
+    internal suspend fun newest(id: String): JsonObject { val draft = store.draft(id); return newest(id, draft) ?: if (draft != null) refuse(422, "The draft of this screen is broken. Repair it first.") else refuse(404, "There is no screen named '$id'.") }
+    internal suspend fun draftVersion(id: String): Long = store.draft(id)?.version ?: 0
+    internal suspend fun names(): List<String> = (store.versions().keys + store.drafts().map { it.screen }).distinct().sorted()
+    internal suspend fun newestScreens(): Map<String, JsonObject> { val drafts = store.drafts().associateBy { it.screen }; return names().mapNotNull { id -> newest(id, drafts[id])?.let { id to it } }.toMap() }
     private fun same(a: JsonObject, b: JsonObject) = a == b || try { json(Document.decode(a.toString(), limits)) == json(Document.decode(b.toString(), limits)) } catch (_: WeftException) { false }
 
     /** The project's components, the screens that show each, and the drafts that only hold their newest versions. */
@@ -228,23 +232,6 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
         return JsonObject(shared() + buildJsonObject { putJsonArray("released") { done.forEach { add(it) } }; putJsonArray("left") { left.forEach { (id, why) -> addJsonObject { put("id", id); put("why", why) } } } })
     }
 
-    /** Asks the [writer] for a screen, or for a change to the one in `text`. It gets one chance to repair what the checks find. */
-    suspend fun write(writer: ScreenWriter, prompt: String, body: JsonObject): JsonObject {
-        val now = (body["text"] as? JsonPrimitive)?.contentOrNull?.let { text(decoded(it)) }; val instructions = Proposal.instructions(linter.catalog)
-        val ask = if (now == null) prompt else "This is the screen now:\n$now\n\nChange it like this: $prompt"
-        var problem = ""; var issues = emptyList<Finding>()
-        repeat(2) { turn ->
-            val raw = writer.write(instructions, if (turn == 0) ask else "$ask\n\nYour last answer could not be used: $problem\nAnswer with the whole corrected screen.")
-            if (raw.length > limits.maxPayloadChars) refuse(413, "The screen became too large. Describe a smaller one.")
-            val document = try { Document.decode(Proposal.clean(Json.parseToJsonElement(raw.substring(raw.indexOf('{').coerceAtLeast(0), raw.lastIndexOf('}') + 1)).jsonObject).toString(), limits) }
-            catch (e: WeftException) { problem = e.message.orEmpty().take(500); return@repeat } catch (_: IllegalArgumentException) { problem = "It was not valid JSON."; return@repeat }
-            issues = linter.lint(document).filter { it.severity == Severity.Error }
-            if (issues.isEmpty()) return buildJsonObject { put("text", text(document)) }
-            problem = issues.take(20).joinToString("; ") { "${it.message} at ${it.at}" }
-        }
-        refuse(422, "The model could not write a working screen. Describe it in more detail, or try a larger model.", issues)
-    }
-
     fun generated(raw: String): JsonObject {
         if (raw.length > limits.maxPayloadChars) refuse(413, "Generated screen is too large.")
         val generated = decoded(raw.trim().removePrefix("```json").removeSuffix("```").trim())
@@ -270,8 +257,8 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
     }.toString() } ?: refuse(404, "There is no component named \"$name\".")
     fun neat(text: String): String = text(decoded(text))
 
-    private fun decoded(text: String) = try { Document.decode(text, limits) } catch (e: WeftException) { refuse(422, "Fix the JSON first: ${e.message}") }
-    private fun screen(body: JsonObject) = Json.parseToJsonElement(decoded(body["text"]?.let { (it as? JsonPrimitive)?.contentOrNull } ?: refuse(400, "There is no screen to change.")).encode()).jsonObject
+    internal fun decoded(text: String) = try { Document.decode(text, limits) } catch (e: WeftException) { refuse(422, "Fix the JSON first: ${e.message}") }
+    internal fun screen(body: JsonObject) = Json.parseToJsonElement(decoded(body["text"]?.let { (it as? JsonPrimitive)?.contentOrNull } ?: refuse(400, "There is no screen to change.")).encode()).jsonObject
 
     /** Says which texts the screen has in which language, and changes them if there is a `step`. */
     fun languages(body: JsonObject): JsonObject {
@@ -300,7 +287,7 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
             (saved?.next?.document ?: saved?.published)?.let { out -> putJsonArray("changes") { Changes.between(json(out), json(document)).forEach { c -> addJsonObject { put("text", c.text); put("at", c.at) } } } }
         }
     }
-    private fun json(document: Document) = Json.parseToJsonElement(document.encode()).jsonObject
+    internal fun json(document: Document) = Json.parseToJsonElement(document.encode()).jsonObject
 
     private class Review(val state: String?, val by: String?)
     /** Where the draft stands. An approval is for one text: it is void after a change, and holds again if the change is undone. */
@@ -517,7 +504,7 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
     private fun audience(audience: Audience) = WeftJson.encodeToJsonElement(Audience.serializer(), audience)
 
     // The revision is set on release, and would only confuse in the editor.
-    private fun text(document: Document) = pretty.encodeToString(JsonElement.serializer(), JsonObject(Json.parseToJsonElement(document.encode()).jsonObject - "revision"))
+    internal fun text(document: Document) = pretty.encodeToString(JsonElement.serializer(), JsonObject(Json.parseToJsonElement(document.encode()).jsonObject - "revision"))
 
     private fun JsonObject.number(name: String) = (this[name] as? JsonPrimitive)?.longOrNull ?: refuse(400, "\"$name\" is missing.")
     private fun JsonObject.share() = (this["percent"] as? JsonPrimitive)?.doubleOrNull?.takeIf { it in 0.0..100.0 } ?: refuse(400, "A percentage is between 0 and 100.")

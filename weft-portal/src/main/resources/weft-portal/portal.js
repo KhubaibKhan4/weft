@@ -211,9 +211,11 @@
 
   // ---- Flows ----
   let picked = null;
+  /** Opens the dashboard's AI window for several screens at once. It says itself when no service is connected. */
+  const aiFlow = () => may("Editor") && button("Create a flow with AI", async () => { const { provider } = await ask("GET", here("/ai")); if (!provider) { location.hash = `#/apps/${at(app.id)}/ai`; return; } window.weftWish = "flow"; location.hash = `#/apps/${at(app.id)}/screens`; });
   async function showFlow() {
     const mine = round, f = await ask("GET", here("/flow")); if (mine !== round) return;
-    if (!f.screens.length) return show(head("Flows", "How people get from screen to screen."), empty("flows", "There are no screens yet", "Make one, and this page shows how they lead to each other.", make("a", { className: "cta small", href: `#/apps/${at(app.id)}/screens`, textContent: "Go to Screens" })));
+    if (!f.screens.length) return show(head("Flows", "How people get from screen to screen."), empty("flows", "There are no screens yet", "Make one, and this page shows how they lead to each other. Or describe what people want to do, and AI makes all of them.", aiFlow(), make("a", { className: "cta small", href: `#/apps/${at(app.id)}/screens`, textContent: "Go to Screens" })));
     const known = new Map(f.screens.map((s) => [s.id, s])), missing = [...new Set(f.links.filter((l) => !l.known).map((l) => l.to))];
     // Each screen stands as many columns from the start as it takes taps to get there.
     const depth = new Map([[f.start, 0]]); for (const id of depth.keys()) for (const l of f.links) if (l.from === id && !depth.has(l.to)) depth.set(l.to, depth.get(id) + 1);
@@ -248,7 +250,7 @@
         make("h3", { textContent: "Reached from" }), into.length ? make("div", { className: "steps-list" }, into.map((id) => step("Opens this screen", id))) : text(picked === f.start ? "The app starts here." : "No screen leads here.", picked === f.start ? "soft" : "bad"));
     };
     const total = new Set(missing).size + lost.filter((id) => known.has(id)).length;
-    show(make("div", { className: "wide" }, head("Flows", `How people get from screen to screen. ${may("Editor") ? "Drag the dot beside a screen to another one to connect them. " : ""}Drafts count too, and “opened” is from the last 7 days.${total ? ` ${count(total, "screen needs", "screens need")} a look.` : ""}`), make("div", { className: "flow" }, map, side))); redraw();
+    show(make("div", { className: "wide" }, head("Flows", `How people get from screen to screen. ${may("Editor") ? "Drag the dot beside a screen to another one to connect them. " : ""}Drafts count too, and “opened” is from the last 7 days.${total ? ` ${count(total, "screen needs", "screens need")} a look.` : ""}`, aiFlow()), make("div", { className: "flow" }, map, side))); redraw();
   }
   /** What can open another screen on [id], with the text it was read from. */
   async function doors(id) {
@@ -456,10 +458,10 @@
     let tool = 0; const how = make("div"), drawTool = () => { const [, about, code] = TOOLS[tool]; how.replaceChildren(make("div", { className: "kinds" }, TOOLS.map(([label], i) => { const b = make("button", { type: "button", textContent: label, onclick: () => { tool = i; drawTool(); } }); b.setAttribute("aria-pressed", i === tool); return b; })), text(about, "soft"), make("pre", { textContent: code }), copier(() => TOOLS[tool][2])); };
     drawTool(); if (owner) drawForm();
     show(head("AI and tools", "Describe a screen and let AI draft it, or let your coding tool work on your screens."),
-      card(make("h2", { textContent: "Write screens with AI" }), text("Editors then find Generate with AI under Screens, and Change with AI beside each screen. The result is a draft that you check. What they write, and the screen they change, is sent to the service you choose.", "soft"),
+      card(make("h2", { textContent: "Write screens with AI" }), text("Editors can describe a screen, copy one from a screenshot, plan a whole flow, change or repair a screen, translate it and make it accessible. They see every result before it is used. What they write, their picture and the screen they change are sent to the service you choose.", "soft"),
         now.provider && !now.works && text("The saved key cannot be read any more, because the server's secret changed. Paste it again.", "bad"),
         !owner ? text(now.provider ? `${KINDS.find(([k]) => k === now.provider)[1]} is connected, with ${now.model}.` : "An owner of this project can connect a service.") : now.ready ? form : text("This portal cannot keep keys yet. Whoever runs it has to set PORTAL_SECRET.")),
-      card(make("h2", { textContent: "Connect your coding tool" }), text("Weft has an MCP server. Your tool can list and read screens, look up components, check a screen and save drafts. With a token that can release, it can also release. It can never approve a draft.", "soft"),
+      card(make("h2", { textContent: "Connect your coding tool" }), text("Weft has an MCP server. Your tool can read screens and how they lead to each other, look up components, check, repair and translate screens, and save drafts. With a token that can release, it can also release. It can never approve a draft.", "soft"),
         make("ol", { className: "steps-plain" }, make("li", {}, "Make a token under ", make("a", { href: `#/apps/${at(app.id)}/api`, textContent: "API access" }), ". “Can edit” is enough for drafts."), make("li", {}, "Save it on your computer as WEFT_TOKEN."), make("li", {}, "Add Weft to your tool:")), how,
         text("ChatGPT and Claude on the web only connect to servers on the internet that offer a sign-in of their own, which this one does not have yet.", "soft")));
   }
@@ -652,6 +654,7 @@
       // The dashboard saves before it leaves a screen, so its frame only moves; it never starts over within one app.
       const frame = $("frame"), base = `apps/${at(app.id)}/screens/`, hash = part ? "#/" + at(part) : "#view/" + work; $("page").hidden = true; frame.hidden = false;
       if (!frame.src.includes("/" + base)) frame.src = base + hash; else if (frame.contentWindow.location.hash !== hash) frame.contentWindow.location.replace(new URL(base + hash, document.baseURI)); // in full, since it would count from this page
+      if (window.weftWish) frame.contentWindow.postMessage({ weft: "wish" }, location.origin); // a page that still loads looks for it itself
     } catch (x) { if (mine !== round) return; if (x.status === 401) { me = null; signIn(false); } else { $("side").hidden = $("menu").hidden = true; show(card(text(x.message), make("a", { href: "#/", textContent: "Your projects" }))); } }
   }
   addEventListener("hashchange", open);

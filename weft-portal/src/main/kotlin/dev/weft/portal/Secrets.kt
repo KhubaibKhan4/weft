@@ -47,7 +47,11 @@ internal suspend fun Portal.saveAi(app: App, next: AiSettings?) {
 internal suspend fun Portal.writer(app: String): ScreenWriter? {
     val s = aiSettings(app) ?: return null; val key = if (s.key.isEmpty()) "" else vault?.open(s.key, "ai/$app") ?: return null
     // The name can lead somewhere else by now, so it is looked up again for each screen.
-    return ScreenWriter { instructions, prompt -> if (s.address.isNotEmpty()) reachable(s.address); AiWriter(s.provider, s.model, key, s.address).write(instructions, prompt) }
+    return object : ScreenWriter {
+        private fun model(): AiWriter { if (s.address.isNotEmpty()) reachable(s.address); return AiWriter(s.provider, s.model, key, s.address) }
+        override suspend fun write(instructions: String, prompt: String) = model().write(instructions, prompt)
+        override suspend fun write(instructions: String, prompt: String, picture: AiPicture) = model().write(instructions, prompt, picture)
+    }
 }
 /** On a portal in the internet, nobody may make the server ask a computer in its own network. */
 internal fun Portal.reachable(address: String) {

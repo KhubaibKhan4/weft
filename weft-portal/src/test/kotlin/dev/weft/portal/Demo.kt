@@ -40,7 +40,7 @@ fun main(): Unit = runBlocking(Dispatchers.Default) {
     trouble(3, "2.4", "ios", ProblemReport("basket", 0, "The screen could not be loaded: it needs a newer version of the app.")); trouble(1, "2.4", "web", ProblemReport("tea", 3, "The picture could not be loaded.", "root/0"))
     // Phones only reach the pages that need a secret link. The portal itself, with its known password, stays on this computer.
     phones()?.let { embeddedServer(Netty, port = PORT + 1, host = "0.0.0.0") { routing { weftPreviews(portal) } }.start(wait = false); println("Phones in this network can open previews at $it") }
-    embeddedServer(Netty, port = PORT, host = "127.0.0.1") { routing { standIn(); weftPortal(portal) } }.start(wait = true)
+    embeddedServer(Netty, port = PORT, host = "127.0.0.1") { routing { standIn(); standInAi(); weftPortal(portal) } }.start(wait = true)
 }
 
 /** With `PHONES=yes` in the environment, phones in the same network can show drafts. */

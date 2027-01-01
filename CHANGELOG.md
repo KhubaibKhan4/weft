@@ -46,8 +46,9 @@ Android apps need `compileSdk` 37.1, because of Compose 1.13. The libraries work
   and connects an app.
 - **Projects at a glance:** the list of projects shows each one's first screen on a small phone, how often it was opened, and what waits for you.
   Pin, sort, search, or see them as a list, and begin a new project with a first screen.
-- **AI and coding tools:** connect Claude, ChatGPT, Gemini or another service to a project, and describe a screen or a change to one. The portal
-  is an MCP server for Claude Code, Codex, Gemini CLI, Cursor and VS Code. See [AI and coding tools](docs/guide.md#ai-and-coding-tools).
+- **AI and coding tools:** connect Claude, ChatGPT, Gemini or another service to a project. Describe a screen, copy one from a screenshot, plan a
+  whole flow, change a screen without losing its data, repair broken JSON, translate, and find and fix accessibility problems. You see every result
+  before it is used. The portal is an MCP server for Claude Code, Codex, Gemini CLI, Cursor and VS Code. See [AI and coding tools](docs/guide.md#ai-and-coding-tools).
 - **Design systems:** colors, corners and spacing for all screens of a project, from Figma, a tokens file or one color, and the colors of the
   wallpaper on Android. See [Design system](docs/guide.md#design-system).
 - **Purchases:** Google Play, RevenueCat and Stripe payment pages, with `purchase`, `loadProducts` and `restorePurchases`. See
