@@ -124,3 +124,9 @@ main.site { padding: 0; } main.site > * { max-width: none; } .band { padding: cl
   .pricing-body .inner { max-width:520px }
   .plan-price strong { font-size:44px }
 }
+.kit-tools { display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin-top:24px }
+.kit-tools input { flex:2 1 270px; min-width:0 }
+.kit-tools select { flex:1 1 180px }
+.kit-grid + button { margin-top:24px }
+.binding-preview { background:var(--bg); border:1px solid var(--line); padding:16px; border-radius:14px; overflow-wrap:anywhere }
+.binding-preview p { margin:4px 0 8px; color:var(--brand) }
