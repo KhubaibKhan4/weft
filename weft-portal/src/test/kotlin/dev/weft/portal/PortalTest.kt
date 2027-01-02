@@ -74,12 +74,14 @@ class PortalTest {
         scope.cancel()
     }
 
-    @Test fun aLinkShowsOneDraftOnAPhone() = with { _, new ->
+    @Test fun aLinkShowsOneDraftOnAPhone() = with { portal, new ->
         val ann = new().first(); val app = ann.app(); val phone = createClient { followRedirects = false }
         fun text(words: String) = screen("home", """{"type":"column","children":[{"type":"text","props":{"text":"$words"}},{"type":"image","props":{"url":"http://localhost/pictures/$app/a.png","alt":"A cup"}}]}""")
         suspend fun save(words: String, version: Long) = ann.dash(app, HttpMethod.Put, "screens/home/draft", buildJsonObject { put("text", words); put("version", version) }.toString())["version"]!!.jsonPrimitive.long
         suspend fun look(secret: String, after: String = "") = phone.get("/preview/api/draft?after=$after") { header("Weft-Preview", secret); header("Weft-Phone", "p1") }
-        ann.dash(app, HttpMethod.Post, "screens/home/phone", "{}", 404); var version = save(text("One"), 0)
+        var version = save(text("One"), 0)
+        ann.dash(app, HttpMethod.Post, "screens/home/phone", "{}", 403)
+        portal.exampleOwners = setOf("ann@example.com")
         assertTrue(ann.dash(app, HttpMethod.Get, "screens/home")["phone"]!!.jsonPrimitive.boolean)
         val made = ann.dash(app, HttpMethod.Post, "screens/home/phone", "{}"); val secret = made["link"]!!.jsonPrimitive.content.substringAfter("http://localhost/preview/#")
         assertTrue(made["code"]!!.jsonArray.let { rows -> rows.size > 20 && rows.all { it.jsonPrimitive.content.length == rows.size } })
@@ -527,11 +529,23 @@ class PortalTest {
         assertEquals(listOf("home", "island", "teas"), flow["screens"]!!.jsonArray.map { it.jsonObject["id"]!!.jsonPrimitive.content })
     }
 
-    @Test fun teamControls() = with { _, new ->
+    @Test fun teamControls() = with { portal, new ->
         val ann = new().first(); val app = ann.app()
         val guest = new().join(ann, app, "Viewer", "guest")
+        guest.get("admin/overview", 403)
+        val inventory = ann.get("admin/overview")
+        assertTrue(inventory["projects"]!!.jsonArray.any { it.jsonObject["id"]?.jsonPrimitive?.content == app })
+        guest.post("admin/projects/$app", """{"name":"Denied"}""", 403)
+        guest.post("admin/subscriptions/inspect", """{"email":"ann@example.com"}""", 403)
+        ann.post("admin/projects/$app", """{"name":"Operations demo","closed":true}""")
+        assertTrue(ann.get("apps/$app")["closed"]!!.jsonPrimitive.boolean)
+        ann.post("admin/projects/$app", """{"closed":false}""")
+        assertEquals("Operations demo", ann.get("apps/$app")["name"]!!.jsonPrimitive.content)
+        assertEquals("Free", ann.post("admin/subscriptions/inspect", """{"email":"ann@example.com","refresh":true}""")["plan"]!!.jsonPrimitive.content)
         val role = """{"name":"Author","level":"Editor","approve":false}"""
         guest.post("apps/$app/roles", role, 403)
+        ann.post("apps/$app/roles", role, 403)
+        portal.exampleOwners = setOf("ann@example.com")
         ann.post("apps/$app/roles", role)
         ann.post("apps/$app/members", """{"email":"guest@example.com","custom":"Author"}""")
         assertEquals("Editor", guest.get("apps/$app")["role"]!!.jsonPrimitive.content)
@@ -542,7 +556,8 @@ class PortalTest {
         assertTrue(ann.get("apps/$app/invites")["pending"]!!.jsonArray.isEmpty())
     }
 
-    @Test fun aTestCountsGoalsFromEvents() = with { _, new ->
+    @Test fun aTestCountsGoalsFromEvents() = with { portal, new ->
+        portal.exampleOwners = setOf("ann@example.com")
         val ann = new().first(); val app = ann.app(); val key = ann.get("apps/$app")["key"]!!.jsonPrimitive.content
         ann.post("apps/$app/goals", """{"name":"screen_opened","on":true}""", 422); ann.post("apps/$app/goals", """{"name":"ordered","on":true}""")
         ann.release(app, "home", screen("home", """{"type":"text","props":{"text":"A"}}"""))

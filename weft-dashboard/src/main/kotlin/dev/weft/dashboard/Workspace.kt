@@ -205,7 +205,7 @@ public class DashboardWorkspace(
     }
 
     @Synchronized
-    internal fun record(id: String, by: String, action: String, note: String = "") {
+    public fun record(id: String, by: String, action: String, note: String = "") {
         // The page saves while someone types. One entry for that is enough.
         events.firstOrNull()?.let { if (action == SAVED && it.str("action") == SAVED && it.str("id") == id && it.str("by") == by) events.removeFirst() }
         events.addFirst(buildJsonObject {

@@ -76,10 +76,17 @@ const weftSite = (make, open, charts, pictures, looks) => {
       ["Crash reports", "Give a problem an owner and a priority, and mark it resolved."],
       ["Remote config", "Change values, announcements and required updates while the app is out."],
     ]), pictures.film("f-builder", "Someone drags a picture and a button onto a phone and makes the screen green.", { width: 1400, height: 875 }), to("#/features", "All features")),
+    band("tint", h(2, "From first screen to release"),
+      make("div",{className:"home-product-grid"},
+        ...[["f-flows","Connect screens and conditions","#/features"],["f-analytics","See how people use your app","#/features"],["k-fieldwork","Preview an app starter kit","#/templates/kit-fieldwork"]]
+          .map(([image,title,href])=>make("figure",{}, image.startsWith("k-")
+            ? make("img",{src:"pictures/"+image+".png",alt:"Fieldwork starter kit home screen",loading:"lazy"})
+            : pictures.image(image,title,{width:1400,height:875}),
+            make("figcaption",{},to(href,title)))))),
     band("deep", h(2, "One screen, four platforms"), p("The same document becomes a native Compose screen everywhere your Kotlin Multiplatform app runs."), places(), to("#/platforms", "What works where")),
     band("numbers", make("div", { className: "split" }, make("div", {}, h(2, "See a change land"), p("Follow each screen by the day. Point at the chart, or use the arrow keys."), to("#/docs/app-services", "How the numbers are counted")), sample())),
     band("tint", h(2, "From an empty project to a live screen"), steps(["Make a project", "It gets its own screens, team, key and numbers."], ["Connect your app", "Paste a few lines of Kotlin from the project's settings."], ["Release a screen", "Your app shows it the next time someone opens it, or at once if they are looking at it."]), begin()),
-    band("", h(2,"One project is free"),p("Pro includes 10 open projects for $19 a month. Team includes 50 for $49 a month."),to("#/pricing","Compare plans","cta")),
+    band("", h(2,"One project is free"),p("Pro includes 10 open projects for $19 a month. Team includes 50 for $100 a month."),to("#/pricing","Compare plans","cta")),
     foot(),
   ];
   function sample() {

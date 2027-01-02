@@ -148,6 +148,11 @@
     $("dialog").className = "part-dialog template-dialog"; history.replaceState(null, "", link); $("dialog").addEventListener("close", () => { if (location.hash === link) history.replaceState(null, "", "#/templates"); }, { once: true });
   }
   function marketplace(selected) {
+    const covers = {"E-commerce":"fieldwork","Fintech":"ledger","Food delivery":"saffron",
+      "Fitness":"stride","Social":"circle","Travel":"harbour", "Learning":"stride",
+      "Appointments":"harbour","Rentals":"fieldwork","Events":"circle","Home services":"harbour",
+      "Wellness":"stride","Logistics":"saffron","Community":"circle","Subscriptions":"fieldwork",
+      "Outdoors":"harbour","Media":"circle","Operations":"ledger"};
     function install(k) {
       const slug = "kit-" + k.name.toLowerCase();
       const frame = make("iframe", {className:"kit-player", title:k.name+" interactive preview"});
@@ -177,8 +182,15 @@
       routes.onchange = () => { stack.length = 0; paint(); };
       theme.onchange = () => frame.contentWindow?.postMessage({weft:"dark",on:theme.value==="dark"},location.origin);
       window.addEventListener("message",receive);
-      $("dialog").addEventListener("close",()=>{window.removeEventListener("message",receive);frame.remove();},{once:true});
-      frame.src = "kit-preview/index.html?embed=1&bare=1&kit=1";
+      const dialogElement = $("dialog");
+      const cleanup = () => {
+        if (dialogElement.open && dialogElement.contains(frame)) return;
+        window.removeEventListener("message",receive);
+        dialogElement.removeEventListener("close",cleanup);
+        frame.remove();
+      };
+      dialogElement.addEventListener("close",cleanup);
+      frame.src = "kit-preview/index.html?embed=1&compare=1&bare=1&kit=1";
       const preview = make("section",{className:"kit-preview"},
         make("div",{className:"kit-controls"},field("Screen",routes),field("Theme",theme)),frame,
         make("a",{href:"#/templates/"+at(slug),textContent:"Link to this kit"}));
@@ -221,7 +233,10 @@
       grid.replaceChildren(...matches.slice(0,limit).map(k=>{
         const sample = make("div",{className:"kit-sample"},make("small",{textContent:k.category}),make("strong",{textContent:k.item}),make("span",{textContent:k.value}));
         sample.style.setProperty("--kit",k.light); sample.style.setProperty("--night",k.dark);
-        return make("article",{},sample,make("h3",{textContent:k.name}),text(k.steps.join(" → "), "soft"),button("Explore " + k.name,()=>install(k),"primary"));
+        const cover = covers[k.category];
+        const image = cover && make("img",{className:"kit-cover",src:"pictures/k-"+cover+".png",
+          loading:"lazy",alt:cover === k.name.toLowerCase() ? k.name+" app preview" : ""});
+        return make("article",{},image,sample,make("h3",{textContent:k.name}),text(k.steps.join(" → "), "soft"),button("Explore " + k.name,()=>install(k),"primary"));
       }));
     }
     search.oninput = category.onchange = ()=>{limit=12; render();};
@@ -667,6 +682,7 @@
       result.textContent = "";
       try {
         const spec = requestSpec();
+        if (app.advanced === false && spec.method !== "GET") throw Error("Write requests in the portal tester require Pro or Team.");
         const target = new URL(spec.url,spec.url.startsWith("/") ? baseUrl.value.trim() : undefined);
         if (target.protocol!=="https:" || target.origin===location.origin || target.username || target.password)
           throw Error("Use a separate HTTPS test origin.");
@@ -1108,8 +1124,9 @@
   // ---- Events ----
   let days = 14, event = null;
   async function showEvents() {
-    const mine = round, d = await ask("GET", here(`/events?days=${days}`)); if (mine !== round) return;
-    const span = choose([[7, "Last 7 days"], [14, "Last 14 days"], [30, "Last 30 days"], [90, "Last 90 days"]], days); span.setAttribute("aria-label", "Time"); span.onchange = run(async () => { days = Number(span.value); await showEvents(); });
+    const range = app.advanced === false ? 7 : days;
+    const mine = round, d = await ask("GET", here(`/events?days=${range}`)); if (mine !== round) return;
+    const span = choose(app.advanced === false ? [[7, "Last 7 days"]] : [[7, "Last 7 days"], [14, "Last 14 days"], [30, "Last 30 days"], [90, "Last 90 days"]], range); span.setAttribute("aria-label", "Time"); span.onchange = run(async () => { days = Number(span.value); await showEvents(); });
     const top = head("Events", "How often something happened in your app.", span);
     if (!d.events.length) return show(top, telemetry(false), empty("events", "Nothing was counted in this time", "Opened screens and problems count by themselves once your app is connected, and so does everything a screen sends with track.", make("a", { className: "cta small", href: `#/apps/${at(app.id)}/settings`, textContent: "How to connect your app" })));
     const one = d.events.find((e) => e.name === event) ?? d.events[0]; event = one.name; const sum = (e) => e.counts.reduce((a, b) => a + b, 0);
@@ -1355,15 +1372,46 @@
       return button("Choose " + plan.name,()=>subscribe(plan.name),plan.name === "Pro" ? "primary" : "");
     }
     const audience = {Free:"Build your first app.",Pro:"Run several apps side by side.",Team:"Manage a portfolio of apps."};
+    const benefits = {
+      Free: ["Design and release your first app", "Start from an application kit", "Compare drafts in browser device frames"],
+      Pro: ["Own up to ten open projects", "Keep client apps in separate projects", "Preview drafts on devices with live QR links"],
+      Team: ["Own up to fifty open projects", "Organize projects across teams and clients", "Assign custom project roles and stage releases"],
+    };
+    const sharedFeatures = [
+      "Visual screen and flow editors",
+      "App starter kits and design system",
+      "SDK bindings and browser device previews",
+    ];
     const grid = make("div",{className:"plans-grid"}, info.plans.map(p =>
       make("article",{className:"plan-card" + (p.name === "Pro" ? " featured-plan" : "")},
         make("div",{className:"plan-title"},planMark(p.name),make("h2",{},p.name)),
         text(audience[p.name],"soft"),
         make("div",{className:"plan-price"},make("strong",{},"$" + p.price)," / month"),
         make("b",{},p.limit + " open project" + (p.limit === 1 ? "" : "s")),
+        make("ul",{className:"plan-benefits"},...benefits[p.name].map(label=>make("li",{},label))),
         action(p))));
-    const included = make("div",{className:"plan-includes"},make("strong",{},"Every plan includes"),
-      ...["Visual editor","Starter kits","Live QR preview","Releases","Analytics"].map(label=>make("span",{},label)));
+    const compareRow = (label, values) => make("tr",{},make("th",{scope:"row"},label),
+      ...values.map(value=>make("td",{},value)));
+    const comparison = make("section",{className:"plan-comparison"},
+      make("h2",{},"Compare plans"),
+      text("Start with the core tools, then add live device previews and advanced release controls as you grow.","soft"),
+      make("div",{className:"plan-table-scroll",tabIndex:0,role:"region",ariaLabel:"Plan comparison"},
+        make("table",{},
+          make("thead",{},make("tr",{},make("th",{scope:"col"},"Feature"),
+            ...info.plans.map(p=>make("th",{scope:"col"},p.name)))),
+          make("tbody",{},compareRow("Open projects you own",info.plans.map(p=>String(p.limit))),
+            compareRow("Portal API tester", ["GET", "GET and writes", "GET and writes"]),
+            compareRow("Live QR device previews", ["—", "Included", "Included"]),
+            compareRow("Releases", ["Publish to everyone", "Publish, stage and schedule", "Publish, stage and schedule"]),
+            compareRow("Event history", ["7 days", "90 days", "90 days"]),
+            compareRow("Project collaboration", ["Standard roles", "Custom roles", "Custom roles"]),
+            ...sharedFeatures.map(feature=>compareRow(feature,info.plans.map(()=>"Included")))))));
+    const faq = make("section",{className:"plan-faq"},make("h2",{},"Pricing questions"),
+      ...[
+        ["What counts toward my project limit?","Open projects you own count, including projects you co-own. Projects where you only collaborate do not count. Closing a project frees a slot."],
+        ["What happens if I downgrade?","Your existing projects remain accessible. To open another project, bring your usage below the new limit or upgrade."],
+        ["How do I change or cancel a paid plan?","Open Account → Billing and choose Manage billing. If you cancel, your plan stays active until the current billing period ends."],
+      ].map(([question,answer])=>make("details",{},make("summary",{},question),text(answer,"soft"))));
     const usage = current && card(
       make("div",{className:"row"}, make("h2",{className:"grow"},planName(current.name)),
         info.linked && button("Manage billing",manage)),
@@ -1376,16 +1424,16 @@
       account && location.hash.endsWith("/return") && current.price === 0 && text("No active paid subscription confirmed yet. Refresh after Stripe processes your payment.","soft"),
       account && button("Refresh status",()=>showPlans(true),"link"));
     const terms = text("Prices in USD per account. Paid plans renew monthly until cancelled. Manage or cancel through Stripe. Only open projects you own count toward the limit.","soft plan-terms");
-    const content = make("div",{className:"plans-content"},usage,grid,included,terms);
+    const content = make("div",{className:"plans-content"},usage,grid,comparison,terms,!account && faq);
     if (account) return show(head("Billing","Your plan and project usage"),content);
     show(make("section",{className:"band pricing-hero"},pricingThreads(),pricingThreads(),
         make("div",{className:"inner"},make("strong",{},"Pricing"),
           make("h1",{},"Start free. ",make("em",{},"Grow with Weft.")),
-          text("Every plan has the same tools. Choose how many projects you need."))),
+          text("Design, preview and ship your apps. Compare project limits, live previews, release controls and team features."))),
       make("section",{className:"band pricing-body"},make("div",{className:"inner"},content)),site().foot());
     $("page").classList.add("site");
   }
-  const SELF = [["profile", "Profile", "preferences"], ["billing","Billing","payments"], ["security", "Password and sign-in", "lock"], ["devices", "Devices", "devices"], ["people", "Everyone", "team"]], selves = () => SELF.filter(([id]) => id !== "people" || me.admin);
+  const SELF = [["profile", "Profile", "preferences"], ["billing","Billing","payments"], ["security", "Password and sign-in", "lock"], ["devices", "Devices", "devices"], ["admin", "Admin", "lock"], ["people", "Everyone", "team"]], selves = () => SELF.filter(([id]) => !["admin","people"].includes(id) || me.admin);
   const selfAt = (id) => "#/account" + (id === "profile" ? "" : "/" + id);
   /** The menu of the account, with the way back to where the person came from. */
   function selfside(now) {
@@ -1401,6 +1449,56 @@
     const now = selves().find(([id]) => id === wish)?.[0] ?? "profile", mine = round; selfside(now); document.title = `${SELF.find(([id]) => id === now)[1]} · Your account · Weft`;
     try { localStorage.setItem("weft.panel." + me.email, now); } catch {}
     if (now === "billing") return showPlans(true);
+    if (now === "admin") {
+      const data = await ask("GET","admin/overview");
+      if (mine !== round) return;
+      const query = input({type:"search",placeholder:"Search by project name or ID",ariaLabel:"Search projects"});
+      const list = make("div",{className:"admin-projects"});
+      const changeProject = (project, close) => {
+        const name = input({value:project.name,required:true,maxLength:60});
+        const label = close === undefined ? "Rename project" : close ? "Close project" : "Reopen project";
+        dialog(label,"Confirm",async () => {
+          await ask("POST","admin/projects/"+at(project.id),close === undefined ? {name:name.value.trim()} : {closed:close});
+          await open();
+        },close === undefined ? field("Project name",name) : text(close
+          ? "Closing " + project.name + " keeps the project and its data, and stops it from serving screens."
+          : "Reopening " + project.name + " is subject to the owners’ project limits."));
+      };
+      const email = input({type:"email",required:true,placeholder:"name@example.com"});
+      const details = make("div",{role:"status",className:"admin-subscription"});
+      const lookup = async (refreshStatus = false) => {
+        if (!email.reportValidity()) return;
+        const billing = await ask("POST","admin/subscriptions/inspect",{email:email.value,refresh:refreshStatus});
+        const customer = billing.customer;
+        details.replaceChildren(
+          make("strong",{},billing.email+" · "+planName(billing.plan)),
+          text(billing.status.replaceAll("_"," ") + (billing.ending ? " · Cancellation scheduled" : ""),"soft"),
+          ...(customer ? [text("Stripe customer "+customer,"soft"),
+            make("a",{href:"https://dashboard.stripe.com/customers/"+at(customer),target:"_blank",rel:"noopener noreferrer"}, "Open Stripe customer"),
+            make("a",{href:"https://dashboard.stripe.com/test/customers/"+at(customer),target:"_blank",rel:"noopener noreferrer"}, "Open Stripe test customer")] : []),
+        );
+      };
+      const refresh = () => {
+        const term = query.value.trim().toLowerCase();
+        const items = data.projects.filter(p => [p.name,p.id,p.environment].join(" ").toLowerCase().includes(term));
+        list.replaceChildren(...(items.length ? items.map(p => make("div",{className:"row"},
+          make("strong",{className:"grow"},p.name),text(p.id,"soft"),text(p.environment || "Default","soft"),
+          text(count(p.members,"member"),"soft"),text(p.closed ? "Closed" : "Open","soft"),
+          button("Rename",()=>changeProject(p),"link"),
+          button(p.closed ? "Reopen" : "Close",()=>changeProject(p,!p.closed),"link"))) : [text("No matching projects.","soft")]));
+      };
+      query.oninput = refresh;
+      refresh();
+      return show(head("Admin","Portal accounts and project inventory"), card(make("div",{className:"row"},
+        text(count(data.accounts,"account")),text(data.openProjects+" open projects"),text(data.closedProjects+" closed projects"),
+        make("a",{href:"#/account/people",className:"side-cta"}, "Manage accounts"))),
+        card(make("h2",{},"Projects"),query,list),
+        card(make("h2",{},"Subscriptions"),
+          text("Look up an account, refresh its Stripe status, and open its customer record to change a subscription.","soft"),
+          make("form",{className:"row",onsubmit:run(async ()=>lookup())},
+            field("Account email",email),make("button",{type:"submit"},"Look up"),
+            button("Refresh from Stripe",()=>lookup(true),"link")),details));
+    }
     const showAccount = () => open(), all = now === "people" ? (await ask("GET", "accounts")).accounts : null, { devices } = now === "devices" ? await ask("GET", "me/devices") : { devices: [] }; if (mine !== round) return;
     const myName = input({ value: me.name, required: true, maxLength: 80, autocomplete: "name" }), myTitle = input({ value: me.title ?? "", maxLength: 80, placeholder: "Designer", autocomplete: "organization-title" }), kept = make("span", { className: "good" }), file = make("input", { type: "file", accept: "image/png,image/jpeg,image/webp", hidden: true }); kept.setAttribute("role", "status");
     const again = () => open();

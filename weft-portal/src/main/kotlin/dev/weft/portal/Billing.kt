@@ -112,6 +112,9 @@ public class StripeBilling internal constructor(
             refuse(409,"Wait for your checkout link to expire before deleting this account.")
     }
 
+    internal suspend fun customerId(portal: Portal, email: String): String? =
+        portal.store.get("billing", email)?.let(::link)?.customer?.takeIf { it.matches(Regex("cus_[A-Za-z0-9]+")) }
+
     internal suspend fun manage(portal: Portal,email: String): String {
         val customer = portal.store.get("billing",email)?.let(::link)?.customer.orEmpty()
         if (customer.isEmpty()) refuse(404,"No billing account yet.")
@@ -127,7 +130,7 @@ public class StripeBilling internal constructor(
     }
 
     private companion object {
-        val amounts = mapOf("Pro" to 1900, "Team" to 4900)
+        val amounts = mapOf("Pro" to 1900, "Team" to 10000)
         val http by lazy { HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build() }
         fun transport(key: String): suspend (String,Map<String,String>,String?) -> JsonObject {
             require(key.isNotBlank())

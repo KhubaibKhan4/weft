@@ -25,6 +25,7 @@ public data class DashboardUser(
     val canRelease: Boolean = false,
     /** May approve a draft that someone else made, or ask for changes. */
     val canApprove: Boolean = canRelease,
+    val advanced: Boolean = true,
 )
 
 /**
@@ -269,11 +270,17 @@ public fun Route.weftDashboards(limits: Limits = Limits(), find: suspend (Applic
     write("/api/shared/{id}", HttpMethod.Put, { it.canEdit }) { api, person, body -> api.share(id(), body, person) }
     write("/api/shared/{id}", HttpMethod.Delete, { it.canEdit }) { api, person, body -> api.unshare(id(), body, person) }
     write("/api/shared-release", HttpMethod.Post, { it.canRelease }) { api, person, body -> api.releaseShared(body, person) }
-    write("/api/screens/{id}/plan", HttpMethod.Post, { it.canRelease }) { api, person, body -> api.plan(id(), body, person) }
+    write("/api/screens/{id}/plan", HttpMethod.Post, { it.canRelease }) { api, person, body ->
+        if (!person.advanced) refuse(403, "Scheduled releases require Pro or Team.")
+        api.plan(id(), body, person)
+    }
     write("/api/screens/{id}/plan/end", HttpMethod.Post, { it.canRelease }) { api, person, body -> api.endPlan(id(), body, person, keep = false) }
     write("/api/screens/{id}/plan/cancel", HttpMethod.Post, { it.canRelease }) { api, person, body -> api.endPlan(id(), body, person, keep = true) }
 
-    write("/api/screens/{id}/phone", HttpMethod.Post, { it.canEdit || it.canApprove }) { api, person, _ -> api.phone(id(), person) }
+    write("/api/screens/{id}/phone", HttpMethod.Post, { it.canEdit || it.canApprove }) { api, person, _ ->
+        if (!person.advanced) refuse(403, "Live QR previews require Pro or Team.")
+        api.phone(id(), person)
+    }
     write("/api/screens/{id}/phone", HttpMethod.Delete, { it.canEdit || it.canApprove }) { api, _, _ -> api.phone?.close(id()); buildJsonObject {} }
     read("/api/screens/{id}/phone") { api, _ -> buildJsonObject { put("watching", api.phone?.watching(id()) ?: 0) } }
 

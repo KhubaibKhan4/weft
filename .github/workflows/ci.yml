@@ -128,3 +128,4 @@ jobs:
           node weft-portal/src/test/browser/marketplace.cjs
           node weft-portal/src/test/browser/workbench.cjs
           node weft-portal/src/test/browser/billing.cjs
+          node weft-portal/src/test/browser/admin.cjs
