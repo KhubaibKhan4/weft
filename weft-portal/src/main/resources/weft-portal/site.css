@@ -135,3 +135,30 @@ main.site { padding: 0; } main.site > * { max-width: none; } .band { padding: cl
 .kit-preview { display: grid; gap: 12px; justify-items: center; }
 .kit-controls { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
 .kit-player { width: min(100%, 360px); height: min(520px, 60vh); border: 1px solid var(--line); border-radius: 20px; background: var(--paper); }
+
+.plan-benefits { list-style: none; padding: 0; margin: 0 0 24px; display: grid; gap: 10px; }
+.plan-benefits li { display: grid; grid-template-columns: 1em 1fr; gap: 8px; font-size: 14px; line-height: 1.5; }
+.plan-benefits li::before { content: "✓"; color: var(--brand); font-weight: 700; }
+.featured-plan .plan-benefits li::before { color: #a6e6ba; }
+.plan-card > :is(button,a,.selected-tier) { margin-top: auto; }
+.plan-comparison, .plan-faq { margin-block: 24px; }
+.plan-table-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 16px; }
+.plan-comparison table { width: 100%; min-width: 490px; border-collapse: collapse; font-size: 14px; }
+.plan-comparison :is(th,td) { padding: 14px; text-align: center; border-bottom: 1px solid var(--line); }
+.plan-comparison th:first-child { text-align: left; }
+.plan-comparison tr:last-child td, .plan-comparison tbody tr:last-child th { border-bottom: 0; }
+.plan-faq details { border-top: 1px solid var(--line); padding-block: 14px; }
+.plan-faq summary { cursor: pointer; font-weight: 650; }
+
+.plan-comparison { min-width: 0; }
+
+.kit-cover { display: block; width: 100%; height: 170px; object-fit: cover; object-position: top; border-radius: 14px 14px 0 0; background: var(--card); }
+.kit-cover + .kit-sample { border-radius: 0 0 14px 14px; }
+.home-product-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,250px),1fr)); gap: 18px; }
+.home-product-grid figure { margin: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 18px; background: var(--card); }
+.home-product-grid img { display: block; width: 100%; aspect-ratio: 16/10; object-fit: cover; object-position: top; }
+.home-product-grid figcaption { padding: 16px; }
+.admin-projects > .row { gap: 12px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding: 10px 0; }
+.admin-subscription:not(:empty) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 14px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; }
+.admin-subscription p, .admin-projects p { margin-block: 0; }
+.admin-projects .row:last-child { border-bottom: 0; }

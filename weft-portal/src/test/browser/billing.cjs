@@ -12,7 +12,11 @@ const assert = require("node:assert/strict");
    page.setDefaultTimeout(6000);
    await page.goto(base+"pricing");
    await page.locator(".plans-grid").waitFor();
-   assert.deepEqual(await page.locator(".plan-price strong").allTextContents(),["$0","$19","$49"]);
+   assert.deepEqual(await page.locator(".plan-price strong").allTextContents(),["$0","$19","$100"]);
+   assert.equal(await page.locator(".plan-benefits li").count(),9);
+   assert.deepEqual(await page.getByRole("row",{name:/Open projects you own/}).locator("td").allTextContents(),["1","10","50"]);
+   await page.getByText("What happens if I downgrade?",{exact:true}).click();
+   assert.equal(await page.locator(".plan-faq details[open]").count(),1);
    for (const width of [1330,1000,910,390]) {
     await page.setViewportSize({width,height:860});
     await page.waitForTimeout(480);

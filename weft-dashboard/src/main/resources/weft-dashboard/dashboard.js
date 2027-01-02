@@ -287,7 +287,9 @@
   };
   function events() {
     const q = $("event-filter").value.toLowerCase().trim(), kind = $("event-kind").value;
-    const matches = workspace.events.filter(e => (kind === "all" || kind === (e.note ? "notes" : /draft/i.test(e.action) ? "draft" : "other"))
+    const days = Number($("event-window").value);
+    const cutoff = days ? Date.now() - days * 86400000 : 0;
+    const matches = workspace.events.filter(e => e.at >= cutoff && (kind === "all" || kind === (e.note ? "notes" : /draft/i.test(e.action) ? "draft" : "other"))
       && [e.id, e.by, e.action, e.note].some(v => v?.toLowerCase().includes(q)));
     return $("event-order").value === "asc" ? matches.reverse() : matches;
   }
@@ -306,7 +308,7 @@
     $("feed").replaceChildren(card("Team activity",summary,hint(workspace.persistent ? "The latest 200 events, saved across restarts." : "The latest 200 events. Releases are saved; drafts and settings changes since the server started."),
       ...(matches.length ? [...groups].flatMap(([date,events]) => [make("h4",{textContent:date}), ...events.map(eventRow)]) : [hint("No matching events.")])));
   }
-  $("event-filter").oninput = $("event-kind").onchange = $("event-order").onchange = drawFeed;
+  $("event-filter").oninput = $("event-kind").onchange = $("event-order").onchange = $("event-window").onchange = drawFeed;
   $("event-export").onclick = () => csv("weft-activity", [["Time UTC", "Screen", "Person", "Action", "Note"],
     ...events().map(e => [stamp(e.at), e.id, e.by, e.action, e.note])]);
 

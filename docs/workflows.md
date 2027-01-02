@@ -72,11 +72,13 @@ To propose snapshots in a private repository, enable WEFT_SCREEN_SYNC with the v
 
 ## Weft account subscriptions
 
-Pricing lives at `#/pricing`. Signed-in users can open **Your account → Billing** to see the current plan and usage. Monthly prices are in USD. Free allows 1 open project, Pro allows 10 for $19 and Team allows 50 for $49. Each co-owner uses a slot. Other roles do not. Closing frees a slot. New projects, copies, ownership changes and reopening enforce the quota. A downgrade preserves existing projects. These are account plans, separate from app purchase providers under Payments.
+Pricing lives at `#/pricing`. Signed-in users can open **Your account → Billing** to see the current plan and usage. Monthly prices are in USD. Free allows 1 open project, Pro allows 10 for $19 and Team allows 50 for $100. Each co-owner uses a slot. Other roles do not. Closing frees a slot. New projects, copies, ownership changes and reopening enforce the quota. A downgrade preserves existing projects. These are account plans, separate from app purchase providers under Payments.
+
+A project unlocks advanced features when at least one owner has Pro or Team. Free projects retain browser device previews, standard collaborator roles, and releases to everyone. Live QR preview creation, staged and scheduled releases, custom role creation, and write methods in the portal API tester require a paid owner. The Events page shows up to 7 days for Free projects and up to 90 days for paid projects. Existing app bindings and rollout recovery actions stay available after a downgrade.
 
 ### Enable checkout
 
-1. In Stripe test mode create two active monthly, licensed USD recurring prices for 1900 and 4900 cents. Set `WEFT_STRIPE_PRO_PRICE` and `WEFT_STRIPE_TEAM_PRICE` to the two price IDs and `WEFT_STRIPE_SECRET_KEY` to a server-only test secret. Supply a persistent database and set `PORTAL_URL` to the public portal origin. Restart the portal. Missing billing configuration disables purchases.
+1. In Stripe test mode create two active monthly, licensed USD recurring prices for 1900 and 10000 cents. Set `WEFT_STRIPE_PRO_PRICE` and `WEFT_STRIPE_TEAM_PRICE` to the two price IDs and `WEFT_STRIPE_SECRET_KEY` to a server-only test secret. Supply a persistent database and set `PORTAL_URL` to the public portal origin. Restart the portal. Missing billing configuration disables purchases. For an existing Team subscription, migrate it explicitly in Stripe before changing the configured Team Price ID. Deploying the portal does not change current Stripe charges.
 2. Configure the [Stripe customer portal](https://docs.stripe.com/customer-management) for the same two prices. Enable plan changes, payment methods, invoices and cancellation. Review the proration, tax and cancellation policies in Stripe before enabling live billing. Use standard Stripe-hosted checkout and portal domains.
 3. Sign into a new normal account. Choose Pro, complete [Stripe test checkout](https://docs.stripe.com/testing) and verify the project count and paid plan in Billing. Exercise cancellation and upgrade in the customer portal. The demo's Ann account is a Team fixture and has no real subscription.
 4. For production switch to the corresponding live prices and secret on an HTTPS deployment with its own database. Do not mix Stripe accounts or test and live customers in one database. Keep billing secrets out of browser code, logs, screenshots and Git.
@@ -144,3 +146,9 @@ Cards start with a text outline. **Preview** opens a Compose rendering for up to
 The app still owns transport authentication, access control and secure storage. The previews use the Compose web renderer. Check real-device behavior before publishing.
 
 **GraphQL over POST** in the data block panel generates a JSON request from a query or mutation and a variables object. Review the generated body, confirm the endpoint and map fields under `data`. GraphQL can return HTTP 200 with application errors. Inspect the response before publishing. This composer does not implement subscriptions.
+
+## Portal administration
+
+Open **Account → Admin** with the portal administrator account. Search the project inventory and rename, close, or reopen projects. Reopening follows the original owners’ project quotas. Changes appear in project Activity. Use **Manage accounts** for account recovery.
+
+Look up an account by email under **Subscriptions**. Refresh from Stripe to verify the plan and cancellation status. Use the Stripe customer link for subscription changes, invoices, and refunds. Those operations require access to the Stripe account.

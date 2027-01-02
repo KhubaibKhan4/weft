@@ -393,7 +393,10 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
         val percent = body.share(); val goal = (body["goal"] as? JsonPrimitive)?.contentOrNull
         if (goal != null && goal !in goals) refuse(400, "This server does not count \"$goal\".")
         if (goal != null && percent !in 1.0..99.0) refuse(400, "In a test, some people have to see the version from before.")
-        val aim = audience(body); val ready = ready(id, body); val document = ready.document; val saved = current(id, body)
+        val aim = audience(body)
+        if (!user.advanced && (percent != 100.0 || aim != null || goal != null))
+            refuse(403, "Staged and targeted releases require Pro or Team.")
+        val ready = ready(id, body); val document = ready.document; val saved = current(id, body)
         // The server's own values stay the server's.
         if (percent == 100.0 && aim == null) {
             if (saved?.next != null) refuse(409, "Some users already see another new version. Give it to everyone or take it back first.")

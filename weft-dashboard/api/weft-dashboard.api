@@ -39,15 +39,17 @@ public final class dev/weft/dashboard/DashboardKt {
 }
 
 public final class dev/weft/dashboard/DashboardUser {
-	public fun <init> (Ljava/lang/String;ZZZ)V
-	public synthetic fun <init> (Ljava/lang/String;ZZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;ZZZZ)V
+	public synthetic fun <init> (Ljava/lang/String;ZZZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component2 ()Z
 	public final fun component3 ()Z
 	public final fun component4 ()Z
-	public final fun copy (Ljava/lang/String;ZZZ)Ldev/weft/dashboard/DashboardUser;
-	public static synthetic fun copy$default (Ldev/weft/dashboard/DashboardUser;Ljava/lang/String;ZZZILjava/lang/Object;)Ldev/weft/dashboard/DashboardUser;
+	public final fun component5 ()Z
+	public final fun copy (Ljava/lang/String;ZZZZ)Ldev/weft/dashboard/DashboardUser;
+	public static synthetic fun copy$default (Ldev/weft/dashboard/DashboardUser;Ljava/lang/String;ZZZZILjava/lang/Object;)Ldev/weft/dashboard/DashboardUser;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAdvanced ()Z
 	public final fun getCanApprove ()Z
 	public final fun getCanEdit ()Z
 	public final fun getCanRelease ()Z
@@ -72,6 +74,8 @@ public final class dev/weft/dashboard/DashboardWorkspace {
 	public final fun persistConfiguration (Ljava/nio/file/Path;)V
 	public final fun persistOperations (Ljava/nio/file/Path;)V
 	public final fun persistShared (Ljava/nio/file/Path;)V
+	public final fun record (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public static synthetic fun record$default (Ldev/weft/dashboard/DashboardWorkspace;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)V
 	public final fun refresh (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun releaseWebhook (Ljava/lang/String;Ljava/lang/String;)V
 	public final fun setSlackWebhook (Ljava/lang/String;)V

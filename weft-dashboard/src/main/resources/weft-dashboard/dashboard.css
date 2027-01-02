@@ -180,3 +180,11 @@ nav button[aria-pressed=true] { background: #205448; color: #beffe4; }
 /* Which texts of a shared component may differ */
 #wire .may-differ { display: grid; gap: 2px; } #wire .may-differ legend { padding: 0 6px; font-weight: 600; } #wire fieldset.may-differ label.tick { display: flex; margin: 0; padding: 6px 4px; border-radius: 8px; } #wire .may-differ label.tick:hover { background: color-mix(in srgb, currentColor 6%, transparent); } .may { display: flex; flex-wrap: wrap; gap: 0 10px; min-width: 0; } .may .soft { overflow-wrap: anywhere; }
 #notice.good { background: color-mix(in srgb, var(--brand) 14%, var(--card)); color: inherit; border-color: var(--brand); }
+
+/* Shared treatment across the dashboard, including Releases, Analytics and Settings. */
+main article { border-radius: 16px; }
+main article > :is(h2,h3):first-child { letter-spacing: -.02em; font-weight: 650; }
+main :is(input,select,textarea) { max-width: 100%; }
+main :is(th,td) { overflow-wrap: anywhere; }
+main tbody tr:hover { background: color-mix(in srgb,var(--brand) 5%,transparent); }
+#activity .tools { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px; }

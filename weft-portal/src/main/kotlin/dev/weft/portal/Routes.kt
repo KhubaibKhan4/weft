@@ -55,6 +55,10 @@ public fun Route.weftPortal(portal: Portal) {
         return app
     }
 
+    suspend fun advanced(app: App) = app.members.entries.any { (email, role) ->
+        role == Role.Owner && portal.subscription(email).plan in setOf("Pro", "Team")
+    }
+
     // ---- Accounts ----
     read("me") { call ->
         val me = accounts.of(call.secret())
@@ -72,7 +76,7 @@ public fun Route.weftPortal(portal: Portal) {
             put("plan",status?.plan); put("status",status?.state)
             put("linked",status?.linked == true); put("ending",status?.ending == true)
             if (me != null) put("used",portal.appsOf(me.email).count { !it.closed && it.members[me.email] == Role.Owner })
-            putJsonArray("plans") { for ((tier,price) in listOf("Free" to 0,"Pro" to 19,"Team" to 49)) addJsonObject {
+            putJsonArray("plans") { for ((tier,price) in listOf("Free" to 0,"Pro" to 19,"Team" to 100)) addJsonObject {
                 put("name",tier); put("price",price); put("limit",planLimit(tier))
             } }
         }
@@ -146,6 +150,49 @@ public fun Route.weftPortal(portal: Portal) {
             accounts.use(token); call.remember(call.begin(accounts.setPassword(ticket.email, body.text("password"), mailed = ticket.mark != null))); if (ticket.mark != null) portal.post(ticket.email, Letter.changed(portal.url)); DONE
         } else { val me = call.person(); accounts.use(token); buildJsonObject { put("app", joined(ticket, me).id) } }
     }
+    read("admin/overview") { call ->
+        if (!call.person().admin) refuse(403, "Administrator access required.")
+        val projects = portal.store.all("app").map { Json.decodeFromString<App>(it.data) }
+        buildJsonObject {
+            put("accounts", portal.store.all("account").size)
+            put("openProjects", projects.count { !it.closed })
+            put("closedProjects", projects.count { it.closed })
+            putJsonArray("projects") {
+                projects.sortedBy { it.name.lowercase() }.forEach { app -> addJsonObject {
+                    put("name", app.name); put("id", app.id); put("environment", app.environment)
+                    put("members", app.members.size); put("closed", app.closed)
+                } }
+            }
+        }
+    }
+
+    write("admin/projects/{app}") { call, body ->
+        val admin = call.person()
+        if (!admin.admin) refuse(403, "Administrator access required.")
+        val id = call.parameters["app"].orEmpty()
+        val name = (body["name"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
+        val closed = (body["closed"] as? JsonPrimitive)?.booleanOrNull
+        if (body.keys.any { it !in setOf("name", "closed") } ||
+            "name" in body && (name == null || name.length !in 1..60) ||
+            "closed" in body && closed == null || name == null && closed == null)
+            refuse(422, "Supply a valid project name or project status.")
+        val changed = portal.edit(id) { it.copy(name = name ?: it.name, closed = closed ?: it.closed) }
+        val action = when (closed) { true -> "Admin closed the project"; false -> "Admin reopened the project"; null -> "Admin renamed the project" }
+        portal.workspace(changed).workspace.record("", admin.email, action, changed.name)
+        DONE
+    }
+    write("admin/subscriptions/inspect") { call, body ->
+        if (!call.person().admin) refuse(403, "Administrator access required.")
+        val email = Accounts.key(body.text("email"))
+        if (accounts.find(email) == null) refuse(404, "No account matches that email.")
+        val status = portal.subscription(email, body["refresh"] == JsonPrimitive(true))
+        buildJsonObject {
+            put("email", email); put("plan", status.plan); put("status", status.state)
+            put("ending", status.ending); put("linked", status.linked)
+            put("customer", portal.billing?.customerId(portal, email))
+        }
+    }
+
     read("accounts") { call ->
         if (!call.person().admin) refuse(403, "You do not have permission to do this.")
         buildJsonObject { putJsonArray("accounts") { portal.store.all("account").map { Json.decodeFromString<Account>(it.data) }.forEach { a -> addJsonObject { put("name", a.name); put("email", a.email); put("at", a.at); put("unconfirmed", portal.mail != null && !a.confirmed) } } } }
@@ -257,7 +304,7 @@ public fun Route.weftPortal(portal: Portal) {
     read("apps/{app}") { call ->
         val me = call.person(); val a = call.app(me)
         buildJsonObject {
-            put("id", a.id); put("name", a.name); put("key", a.key); put("url", portal.url); put("role", a.members[me.email]?.name); put("closed", a.closed); put("environment", a.environment); put("needsApproval", a.needsApproval); put("start", a.start); put("slack", a.slack != null)
+            put("advanced", advanced(a)); put("id", a.id); put("name", a.name); put("key", a.key); put("url", portal.url); put("role", a.members[me.email]?.name); put("closed", a.closed); put("environment", a.environment); put("needsApproval", a.needsApproval); put("start", a.start); put("slack", a.slack != null)
             putJsonArray("testers") { if (a.members.getValue(me.email) >= Role.Editor) a.testers.forEach { (name, id) -> addJsonObject { put("name", name); put("id", id) } } }
             putJsonArray("platforms") { a.platforms.forEach { add(it) } }
             putJsonArray("goals") { a.goals.forEach { add(it) } }; putJsonArray("roles") { Role.entries.forEach { add(it.name) } }
@@ -300,6 +347,7 @@ public fun Route.weftPortal(portal: Portal) {
     }
     write("apps/{app}/roles") { call, body ->
         val me = call.person(); val app = call.app(me, Role.Owner)
+        if (body["remove"] != JsonPrimitive(true) && !advanced(app)) refuse(403, "Custom roles require Pro or Team.")
         val name = body.text("name").trim()
         if (name.length !in 1..40 || name.any(Char::isISOControl) || Role.entries.any { it.name.equals(name, true) })
             refuse(400, "Choose a distinct role name up to 40 characters.")
@@ -418,7 +466,7 @@ public fun Route.weftPortal(portal: Portal) {
         buildJsonObject { put("streams", streams) }
     }
     read("apps/{app}/events") { call ->
-        val app = call.app(call.person()); val (days, counts) = portal.events(app.id, (call.request.queryParameters["days"]?.toIntOrNull() ?: 14).coerceIn(1, 90))
+        val app = call.app(call.person()); val (days, counts) = portal.events(app.id, (call.request.queryParameters["days"]?.toIntOrNull() ?: 14).coerceIn(1, if (advanced(app)) 90 else 7))
         buildJsonObject {
             putJsonArray("days") { days.forEach { add(it) } }; putJsonArray("goals") { app.goals.forEach { add(it) } }
             putJsonArray("events") {
@@ -436,11 +484,11 @@ public fun Route.weftPortal(portal: Portal) {
             // A script shows its token instead of a cookie. It never approves drafts, which is for people.
             call.request.headers[HttpHeaders.Authorization]?.let { header ->
                 val access = accounts.access(header.removePrefix("Bearer ").trim()); val app = access?.takeIf { it.app == call.parameters["app"] }?.let { portal.app(it.app) } ?: return@weftDashboards null
-                return@weftDashboards portal.dashboard(app) to DashboardUser("${access.name} (token)", access.role >= Role.Editor && !app.closed, access.role >= Role.Releaser && !app.closed, false)
+                return@weftDashboards portal.dashboard(app) to DashboardUser("${access.name} (token)", access.role >= Role.Editor && !app.closed, access.role >= Role.Releaser && !app.closed, false, advanced(app))
             }
             val me = accounts.of(call.secret()); val app = portal.app(call.parameters["app"].orEmpty()); val role = me?.let { app?.members?.get(it.email) }
             // The address, not the name, since two people can have the same name.
-            if (role == null) null else portal.dashboard(app!!) to DashboardUser(me.email, role >= Role.Editor && !app.closed, role >= Role.Releaser && !app.closed, (app.assignments[me.email]?.let { app.roles[it]?.approve } ?: (role != Role.Viewer)) && !app.closed)
+            if (role == null) null else portal.dashboard(app!!) to DashboardUser(me.email, role >= Role.Editor && !app.closed, role >= Role.Releaser && !app.closed, (app.assignments[me.email]?.let { app.roles[it]?.approve } ?: (role != Role.Viewer)) && !app.closed, advanced(app))
         }
     }
 
@@ -454,7 +502,7 @@ public fun Route.weftPortal(portal: Portal) {
             if (app == null) { call.response.headers.append(HttpHeaders.WWWAuthenticate, "Bearer"); return@post call.respondText("This token is not known.", status = HttpStatusCode.Unauthorized) }
             if (call.request.headers["MCP-Protocol-Version"]?.let { it !in MCP_VERSIONS } == true) return@post call.respondText("This version of the protocol is not known.", status = HttpStatusCode.BadRequest)
             val message = try { call.body(2_000_000) } catch (e: Refused) { return@post call.respondText("""{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"This is not one JSON object."}}""", ContentType.Application.Json, HttpStatusCode.fromValue(e.status)) }
-            val answer = portal.dashboard(app).mcp(message, DashboardUser("${access.name} (token)", access.role >= Role.Editor && !app.closed, access.role >= Role.Releaser && !app.closed, false))
+            val answer = portal.dashboard(app).mcp(message, DashboardUser("${access.name} (token)", access.role >= Role.Editor && !app.closed, access.role >= Role.Releaser && !app.closed, false, advanced(app)))
             if (answer == null) call.respond(HttpStatusCode.Accepted) else call.respondText(answer.toString(), ContentType.Application.Json)
         }
         get { call.response.headers.append(HttpHeaders.Allow, "POST"); call.respond(HttpStatusCode.MethodNotAllowed) }
@@ -573,9 +621,9 @@ public fun Route.weftPortal(portal: Portal) {
     }
     get("/pictures/{name}") {
         val name = call.parameters["name"].orEmpty()
-        val bytes = name.takeIf(PICTURE::matches)?.let { Portal::class.java.getResourceAsStream("/weft-portal/pictures/$it") }?.use { it.readBytes() } ?: return@get call.respondText("Not found", status = HttpStatusCode.NotFound)
+        val bytes = name.takeIf { PICTURE.matches(it) || KIT_PICTURE.matches(it) }?.let { Portal::class.java.getResourceAsStream("/weft-portal/pictures/$it") }?.use { it.readBytes() } ?: return@get call.respondText("Not found", status = HttpStatusCode.NotFound)
         call.response.headers.append("X-Content-Type-Options", "nosniff"); call.response.headers.append(HttpHeaders.CacheControl, "public, max-age=86400", safeOnly = false)
-        call.respondBytes(bytes, when (name.substringAfterLast('.')) { "gif" -> ContentType.Image.GIF; "json" -> ContentType.Application.Json; else -> ContentType("image", "webp") })
+        call.respondBytes(bytes, when (name.substringAfterLast('.')) { "gif" -> ContentType.Image.GIF; "png" -> ContentType.Image.PNG; "json" -> ContentType.Application.Json; else -> ContentType("image", "webp") })
     }
     for (name in listOf("", "request-worker.js", "portal.js", "pictures.js", "site.js", "docs.js", "charts.js", "templates.js", "kits.js", "welcome.js", "portal.css", "site.css", "welcome.css", "console.css", "design.js", "shared.js", "design.css", "projects.js", "projects.css", "logo.svg")) get("/$name") {
         val file = name.ifEmpty { "index.html" }; val bytes = checkNotNull(Portal::class.java.getResourceAsStream("/weft-portal/$file")).use { it.readBytes() }
@@ -586,6 +634,7 @@ public fun Route.weftPortal(portal: Portal) {
 }
 
 private val DOC = Regex("[a-z-]{1,40}")
+private val KIT_PICTURE = Regex("k-[a-z]{1,24}\\.png")
 private val PICTURE = Regex("[A-Za-z][A-Za-z-]{0,40}\\.(webp|gif)|index\\.json")
 private val DONE = JsonObject(emptyMap())
 /** No app can have this name, since theirs are lower case. */
