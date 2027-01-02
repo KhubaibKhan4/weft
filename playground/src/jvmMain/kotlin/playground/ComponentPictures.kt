@@ -71,10 +71,15 @@ fun main(args: Array<String>) {
     val missing = Catalog.Default.components.keys - shots.keys; check(missing.isEmpty()) { "Add a picture for $missing" }
     val index = buildJsonObject { shots.toSortedMap().forEach { (type, shot) -> putJsonObject(type) { put("group", shot.group); if (shot.film > 0) put("film", true) } } }
     File(out, "index.json").writeText(index.toString())
+    val staticWorkflows = WorkflowComponent.entries.map { it.type }.toSet()
     for ((type, shot) in shots) if (only.isEmpty() || type in only) for (dark in listOf(false, true)) {
         val name = if (dark) "$type-dark" else type
         Stage(document(type, shot), shot, 2f, dark).use { stage ->
-            stage.settle(if (type == "typewriter") 2_600 else 1_200); stage.prepare(); stage.settle(if (type == "confetti") 900 else 600)
+            if (type in staticWorkflows) stage.settle(80) else {
+                stage.settle(if (type == "typewriter") 2_600 else 1_200)
+                stage.prepare()
+                stage.settle(if (type == "confetti") 900 else 600)
+            }
             File(out, "$name.webp").writeBytes(stage.step(20).encodeToData(EncodedImageFormat.WEBP, 86)!!.bytes)
         }
         if (shot.film > 0) Stage(document(type, shot), shot, 1.5f, dark).use { stage ->
