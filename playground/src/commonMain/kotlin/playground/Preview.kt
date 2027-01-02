@@ -273,7 +273,15 @@ class Playground(
 
     private fun config() = WeftConfig(
         transport = transport, baseUrl = BASE, env = mapOf("platform" to previewPlatform),
-        host = { effect -> log("app", describe(effect)); null },
+        host = { effect ->
+            log("app", describe(effect))
+            when (effect) {
+                is Effect.Navigate -> log("navigate", effect.route)
+                Effect.Back -> log("back", "")
+                else -> Unit
+            }
+            null
+        },
         analytics = { log("event", "${it.name} ${it.params.toJson()}") },
         onProblem = { log("problem", it.message) },
     )

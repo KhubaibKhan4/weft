@@ -130,3 +130,8 @@ main.site { padding: 0; } main.site > * { max-width: none; } .band { padding: cl
 .kit-grid + button { margin-top:24px }
 .binding-preview { background:var(--bg); border:1px solid var(--line); padding:16px; border-radius:14px; overflow-wrap:anywhere }
 .binding-preview p { margin:4px 0 8px; color:var(--brand) }
+
+.kit-dialog { width: min(720px, calc(100vw - 32px)); }
+.kit-preview { display: grid; gap: 12px; justify-items: center; }
+.kit-controls { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+.kit-player { width: min(100%, 360px); height: min(520px, 60vh); border: 1px solid var(--line); border-radius: 20px; background: var(--paper); }

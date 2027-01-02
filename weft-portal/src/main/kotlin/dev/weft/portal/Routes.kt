@@ -4,6 +4,7 @@ import dev.weft.core.*
 import dev.weft.dashboard.*
 import io.ktor.http.*
 import io.ktor.server.application.*
+import io.ktor.server.http.content.staticResources
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
@@ -555,6 +556,14 @@ public fun Route.weftPortal(portal: Portal) {
     }
 
     weftPreviews(portal)
+
+    // The read-only marketplace player contains only bundled resources.
+    staticResources("/kit-preview", "weft-dashboard/builder") {
+        modify { _, call ->
+            call.response.headers.append("X-Content-Type-Options", "nosniff")
+            call.response.headers.append("Content-Security-Policy", "frame-ancestors 'self'")
+        }
+    }
 
     // ---- The page ----
     get("/docs/{name}") {

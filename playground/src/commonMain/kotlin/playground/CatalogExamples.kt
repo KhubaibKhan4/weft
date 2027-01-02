@@ -1,6 +1,8 @@
 package playground
 
 import dev.weft.server.*
+import dev.weft.core.WorkflowComponent
+import dev.weft.core.WorkflowKind
 
 /** Part of a recording: a finger that goes [from] one place [to] another, as shares of the picture, [at] a time and [during] some milliseconds. */
 class Touch(val at: Int, val from: Pair<Double, Double>, val to: Pair<Double, Double> = from, val during: Int = 90)
@@ -190,5 +192,18 @@ val shots: Map<String, Shot> = buildMap {
     add("barcodeScanner", "Native", mapOf("barcode" to "")) { node("barcodeScanner", "bind" to "barcode") }
     add("biometricPrompt", "Native") { node("biometricPrompt") }
     add("shareSheet", "Native") { node("shareSheet", "text" to "Shared from Weft") }
+
+    for (entry in WorkflowComponent.entries) {
+        add(entry.type, entry.category, if (entry.kind == WorkflowKind.Field) mapOf("value" to "") else emptyMap()) {
+            when (entry.kind) {
+                WorkflowKind.Metric -> node(entry.type, "value" to "42", "detail" to "This week")
+                WorkflowKind.Record -> node(entry.type, "title" to "Reference #1042", "detail" to "Updated today")
+                WorkflowKind.Action -> node(entry.type)
+                WorkflowKind.Field -> node(entry.type, "bind" to "value")
+                WorkflowKind.Progress -> node(entry.type, "value" to 0.65)
+                WorkflowKind.Notice -> node(entry.type, "message" to "Review the details in your account.")
+            }
+        }
+    }
 
 }

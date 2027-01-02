@@ -147,11 +147,44 @@
       make("h3", { textContent: "Made of" }), make("p", { className: "props" }, [...parts].map((x) => make("a", { href: "#/components/" + x, textContent: x }))), text("These are built-in parts, so it works in any app that has Weft.", "soft small"), make("button", { type: "button", className: "primary", textContent: "Use this", onclick: () => { $("dialog").close(); run(() => useTemplate(t))(); } }))));
     $("dialog").className = "part-dialog template-dialog"; history.replaceState(null, "", link); $("dialog").addEventListener("close", () => { if (location.hash === link) history.replaceState(null, "", "#/templates"); }, { once: true });
   }
-  function marketplace() {
+  function marketplace(selected) {
     function install(k) {
+      const slug = "kit-" + k.name.toLowerCase();
+      const frame = make("iframe", {className:"kit-player", title:k.name+" interactive preview"});
+      const routes = choose(k.screens.map((screen,i) => [screen.id,k.steps[i]]));
+      const theme = choose([["light","Light"],["dark","Dark"]]);
+      const paint = () => {
+        const screen = k.screens.find(screen => screen.id === routes.value);
+        if (screen) frame.contentWindow?.postMessage({weft:"open",text:JSON.stringify(screen.document),
+          platform:"ios",dark:theme.value==="dark",edit:false},location.origin);
+      };
+      const stack = [];
+      const receive = event => {
+        if (event.origin !== location.origin || event.source !== frame.contentWindow) return;
+        const action = event.data;
+        if (action?.weft === "ready") paint();
+        if (action?.weft === "navigate" && k.screens.some(screen => screen.id === action.route)) {
+          if (action.route === "home") stack.length = 0;
+          else stack.push(routes.value);
+          routes.value = action.route;
+          paint();
+        }
+        if (action?.weft === "back" && stack.length) {
+          routes.value = stack.pop();
+          paint();
+        }
+      };
+      routes.onchange = () => { stack.length = 0; paint(); };
+      theme.onchange = () => frame.contentWindow?.postMessage({weft:"dark",on:theme.value==="dark"},location.origin);
+      window.addEventListener("message",receive);
+      $("dialog").addEventListener("close",()=>{window.removeEventListener("message",receive);frame.remove();},{once:true});
+      frame.src = "kit-preview/index.html?embed=1&bare=1&kit=1";
+      const preview = make("section",{className:"kit-preview"},
+        make("div",{className:"kit-controls"},field("Screen",routes),field("Theme",theme)),frame,
+        make("a",{href:"#/templates/"+at(slug),textContent:"Link to this kit"}));
       const name = input({required:true,maxLength:60,value:k.name});
       dialog(k.name + " · " + k.category, me ? "Create starter project" : "Sign in", async () => {
-        if (!me) { location.hash = "#/sign-in"; return; }
+        if (!me) { $("dialog").close(); signIn(false,"#/templates/"+at(slug)); return; }
         const {id} = await ask("POST","apps",{name:name.value.trim(),platforms:["android","ios","web"]});
         const route = "#/apps/" + at(id);
         try {
@@ -163,11 +196,15 @@
           $("dialog-yes").hidden = true; return Promise.reject(Error("Check the project before trying again."));
         }
         location.hash = route + "/flows";
-      }, text(k.steps.join(" → ")), me && field("New project",name),
+      }, preview, text(k.steps.join(" → ")), me && field("New project",name),
         text("Four linked drafts with sample data, entrance motion and both themes. No real transactions."),
         make("h3",{textContent:"Connect the SDK"}),
         text("Open Settings and copy the PortalClient snippet into your shared module. Route by screen ID, starting at home. Connect " + k.bindings + " before release."),
+        make("h3",{textContent:"Required bindings before release"}),
+        text(k.bindings),
+        make("a",{href:"#/docs/workflows",textContent:"SDK integration guide"}),
         text("Use On a phone to preview drafts. Release destinations before home.", "soft"));
+      $("dialog").classList.add("kit-dialog");
     }
     const kits = weftKits(), grid = make("div",{className:"kit-grid"});
     const search = input({type:"search",placeholder:"Search apps, screens or services",ariaLabel:"Search starter kits"});
@@ -189,11 +226,13 @@
     }
     search.oninput = category.onchange = ()=>{limit=12; render();};
     render();
+    const picked = kits.find(k => "kit-" + k.name.toLowerCase() === selected);
+    if (picked) install(picked);
     return make("section",{className:"band",id:"starter-kits"},make("div",{className:"inner"},
       make("h2",{textContent:"App starter kits"}),text(kits.length+" apps with four connected screens each. Start with editable sample data.", "soft"),
       make("div",{className:"kit-tools"},search,category,count),grid,more));
   }
-  const showTemplates = (id) => { const [hero,...rest] = site().templates(templates, (t) => run(() => useTemplate(t)), showTemplate); show(hero, marketplace(), ...rest); $("page").classList.add("site"); arrive($("page")); const t = templates.all.find((x) => x.id === id); if (t) showTemplate(t); };
+  const showTemplates = (id) => { const [hero,...rest] = site().templates(templates, (t) => run(() => useTemplate(t)), showTemplate); show(hero, marketplace(id), ...rest); $("page").classList.add("site"); arrive($("page")); const t = templates.all.find((x) => x.id === id); if (t) showTemplate(t); };
   /** What people call a component elsewhere. */
   const ALSO = { toggle: "switch", pager: "carousel slider pages swipe", progress: "spinner loading loader", skeleton: "loading shimmer", banner: "alert notice message", dropdown: "select picker menu combobox", segmented: "button group", chips: "filter tags", quantity: "stepper counter plus minus", stepper: "wizard steps", textField: "input text box email password", box: "stack overlay", fab: "floating action button", listItem: "row cell", lazyColumn: "list recycler", lazyRow: "carousel horizontal list", grid: "gallery", image: "photo picture", accordion: "collapse expand faq disclosure", drawer: "side menu hamburger", tooltip: "hint popover", rating: "stars review", otp: "pin code", lottie: "animation", confetti: "celebrate animation", chart: "graph line bar pie donut area", sparkline: "graph trend", stat: "kpi number metric", emptyState: "placeholder blank", signature: "sign draw", filePicker: "upload attachment photo", bottomBar: "tab bar navigation", topBar: "app bar toolbar header", divider: "line separator", spacer: "gap", beforeAfter: "compare slider", chatBubble: "message conversation", timeline: "history steps tracking", animatedNumber: "counter animation", typewriter: "animation", marquee: "ticker animation", countdown: "timer", flipCard: "animation turn", poll: "vote survey", matrix: "survey likert", feedbackScale: "nps survey", dateRange: "calendar", datePicker: "calendar", maskedField: "phone card number format", reorderable: "drag sort", swipe: "archive delete gesture", pullToRefresh: "reload gesture", zoomable: "pinch", checkbox: "tick", radioGroup: "option", search: "find query", heatmap: "graph", radar: "graph spider", scatter: "graph bubble", funnel: "graph conversion", gauge: "graph meter dial", candlestick: "graph stocks" };
   function showPart(c, look) {
@@ -203,7 +242,7 @@
   }
   async function showComponents(name) {
     const mine = round, [all, looks] = await Promise.all([docs.components(), pictures.index()]); if (mine !== round) return;
-    const GROUPS = ["Layout", "Navigation", "Text and media", "Buttons", "Input", "Charts and data", "Feedback", "Social"], groupOf = (c) => looks[c.name]?.group ?? "Layout"; let group = "", hits = [];
+    const GROUPS = [...new Set(["Layout", "Navigation", "Text and media", "Buttons", "Input", "Charts and data", "Feedback", "Social", ...Object.values(looks).map(look=>look.group)])], groupOf = (c) => looks[c.name]?.group ?? "Layout"; let group = "", hits = [];
     const q = input({ id: "component-search", type: "search", placeholder: "Search by name or by what it does", spellcheck: false, enterKeyHint: "search" }); q.setAttribute("aria-label", `Search ${all.length} components`);
     const said = make("span", { className: "found" }), clear = make("button", { type: "button", className: "clear", textContent: "Clear" }), chips = make("div", { className: "kinds" }), list = make("div", { className: "shelf" }); said.setAttribute("role", "status"); chips.setAttribute("role", "group"); chips.setAttribute("aria-label", "Kind of component");
     const score = (c, w) => { const n = c.name.toLowerCase(), spaced = c.name.replace(/[A-Z]/g, " $&").toLowerCase(), also = (ALSO[c.name] ?? "").split(" "); let sum = 0; for (const x of w) { const s = n === x ? 100 : n.startsWith(x) ? 60 : spaced.includes(" " + x) ? 40 : n.includes(x) ? 30 : also.includes(x) ? 26 : also.some((a) => a.startsWith(x)) ? 18 : c.about.toLowerCase().includes(x) ? 10 : (groupOf(c) + " " + c.props.join(" ") + " " + c.events.join(" ")).toLowerCase().includes(x) ? 4 : 0; if (!s) return 0; sum += s; } return sum; };

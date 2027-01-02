@@ -2,7 +2,7 @@
 
 ## Start a project
 
-Sign in and open **Templates → App starter kits**. Explore a kit and create a project. Each installation writes four linked drafts to a new project and opens Flows. It includes sample state, light and dark colors and animated cards. Changes to sample controls stay on the current screen. No money moves, messages leave the app or reservations are made.
+Sign in and open **Templates → App starter kits**. Explore a kit to preview the four screens in the browser renderer. Use the screen selector to skip ahead, or use the controls in the preview to follow the sample flow. Switch between light and dark themes, review the required bindings and SDK setup, then choose **Create starter project**. Use **Link to this kit** to share the preview. Each installation writes four linked drafts to a new project and opens Flows. It includes sample state, light and dark colors and animated cards. Changes to sample controls stay on the current screen. No money moves, messages leave the app or reservations are made.
 
 | Kit | Routes in order | Replace before launch |
 |---|---|---|
