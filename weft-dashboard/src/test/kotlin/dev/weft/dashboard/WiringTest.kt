@@ -28,6 +28,17 @@ class WiringTest {
         assertTrue(refused(rule.replace("cart","missing"),doc).isNotEmpty())
     }
 
+    @Test fun screenOpenRulesCheckConditionsAndReplaceStartup() {
+        val source = """{"id":"splash","root":{"type":"text","props":{"text":"Loading"}}}"""
+        val step = """{"do":"tap","at":"@open","does":"rule","mode":"expression","field":"env.params.ready == true","route":"home"}"""
+        val action = Document.decode(after(source, step)).onLoad.single()
+        assertEquals("navigate", action.type)
+        assertEquals("home", action.args.s("route"))
+        assertEquals("true", action.args.s("replace"))
+        assertTrue(refused(step.replace("home", "splash"), source).contains("reopen"))
+        assertTrue(refused(step.replace("env.params.ready == true", "("), source).contains("expression"))
+    }
+
     @Test fun navigationRules() {
         val doc = """{"schema":1,"id":"home","root":{"type":"button","props":{"text":"Go"}}}"""
         for (mode in listOf("auth","condition","api","validation","link")) {

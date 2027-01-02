@@ -17,7 +17,7 @@ In **Flows**, select a node, choose **Add or replace a rule**, choose the trigge
 
 - A condition reads a boolean state path such as `eligible`. Authentication reads a host-supplied boolean in `env.params`, defaulting to `signedIn`. The guard applies to this navigation action. Protect every private resource independently on the server.
 - API rules perform a GET or copy a saved data source through the SDK network policy. Leave the response field empty for HTTP success or specify a boolean such as `data.allowed`. Errors use the alternative route.
-- Validation runs the screen's existing input rules. HTTPS deep links use the host URL handler. Register Universal Links or Android App Links in the host for native routing.
+- Validation runs the screen's existing input rules. Enter a form ID to validate only that form. Select **Stay on this screen** to keep the user on the current page when a condition or request fails. HTTPS deep links use the host URL handler. Register Universal Links or Android App Links in the host for native routing.
 
 ## Connect a Kotlin Multiplatform host
 
@@ -83,7 +83,7 @@ The portal creates a dedicated Stripe customer for the signed-in account. It que
 
 The library contains six individually designed kits and 108 variations in 12 collections. Filter by category or search for the sample, app or screen name. An installation uses one project slot. Each kit starts at `home`.
 
-1. In **Flows**, connect the splash screen to `home` using your existing navigation. For an automatic splash transition, have the host open Home when startup finishes. Attach the request to Home so it runs when that screen starts.
+1. In **Flows**, connect the splash screen to `home` using your existing navigation. For an automatic transition, choose **When the screen opens** as the trigger. Use a direct route, a condition expression, a host authentication flag or a GET response to select the next screen. Opening another screen replaces the startup screen in the back stack. Avoid cycles between automatic routes. Attach the request to Home so it runs when that screen starts.
 2. Select **home → Add data block → Repeating list**. Use **GET when this screen opens** and enter `/api/home`. Choose **On button tap** for a manual request or **Sample data only** for an offline prototype.
 3. Paste this fictional sample into **Sample JSON**.
 

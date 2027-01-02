@@ -107,7 +107,90 @@ internal object Wiring {
         return s.takeIf { actions(it, busy.text("path"), busy["value"] ?: return null) == JsonArray(click) }
     }
 
+    private fun rule(
+        document: JsonObject,
+        step: JsonObject,
+        writeAllowed: Boolean,
+        onOpen: Boolean,
+        open: (String) -> JsonObject,
+    ): JsonArray {
+        val mode = step.text("mode")
+        fun yes() = open(step.text("route"))
+        fun otherwise() = step.text("fallback").takeIf { it.isNotBlank() }?.let(open)
+        fun branch(path: String, expression: Boolean = false): JsonArray {
+            if (expression) {
+                if (path.length !in 1..512 || runCatching { Expressions.parse(path) }.isFailure)
+                    refuse(422, "Enter a valid condition expression.")
+            } else if (!NAMES.matches(path) || path.length > 128) refuse(422, "Choose a boolean field.")
+            val condition = if (expression) "($path) == true" else "$path == true"
+            return JsonArray(listOfNotNull(JsonObject(yes() + ("if" to JsonPrimitive(condition))),
+                otherwise()?.let { JsonObject(it + ("if" to JsonPrimitive("!($condition)"))) }))
+        }
+        val actions = when (mode) {
+            "condition" -> branch(step.text("field"))
+            "expression" -> branch(step.text("field"), expression = true)
+            "direct" -> JsonArray(listOf(yes()))
+            "auth" -> branch("env.params." + step.text("field"))
+            "link" -> {
+                if (onOpen) refuse(422, "Choose a tap to open an external link.")
+                val url = step.text("url").trim()
+                val uri = runCatching { java.net.URI(url) }.getOrNull()
+                if (uri?.scheme != "https" || uri.host == null || uri.userInfo != null || url.length > 2048)
+                    refuse(422, "Use an HTTPS app link.")
+                buildJsonArray { addJsonObject { put("do","openUrl"); putJsonObject("args") { put("url",url) } } }
+            }
+            "validation", "api" -> buildJsonArray {
+                addJsonObject {
+                    put("do", if (mode == "validation") "validate" else "request")
+                    if (mode == "validation" && step.text("form").isNotEmpty()) {
+                        val id = step.text("form")
+                        if (walk(document.node("root")!!).none { it.type == "form" && it.node.text("id") == id })
+                            refuse(422, "Choose a form on this screen.")
+                        putJsonObject("args") { put("form", id) }
+                    }
+                    if (mode == "api") putJsonObject("args") {
+                        val name = step.text("copySource")
+                        val source = if (name.isEmpty()) step else document.node("sources")?.node(name)
+                            ?: refuse(422, "Select an existing request.")
+                        val method = if (name.isEmpty()) "GET" else source.text("method").ifEmpty { "GET" }
+                        if (method != "GET" && (method !in METHODS || !writeAllowed))
+                            refuse(422, "Choose a button to trigger a write.")
+                        put("method", method)
+                        put("url", address(source.text("url")))
+                        if (name.isNotEmpty()) {
+                            source["headers"]?.let { put("headers", it) }
+                            if (method != "GET") source["body"]?.let { put("body", it) }
+                        }
+                    }
+                    val path = step.text("field")
+                    put("then", if (mode == "api" && path.isNotBlank()) branch("result.$path") else JsonArray(listOf(yes())))
+                    putJsonArray("catch") {
+                        add(otherwise() ?: buildJsonObject {
+                            put("do", "announce")
+                            putJsonObject("args") { put("text", "Navigation could not continue.") }
+                        })
+                    }
+                }
+            }
+            else -> refuse(422, "Unknown flow rule.")
+        }
+        return actions
+    }
+
     private fun tap(document: JsonObject, step: JsonObject): JsonObject {
+        if (step.text("does") == "rule" && step.text("at") == "@open") {
+            val actions = rule(document, step, writeAllowed = false, onOpen = true) { route ->
+                if (route == document.text("id")) refuse(422, "An on-open rule cannot reopen its own screen.")
+                buildJsonObject {
+                    put("do", "navigate")
+                    putJsonObject("args") {
+                        put("route", route.ifBlank { refuse(422, "Choose the screen to open.") })
+                        put("replace", true)
+                    }
+                }
+            }
+            return JsonObject(document + ("onLoad" to actions))
+        }
         val place = step.text("at"); val part = walk(document.node("root")!!).firstOrNull { it.place == place && it.type in BUTTONS + OTHERS } ?: refuse(409, MOVED); val event = event(part.type)
         fun open(route: String) = buildJsonObject { put("do", "navigate"); putJsonObject("args") { put("route", route.ifBlank { refuse(422, "Choose the screen to open.") }); if (part.type == "splash") put("replace", true) } } // Going back should not show the splash screen again.
         val back = buildJsonObject { put("do", "back") }; val does = step.text("does")
@@ -129,50 +212,7 @@ internal object Wiring {
             "back" -> return quiet(JsonArray(listOf(back)))
             "open" -> return quiet(JsonArray(listOf(open(step.text("route")))))
             "rule" -> {
-                val mode = step.text("mode")
-                val yes = open(step.text("route"))
-                fun otherwise() = open(step.text("fallback"))
-                fun branch(path: String): JsonArray {
-                    if (!NAMES.matches(path) || path.length > 128) refuse(422, "Choose a boolean field.")
-                    val condition = "$path == true"
-                    return JsonArray(listOf(JsonObject(yes + ("if" to JsonPrimitive(condition))),
-                        JsonObject(otherwise() + ("if" to JsonPrimitive("!($condition)")))))
-                }
-                val actions = when (mode) {
-                    "condition" -> branch(step.text("field"))
-                    "auth" -> branch("env.params." + step.text("field"))
-                    "link" -> {
-                        val url = step.text("url").trim()
-                        val uri = runCatching { java.net.URI(url) }.getOrNull()
-                        if (uri?.scheme != "https" || uri.host == null || uri.userInfo != null || url.length > 2048)
-                            refuse(422, "Use an HTTPS app link.")
-                        buildJsonArray { addJsonObject { put("do","openUrl"); putJsonObject("args") { put("url",url) } } }
-                    }
-                    "validation", "api" -> buildJsonArray {
-                        addJsonObject {
-                            put("do", if (mode == "validation") "validate" else "request")
-                            if (mode == "api") putJsonObject("args") {
-                                val name = step.text("copySource")
-                                val source = if (name.isEmpty()) step else document.node("sources")?.node(name)
-                                    ?: refuse(422, "Select an existing request.")
-                                val method = if (name.isEmpty()) "GET" else source.text("method").ifEmpty { "GET" }
-                                if (method != "GET" && (method !in METHODS || part.type !in BUTTONS))
-                                    refuse(422, "Choose a button to trigger a write.")
-                                put("method", method)
-                                put("url", address(source.text("url")))
-                                if (name.isNotEmpty()) {
-                                    source["headers"]?.let { put("headers", it) }
-                                    if (method != "GET") source["body"]?.let { put("body", it) }
-                                }
-                            }
-                            val path = step.text("field")
-                            put("then", if (mode == "api" && path.isNotBlank()) branch("result.$path") else JsonArray(listOf(yes)))
-                            putJsonArray("catch") { add(otherwise()) }
-                        }
-                    }
-                    else -> refuse(422, "Unknown flow rule.")
-                }
-                return quiet(actions)
+                return quiet(rule(document, step, part.type in BUTTONS, onOpen = false, ::open))
             }
             "send" -> if (part.type in OTHERS) refuse(400, "Only a button can send something.")
             else -> refuse(400, "Choose what the button does.")

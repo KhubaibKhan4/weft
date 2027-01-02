@@ -249,9 +249,14 @@ public class Portal(
         }
         val links = documents.flatMap { (id, d) -> d?.let { Flows.links(id, it) }.orEmpty() }
         return buildJsonObject {
-            put("start", app.start?.takeIf { it in ids } ?: ids.firstOrNull { it == "home" } ?: ids.firstOrNull { id -> links.none { it.to == id } } ?: ids.firstOrNull())
+            put("start", app.start?.takeIf { it in ids } ?: ids.firstOrNull { it == "home" } ?: ids.firstOrNull { id -> links.none { !it.external && it.to == id } } ?: ids.firstOrNull())
             putJsonArray("screens") { ids.forEach { id -> addJsonObject { put("id", id); put("released", id in saved); put("draft", id in drafts); put("opened", opened[id] ?: 0) } } }
-            putJsonArray("links") { links.forEach { l -> addJsonObject { put("from", l.from); put("to", l.to); put("by", l.by); put("at", l.at); put("known", l.to in ids) } } }
+            putJsonArray("links") { links.filterNot { it.external }.forEach { l -> addJsonObject { put("from", l.from); put("to", l.to); put("by", l.by); put("at", l.at); put("known", l.to in ids) } } }
+            putJsonArray("externalLinks") {
+                links.filter { it.external }.forEach { link ->
+                    addJsonObject { put("from", link.from); put("url", link.to); put("by", link.by) }
+                }
+            }
         }
     }
 
