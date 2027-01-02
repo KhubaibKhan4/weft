@@ -23,6 +23,9 @@ fun main(): Unit = runBlocking {
     fun setting(name: String) = System.getenv(name)?.takeIf { it.isNotBlank() }
     val port = setting("PORT")?.toInt() ?: 8080; val url = setting("PORTAL_URL") ?: hosted(::setting) ?: "http://localhost:$port"
     val database = setting("DATABASE_URL")
+    val revision = setting("WEFT_BUILD_REVISION")?.also {
+        require(Regex("[0-9a-f]{40}").matches(it)) { "WEFT_BUILD_REVISION must be a Git commit SHA." }
+    }
     if (setting("PORTAL_PRODUCTION") == "true") {
         require(database != null && url.startsWith("https://") && setting("PORTAL_SECRET") != null) {
             "Production needs a database, an HTTPS portal URL and a stable PORTAL_SECRET."
@@ -60,6 +63,8 @@ fun main(): Unit = runBlocking {
         routing {
             get("/healthz") { call.respondText("ok") }
             get("/readyz") {
+                call.response.headers.append(HttpHeaders.CacheControl, "no-store")
+                revision?.let { call.response.headers.append("Weft-Build-Revision", it) }
                 val ready = try { withTimeoutOrNull(4000) { store.get("setup", "done"); true } == true }
                     catch (e: CancellationException) { throw e } catch (_: Exception) { false }
                 if (ready) call.respondText("ready") else call.respond(HttpStatusCode.ServiceUnavailable)

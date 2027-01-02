@@ -58,7 +58,12 @@ jobs:
         working-directory: portal-server/deploy
         run: |
           sed "s/^DATABASE_PASSWORD=.*/DATABASE_PASSWORD=$(openssl rand -hex 16)/" example.env > .env
-          docker compose up --build --detach --wait --wait-timeout 180
+          docker compose build --build-arg "WEFT_BUILD_REVISION=$GITHUB_SHA" portal
+          docker compose up --no-build --detach --wait --wait-timeout 180
+          curl --insecure --fail --silent --retry 20 --retry-delay 2 --retry-all-errors \
+            --dump-header "$RUNNER_TEMP/ready.headers" --output /dev/null https://localhost/readyz
+          deployed=$(awk 'tolower($1) == "weft-build-revision:" { sub(/\r$/, "", $2); print $2 }' "$RUNNER_TEMP/ready.headers")
+          test "$deployed" = "$GITHUB_SHA"
           curl --insecure --fail --silent --retry 20 --retry-delay 2 --retry-all-errors https://localhost/api/me | tee /dev/stderr | grep -q '"setup":true'
       - if: failure()
         working-directory: portal-server/deploy
@@ -120,5 +125,6 @@ jobs:
           done
           node weft-portal/src/test/browser/phone.cjs
           node weft-portal/src/test/browser/kits.cjs
+          node weft-portal/src/test/browser/marketplace.cjs
           node weft-portal/src/test/browser/workbench.cjs
           node weft-portal/src/test/browser/billing.cjs
