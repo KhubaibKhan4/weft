@@ -2,6 +2,7 @@ package playground
 
 import dev.weft.core.*
 import dev.weft.server.*
+import kotlinx.serialization.json.*
 
 /**
  * A component as it lands on the screen: with enough content to see it and to pass the linter.
@@ -9,7 +10,29 @@ import dev.weft.server.*
  * [animation] is the Lottie JSON of a part that plays one, under the name "animation".
  */
 class Starter(val group: String, val label: String, val state: Map<String, Any?>, val animation: String? = null, private val build: NodesBuilder.((String) -> String) -> Unit) {
-    fun node(name: (String) -> String): Node = document("starter") { content { build(name) } }.root
+    internal var example: Boolean = false
+
+    fun node(name: (String) -> String): Node {
+        val root = document("starter") { content { build(name) } }.root
+        if (!example) return root
+        // Samples in the component gallery have fixed binding names. Rebase them on insertion.
+        val keys = state.keys.associateWith(name)
+        fun replace(e: JsonElement, field: String = ""): JsonElement = when (e) {
+            is JsonObject -> JsonObject(e.mapValues { replace(it.value, it.key) })
+            is JsonArray -> JsonArray(e.map { replace(it, field) })
+            is JsonPrimitive -> if (!e.isString) e else {
+                val key = e.content
+                when {
+                    field in setOf("bind", "openBind", "path", "items") && key in keys -> JsonPrimitive(keys.getValue(key))
+                    "{{" in key -> JsonPrimitive(keys.entries.fold(key) { v, (k, mapped) -> v.replace("{{$k}}", "{{$mapped}}") })
+                    else -> e
+                }
+            }
+        }
+        val node = WeftJson.decodeFromJsonElement(Node.serializer(), replace(WeftJson.encodeToJsonElement(Node.serializer(), root)))
+        return if (node.type in setOf("grid", "masonry", "sections", "scaffold", "listDetail", "drawer", "pullToRefresh", "collapsingHeader", "reorderable"))
+            node.copy(modifier = JsonObject(mapOf("height" to JsonPrimitive(320)) + node.modifier)) else node
+    }
 }
 
 /** What the list offers. The other components can still be written in the JSON. */
@@ -106,6 +129,29 @@ val starters: Map<String, Starter> = buildMap {
     add("barChart", "Data", "Bar chart") { node("chart", "kind" to "bar", "values" to listOf(4, 7, 5, 9), "labels" to listOf("Mon", "Tue", "Wed", "Thu")) }
     add("lineChart", "Data", "Line chart") { node("chart", "kind" to "line", "values" to listOf(3, 5, 4, 8, 7)) }
     add("qrCode", "Data", "QR code") { qrCode("https://github.com/KhubaibKhan4/weft", "Link to Weft") }
+    for ((type, shot) in shots) {
+        if (containsKey(type)) continue
+        val label = type.replace(Regex("([a-z])([A-Z])"), "$1 $2").replaceFirstChar { it.uppercase() }
+        put(type, Starter(shot.group, label, shot.state) { shot.build(this) }.also { it.example = true })
+    }
+    add("systemShare", "Device", "Share sheet") {
+        button("Share") { onClick { action("share", "text" to "Shared from Weft") } }
+    }
+    for ((event, label) in mapOf("camera" to "Take photo", "scan" to "Scan a code", "biometric" to "Verify identity",
+        "location" to "Choose location", "pdf" to "Open PDF", "map" to "View map")) {
+        add("host_$event", "Device · host required", label) {
+            button(label) { onClick { action("emit", "name" to "weft.$event") } }
+        }
+    }
+    add("assistantReply", "AI", "Assistant response", mapOf("reply" to "Your response appears here.")) { key ->
+        card(spacing = 8) { text("Assistant", "labelLarge", "primary"); markdown("{{${key("reply")}}}") }
+    }
+    add("composeMessage", "AI", "Prompt composer", mapOf("prompt" to "")) { key ->
+        column(spacing = 8) {
+            node("textField", "bind" to key("prompt"), "label" to "Ask a question", "kind" to "multiline")
+            button("Send") { onClick { action("emit", "name" to "weft.prompt", "payload" to mapOf("text" to "{{${key("prompt")}}}")) } }
+        }
+    }
     addStudioBlocks()
 }
 

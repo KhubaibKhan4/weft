@@ -25,6 +25,31 @@ class DashboardTest {
         suspend fun get(path: String = "") = send(HttpMethod.Get, path); suspend fun post(path: String, body: String) = send(HttpMethod.Post, path, body)
         suspend fun save(id: String, text: String, version: Int) = send(HttpMethod.Put, "/$id/draft", buildJsonObject { put("text", text); put("version", version) }.toString())
     }
+    @Test fun exportsOnlyThisEditorsApp() = testApplication {
+        routing { route("/weft") { weftDashboard(rollouts, store) { people[it.request.headers["User"]] } } }
+        suspend fun download(user: String) = client.get("/weft/api/application.zip") { header("User", user) }
+        assertEquals(403, download("vera").status.value)
+        assertEquals(409, download("ed").status.value)
+        rollouts.publish(shop("first", "about"))
+        Page(this, "ed").save("home", shop("Untrusted Kotlin string", "home").encode(), 0)
+        val response = download("ed")
+        assertEquals(200, response.status.value)
+        val files = mutableMapOf<String, ByteArray>()
+        java.util.zip.ZipInputStream(response.bodyAsBytes().inputStream()).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                files[entry.name.removePrefix("weft-app/")] = zip.readBytes()
+            }
+        }
+        assertTrue("gradle/wrapper/gradle-wrapper.jar" in files)
+        assertTrue("iosApp/Starter/StarterApp.swift" in files)
+        assertTrue("androidApp/src/main/AndroidManifest.xml" in files)
+        assertTrue("firstScreens[1].id" in files.getValue("shared/src/commonMain/kotlin/starter/App.kt").decodeToString())
+        assertTrue("Untrusted Kotlin string" in files.getValue("screens.weft.json").decodeToString())
+        assertFalse("Untrusted Kotlin string" in files.getValue("screens/src/commonMain/kotlin/starter/Screen1.kt").decodeToString())
+        assertFalse(files.keys.any { "local.properties" in it || "/build/" in it })
+    }
+
     @Test fun aScreenCanGoOfflineAndMove() = testApplication {
         routing { route("/weft") { weftDashboard(rollouts, store, translate = { texts, from, to -> texts.map { if ("{" in it && "lost" in it) "x" else "$to:$it" } }) { people[it.request.headers["User"]] } } }
         rollouts.publish(shop("one")); val rita = Page(this, "rita"); val ed = Page(this, "ed"); suspend fun api(path: String, method: HttpMethod = HttpMethod.Get, body: String? = null) = client.request("/weft/api/$path") { this.method = method; header("User", "ed"); header("Weft-Dashboard", "1"); body?.let { setBody(it) } }.bodyAsText()

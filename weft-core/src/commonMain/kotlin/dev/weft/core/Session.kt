@@ -157,12 +157,39 @@ public class WeftSession(
             watchers(prime = true)
             doc.machines.forEach { (name, spec) -> enter(name, spec, spec.initial, ActionContext(this@WeftSession)) }
             startSources(doc)
+            (config.transport as? LiveTransport)?.let { feeds ->
+                sessionScope.launch { collectFeeds(feeds) }
+            }
             doc.timers.filterValues { it.autoStart }.keys.forEach(::startTimer)
             run(doc.onLoad)
         }
     }
 
     public fun close() { job.cancel() }
+
+    private suspend fun collectFeeds(feeds: LiveTransport) {
+        val valid = Regex("[A-Za-z][A-Za-z0-9_]{0,63}")
+        documentFlow.map { it.meta["feeds"] as? JsonObject }.distinctUntilChanged().collectLatest { names ->
+            coroutineScope {
+                for ((path, spec) in names.orEmpty().entries.take(16)) {
+                    val channel = spec.toValue() as? String ?: continue
+                    if (!valid.matches(path) || !valid.matches(channel)) continue
+                    launch {
+                        try {
+                            feeds.events(channel).collect { message ->
+                                require(message.length <= config.limits.maxPayloadChars)
+                                this@WeftSession[path] = WeftJson.parseToJsonElement(message).toValue()
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            report("Could not read feed '$channel'")
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     private fun startSources(doc: Document) {
         doc.sources.forEach { (name, source) ->

@@ -123,16 +123,17 @@ function aiStudio({ $, make, ask, at, icon, SHAPE, hint, good, notice, state, te
   const NAME = /^[A-Za-z0-9_-][A-Za-z0-9._-]*$/;
   const free = (wish) => { let n = wish; for (let i = 2; state().inventory.some((s) => s.id === n); i++) n = `${wish}-${i}`; return n; };
   const draftOf = (id, t) => { const d = JSON.parse(t); d.id = id; delete d.revision; return ask("PUT", `screens${at(id)}/draft`, { text: JSON.stringify(d, null, 2), version: 0 }); };
-  const KINDS = [["describe", "Describe it"], ["picture", "From a screenshot"], ["flow", "Whole flow"]];
+  const KINDS = [["describe", "Describe it"], ["picture", "From a screenshot"], ["flow", "Whole flow"], ["app", "Application"]];
   function create(kind = "describe") {
     const kept = { prompt: "", picture: null }; if (!writer()) kind = "describe";
     const tabs = (now) => writer() && make("div", { className: "ai-kinds", role: "group" }, ...KINDS.map(([k, label]) => { const b = button(label, () => { say(); form(k); }); b.setAttribute("aria-pressed", k === now); return b; }));
     function form(k) {
-      kind = k; const flow = k === "flow", pic = k === "picture", prompt = make("textarea", { rows: pic ? 2 : 4, maxLength: 2000, value: kept.prompt, placeholder: flow ? "Ordering tea: choose from a list, see one tea, the cart, pay, and a thank-you screen" : pic ? "Optional. Such as: only the top half, and in green" : "A checkout with the items, the total, payment methods and a button to pay" }); prompt.oninput = () => { kept.prompt = prompt.value; };
+      kind = k; const flow = k === "flow" || k === "app", pic = k === "picture", prompt = make("textarea", { rows: pic ? 2 : 4, maxLength: 2000, value: kept.prompt, placeholder: flow ? "Ordering tea: choose from a list, see one tea, the cart, pay, and a thank-you screen" : pic ? "Optional. Such as: only the top half, and in green" : "A checkout with the items, the total, payment methods and a button to pay" }); prompt.oninput = () => { kept.prompt = prompt.value; };
       const field = pic ? pictureField("Drop a screenshot here", "Or paste it, or press to choose a file. PNG, JPEG or WebP.") : null; pasted = field?.take ?? null;
-      draw([tabs(k), field?.row, line(flow ? "What do people want to do?" : pic ? "Anything to add?" : "Describe your screen", prompt), !pic && ideas(prompt, flow ? [["Shop", "A tea shop: a list of teas, one tea with its details, the cart, checkout and a thank-you screen."], ["First steps", "First steps in a fitness app: welcome, choose goals, allow reminders, and a summary."], ["Booking", "Book a table: search by day and time, choose a restaurant, details, and a confirmation."]] : [["Welcome", "A welcome screen with a headline, three benefits and a get started button."], ["Checkout", "A checkout with three items, the total, a choice of payment methods and a pay button."], ["Profile", "An account page with a name, membership status and buttons for settings."]]),
+      draw([tabs(k), k==="app" && hint("Plan a connected application with sample data, recovery states and a shared theme. Review the drafts, then use Screens → Export KMP app to download the whole project."), field?.row, line(flow ? "What do people want to do?" : pic ? "Anything to add?" : "Describe your screen", prompt), !pic && ideas(prompt, flow ? [["Shop", "A tea shop: a list of teas, one tea with its details, the cart, checkout and a thank-you screen."], ["First steps", "First steps in a fitness app: welcome, choose goals, allow reminders, and a summary."], ["Booking", "Book a table: search by day and time, choose a restaurant, details, and a confirmation."]] : [["Welcome", "A welcome screen with a headline, three benefits and a get started button."], ["Checkout", "A checkout with three items, the total, a choice of payment methods and a pay button."], ["Profile", "An account page with a name, membership status and buttons for settings."]]),
         hint((pic ? "Weft copies the layout, texts and colors. Photos become icons, and you add your own. Only use designs you may copy. " : flow ? "You see the plan first and choose which screens to make. " : "") + SENT)],
         button(flow ? "Plan the screens" : "Show a preview", () => { if (pic ? !field.value : !prompt.value.trim()) { if (!pic) prompt.focus(); return say(pic ? "Add a screenshot first." : "Describe it first."); } kept.picture = field?.value ?? null; flow ? plan() : write(kept.prompt.trim()); }, "primary"), button("Cancel", close));
+      if (k==="app") prompt.maxLength=1700;
       if (!pic) prompt.focus();
     }
     async function write(wish) {
@@ -146,8 +147,12 @@ function aiStudio({ $, make, ask, at, icon, SHAPE, hint, good, notice, state, te
           e.target.disabled = true; try { await draftOf(id, r.text); close(); go(id); } catch (x) { say(x.message); e.target.disabled = false; }
         }, "primary"), button("Back", () => form(kind)), button("Discard", close));
     }
+    function brief() {
+      const guidance = "Create an application starting at home. Connect every screen by route ID. Use a consistent light and dark theme, realistic fictional sample state, and loading, empty and retry states. Do not invent credentials or execute transactions. ";
+      return kind==="app" ? guidance+kept.prompt.trim() : kept.prompt.trim();
+    }
     async function plan() {
-      const p = await wait("Planning the screens…", () => ask("POST", "ai/plan", { prompt: kept.prompt.trim() }), () => form("flow")); if (!p) return; choosePlan(p.screens);
+      const p = await wait("Planning the screens…", () => ask("POST", "ai/plan", { prompt: brief() }), () => form("flow")); if (!p) return; choosePlan(p.screens);
     }
     function choosePlan(screens) {
       $("ai-title").textContent = "The plan"; const rows = screens.map((s) => { const t = make("input", { type: "checkbox", checked: true, ariaLabel: `Make ${s.title}` }); return { s, t, row: make("li", {}, make("label", {}, t, make("span", {}, make("b", { textContent: s.title }), make("code", { textContent: s.id }), make("span", { className: "soft", textContent: s.about }), s.opens.length ? make("span", { className: "soft", textContent: "Leads to " + s.opens.map((o) => screens.find((x) => x.id === o)?.title ?? o).join(", ") }) : null))) }; });
@@ -174,7 +179,7 @@ function aiStudio({ $, make, ask, at, icon, SHAPE, hint, good, notice, state, te
       }
       async function one(i) {
         i.state = "working"; i.error = null; if (shown === i) look(i); else redraw();
-        try { const first = items.find((x) => x !== i && x.state === "done"); i.r = await ask("POST", "ai/write", { prompt: kept.prompt.trim(), flow: { id: i.s.id, screens }, ...(first ? { like: first.r.text.slice(0, 200_000) } : {}) }); i.state = "done"; }
+        try { const first = items.find((x) => x !== i && x.state === "done"); i.r = await ask("POST", "ai/write", { prompt: brief(), flow: { id: i.s.id, screens }, ...(first ? { like: first.r.text.slice(0, 200_000) } : {}) }); i.state = "done"; }
         catch (e) { i.state = "failed"; i.error = e.message; }
       }
       async function keep() {

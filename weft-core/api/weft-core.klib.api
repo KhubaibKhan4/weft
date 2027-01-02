@@ -74,6 +74,10 @@ abstract interface dev.weft.core/Connectivity { // dev.weft.core/Connectivity|nu
         abstract fun <get-online>(): kotlinx.coroutines.flow/Flow<kotlin/Boolean> // dev.weft.core/Connectivity.online.<get-online>|<get-online>(){}[0]
 }
 
+abstract interface dev.weft.core/LiveTransport : dev.weft.core/Transport { // dev.weft.core/LiveTransport|null[0]
+    abstract fun events(kotlin/String): kotlinx.coroutines.flow/Flow<kotlin/String> // dev.weft.core/LiveTransport.events|events(kotlin.String){}[0]
+}
+
 abstract interface dev.weft.core/Purchases { // dev.weft.core/Purchases|null[0]
     abstract suspend fun buy(kotlin/String): dev.weft.core/Purchase // dev.weft.core/Purchases.buy|buy(kotlin.String){}[0]
     abstract suspend fun owned(): kotlin.collections/List<dev.weft.core/Purchase> // dev.weft.core/Purchases.owned|owned(){}[0]

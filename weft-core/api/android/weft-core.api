@@ -857,6 +857,14 @@ public abstract interface class dev/weft/core/LiveSource {
 	public abstract fun patches (Ljava/lang/String;Ljava/util/Map;Lkotlin/jvm/functions/Function0;)Lkotlinx/coroutines/flow/Flow;
 }
 
+public abstract interface class dev/weft/core/LiveTransport : dev/weft/core/Transport {
+	public abstract fun events (Ljava/lang/String;)Lkotlinx/coroutines/flow/Flow;
+}
+
+public final class dev/weft/core/LiveTransport$DefaultImpls {
+	public static fun upload (Ldev/weft/core/LiveTransport;Ldev/weft/core/HttpRequest;Ldev/weft/core/PickedFile;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public final class dev/weft/core/Loaded {
 	public fun <init> (Ldev/weft/core/Document;Ldev/weft/core/Origin;)V
 	public final fun component1 ()Ldev/weft/core/Document;

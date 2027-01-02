@@ -7,7 +7,8 @@ import kotlin.test.*
 
 class BuildTest {
     @Test fun studioLibrary() {
-        assertTrue(starters.size >= 250)
+        assertTrue(starters.size >= 320)
+        assertTrue(starters.keys.containsAll(Catalog.Default.components.keys))
         assertEquals(200, starters.keys.count { it.startsWith("block") })
     }
     private val source = Json.parseToJsonElement("""{ "id": "a", "mine": [1, null], "state": { "text": "x" }, "root": { "type": "column", "keep": true, "children": [
