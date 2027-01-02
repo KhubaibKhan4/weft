@@ -518,11 +518,14 @@
       const size = make("div"); size.style.width = width + "px"; size.style.height = height + "px"; map.append(size);
       const out = f.links.filter((l) => l.from === picked), into = [...new Set(f.links.filter((l) => l.to === picked && l.from !== picked).map((l) => l.from))];
       const s = known.get(picked), step = (from, id, there = true) => make(there ? "button" : "div", { className: "step" + (there ? "" : " bad"), ...(there ? { type: "button", onclick: () => focusNode(id) } : {}) }, icon(there ? "screens" : "problems"), make("span", {}, make("b", { textContent: id }), make("span", { className: "soft", textContent: there ? from : `${from} · does not exist` })), there && icon("next"));
+      const external = (f.externalLinks ?? []).filter(link => link.from === picked);
       side.replaceChildren(make("div", { className: "about-screen" }, make("span", { className: "tile" }, icon("screens")), make("div", {}, make("h2", { textContent: picked }), make("span", { className: "soft", textContent: s.released ? `${s.opened.toLocaleString("en")} opened in 7 days` : "Not released yet" }))),
         make("div", { className: "row acts" }, make("a", { className: "side-cta", href: `#/apps/${at(app.id)}/screens/${at(picked)}`, textContent: may("Editor") ? "Edit this screen" : "Look at this screen" }), may("Editor") && button("Connect a button", () => connect(picked, f.screens.map((s) => s.id)), "primary")),
         may("Editor") && button("Add data block", () => dataBlock(picked)),
         may("Editor") && button("Add or replace a rule", () => flowRule(picked, [...known.keys()])),
         make("h3", { textContent: "Leads to" }), out.length ? make("div", { className: "steps-list" }, out.map((l) => step(l.by, l.to, l.known))) : text("Nowhere. People go back, or stay.", "soft"),
+        ...(external.length ? [make("section", {}, make("h3", { textContent: "External HTTPS links" }),
+          ...external.map(link => text(link.by + " · " + link.url, "soft")))] : []),
         make("h3", { textContent: "Reached from" }), into.length ? make("div", { className: "steps-list" }, into.map((id) => step("Opens this screen", id))) : text(picked === f.start ? "The app starts here." : "No screen leads here.", picked === f.start ? "soft" : "bad"));
     };
     const total = new Set(missing).size + lost.filter((id) => known.has(id)).length;
@@ -888,11 +891,13 @@
   async function flowRule(id, ids) {
     const mine = round, source = await doors(id);
     if (mine !== round) return;
-    if (!source.all.length) return dialog("Navigation rule","",null,text("Add a button in the screen editor first."));
-    const trigger = choose(source.all.map(b => [b.at, b.text + " · " + b.does]));
-    const mode = choose([["condition","Boolean condition"],["auth","Authentication guard"],["api","API response"],["validation","Form validation"],["link","HTTPS deep link"]]);
-    const path = input({maxLength:128}), url = input({maxLength:2048});
-    const options = ids.map(n => [n,n]), yes = choose(options, ids.find(n => n !== id)), no = choose(options,id);
+    const document = JSON.parse(source.source);
+    const opening = "@open";
+    const trigger = choose([...source.all.map(b => [b.at, b.text + " · " + b.does]), [opening, "When the screen opens"]]);
+    const mode = choose([["direct","Open screen"],["condition","Boolean field"],["expression","Condition expression"],["auth","Authentication guard"],["api","API response"],["validation","Form validation"],["link","HTTPS deep link"]]);
+    const path = input({maxLength:512}), url = input({maxLength:2048});
+    const form = input({maxLength:128}), validationForm = field("Form ID", form, "Leave blank to validate all fields.");
+    const options = ids.map(n => [n,n]), yes = choose(options, ids.find(n => n !== id)), no = choose([["","Stay on this screen"],...options]);
     const sources = Object.entries(JSON.parse(source.source).sources ?? {});
     const copy = choose([["","New GET request"],...sources.map(([id,s])=>[id,id+" · "+(s.method || "GET")+" "+s.url])]);
     const requestField = field("Request",copy,"Copies the request into this rule. Reapply the rule after changing the source.");
@@ -900,15 +905,18 @@
     const help = text("", "soft");
     function update() {
       const m = mode.value;
-      by.hidden = !["condition","auth","api"].includes(m);
-      path.required = m === "condition" || m === "auth";
+      by.hidden = !["condition","expression","auth","api"].includes(m);
+      validationForm.hidden = m !== "validation";
+      path.required = ["condition","expression","auth"].includes(m);
       requestField.hidden = m!=="api" || !sources.length;
       address.hidden = m!=="link" && (m!=="api" || !!copy.value); url.required = !address.hidden;
-      pass.hidden = fail.hidden = m === "link";
+      pass.hidden = m === "link"; fail.hidden = m === "link" || m === "direct";
       path.value = m === "auth" ? "signedIn" : "";
       path.placeholder = m === "api" ? "Optional, e.g. data.eligible" : "e.g. eligible";
       url.placeholder = m === "api" ? "/eligibility" : "https://example.com/items";
       help.textContent = {
+        direct:"Open another screen directly.",
+        expression:"Use a Weft expression such as eligible && total > 0.",
         condition:"Read a boolean from screen state. Only true follows the success route.",
         auth:"Read a host-supplied boolean from env.params. Enforce authorization on the server.",
         api:"Use a button for writes. Check a response field or branch on HTTP success. Failures take the other route.",
@@ -918,13 +926,25 @@
     }
     mode.onchange = update;
     copy.onchange = ()=>{ address.hidden = !!copy.value; url.required = !copy.value; };
+    trigger.onchange = () => {
+      const onOpen = trigger.value === opening;
+      mode.querySelector('option[value="link"]').disabled = onOpen;
+      if (onOpen && mode.value === "link") mode.value = "direct";
+      for (const select of [yes,no]) {
+        select.querySelectorAll("option").forEach(option => { option.disabled = onOpen && option.value === id; });
+        if (select.selectedOptions[0]?.disabled) select.value = select === no ? "" : options.find(([name]) => name !== id)?.[0] ?? "";
+      }
+      update();
+    };
     update();
     dialog("Navigation rule","Save rule", async () => {
       const action = source.all.find(b => b.at === trigger.value);
-      if (action.does !== "nothing" && !window.confirm("Replace the existing action on " + action.text + "?")) return;
+      const replaces = action ? action.does !== "nothing" : (document.onLoad ?? []).length > 0;
+      if (replaces && !window.confirm(action ? "Replace the existing action on " + action.text + "?" :
+        "Replace the existing screen-open actions?")) return;
       await rewire(id,source,{do:"tap",does:"rule",at:trigger.value,mode:mode.value,route:yes.value,fallback:no.value,
-        field:by.hidden ? "" : path.value.trim(),url:url.value.trim(),copySource:copy.value}, "Navigation updated on " + id);
-    },field("Trigger",trigger),field("Rule",mode),help,requestField,by,address,pass,fail);
+        field:by.hidden ? "" : path.value.trim(),url:url.value.trim(),copySource:copy.value,form:validationForm.hidden ? "" : form.value}, "Navigation updated on " + id);
+    },field("Trigger",trigger),field("Rule",mode),help,requestField,by,address,validationForm,pass,fail);
   }
   async function connect(id, all, target) {
     const it = await doors(id), { free } = it;

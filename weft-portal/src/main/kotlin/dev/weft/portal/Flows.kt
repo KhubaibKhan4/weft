@@ -5,7 +5,7 @@ import kotlinx.serialization.json.*
 /** Which screens lead where, read from the documents' JSON. */
 internal object Flows {
     /** [by] is what people tap, in words. [at] is its place on the screen, for the builder. */
-    class Link(val from: String, val to: String, val by: String, val at: String)
+    class Link(val from: String, val to: String, val by: String, val at: String, val external: Boolean = false)
 
     fun links(id: String, document: JsonObject): List<Link> {
         val out = mutableListOf<Link>(); val words = words(document)
@@ -17,6 +17,10 @@ internal object Flows {
                 // A route that is worked out on the phone can lead anywhere.
                 if (e.text("do") == "navigate" && route.isNotEmpty() && "{{" !in route) out += Link(id, route.trim('/'),
                     e.text("if").takeIf { it.isNotEmpty() }?.let { "$by · $it" } ?: by, at)
+                if (e.text("do") == "openUrl") {
+                    val url = (e["args"] as? JsonObject)?.text("url").orEmpty()
+                    if (url.startsWith("https://") && "{{" !in url) out += Link(id, url, by, at, external = true)
+                }
                 e.forEach { (key, child) ->
                     val label = if (e.text("do") !in setOf("request","validate")) "" else when (key) {
                         "then" -> if (e.text("do") == "validate") "Valid" else "Success"
@@ -33,6 +37,7 @@ internal object Flows {
             (node["on"] as? JsonObject)?.values?.forEach { chain(it, name, at) }
             (node["children"] as? JsonArray)?.forEachIndexed { i, c -> if (c is JsonObject) visit(c, "$at/$i") }
             (node["slots"] as? JsonObject)?.forEach { (slot, c) -> if (c is JsonObject) visit(c, "$at/@$slot") }
+            (node["fallback"] as? JsonObject)?.let { visit(it, "$at/fallback") }
             // Bars list their destinations as values.
             ((node["props"] as? JsonObject)?.get("items") as? JsonArray)?.forEach { item -> (item as? JsonObject)?.get("on")?.let { chain(it, spoken(item.text("label").ifEmpty { name }, words), at) } }
         }
