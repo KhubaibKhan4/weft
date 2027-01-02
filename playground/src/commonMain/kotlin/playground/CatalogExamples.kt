@@ -165,4 +165,30 @@ val shots: Map<String, Shot> = buildMap {
     add("releaseNotes", feedback, zoom = .85f) { node("releaseNotes", "title" to "What's new", "version" to "2.0", "preview" to 2, "items" to listOf("Fast checkout", "Saved favorites", "New themes")) { wide() } }
     add("updateCard", feedback) { node("updateCard", "title" to "An update is ready", "message" to "Get the latest improvements.") { wide() } }
     add("confetti", feedback, mapOf("n" to 0), film = 2600, before = listOf(Touch(0, .5 to .85)), touches = listOf(Touch(300, .5 to .85))) { column(0, "center") { wide(); node("confetti", "trigger" to "{{n}}", "height" to 110, "count" to 90) { wide() }; button("Celebrate", "tonal") { onClick { increment("n") } } } }
+    add("embeddedMap", "Maps") {
+        node("embeddedMap", "height" to 140, "label" to "Georeferenced map",
+            "position" to mapOf("latitude" to 20, "longitude" to -30))
+    }
+    add("locationPicker", "Maps", mapOf("location" to mapOf("latitude" to 51.51, "longitude" to -0.12))) {
+        node("locationPicker", "bind" to "location", "height" to 120,
+            "north" to 51.55, "south" to 51.48, "east" to -0.06, "west" to -0.18)
+    }
+    val route = listOf(
+        mapOf("latitude" to 51.50, "longitude" to -0.15),
+        mapOf("latitude" to 51.51, "longitude" to -0.12),
+        mapOf("latitude" to 51.53, "longitude" to -0.09),
+    )
+    add("routeMap", "Maps") {
+        node("routeMap", "height" to 140, "label" to "Route tracking", "position" to route[1], "route" to route,
+            "north" to 51.55, "south" to 51.48, "east" to -0.06, "west" to -0.18)
+    }
+    add("tiledMap", "Maps", zoom = 0.52f) {
+        node("tiledMap", "position" to route[1], "route" to route, "zoom" to 12)
+    }
+    add("pdfViewer", "Media") { node("pdfViewer") }
+    add("cameraCapture", "Native") { node("cameraCapture") }
+    add("barcodeScanner", "Native", mapOf("barcode" to "")) { node("barcodeScanner", "bind" to "barcode") }
+    add("biometricPrompt", "Native") { node("biometricPrompt") }
+    add("shareSheet", "Native") { node("shareSheet", "text" to "Shared from Weft") }
+
 }
