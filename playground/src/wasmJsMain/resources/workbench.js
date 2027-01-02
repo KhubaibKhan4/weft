@@ -78,10 +78,17 @@ function weftStudio({make,source,flush,status,forget,update,past,position,travel
     rotate.setAttribute("aria-pressed",landscape);
     zoom(1);
   });
-  document.querySelector(".right .bar").append(rotate,compare);
+  const fold=control("Foldable",()=>{
+    if (frame) stopCompare();
+    const next=!host.hasAttribute("data-fold");
+    document.querySelector('button[data-device="tablet"]').click();
+    host.toggleAttribute("data-fold",next);
+    fold.setAttribute("aria-pressed",next);
+  });
+  document.querySelector(".right .bar").append(rotate,fold,compare);
   const rail=make("div",{id:"studio-rail"});
   document.querySelector(".left .bar").after(rail);
-  const names=["Design","Data","Logic","History"];
+  const names=["Design","Data","Logic","History","Variants"];
   const buttons=names.map(name=>control(name,()=>name==="Design"?toggleCode(false):open(name)));
   const code=control("JSON",()=>toggleCode(!host.hasAttribute("data-code")));
   function toggleCode(on) {
@@ -151,7 +158,7 @@ function weftStudio({make,source,flush,status,forget,update,past,position,travel
         const search=input("","Find a tool, screen layer or component");
         const list=make("div",{className:"studio-content"});
         const actions=[
-          ...["Data","Logic","Layout","History"].map(v=>[v,()=>open(v)]),
+          ...["Data","Logic","Layout","History","Variants"].map(v=>[v,()=>open(v)]),
           ["Compare iOS and Android",()=>compare.click()],["Show JSON",()=>toggleCode(true)],
           ...targets.map(([path,label])=>["Layer · "+label,()=>select(path)]),
           ...Array.from(document.querySelectorAll("#part-list [data-part]"),b=>["Add · "+b.textContent,()=>b.click()])
@@ -163,13 +170,76 @@ function weftStudio({make,source,flush,status,forget,update,past,position,travel
       }
     }
     if (tab==="Data" || tab==="Bind") {
-      const action=choose(["State","Computed","Bind property","Request"],tab==="Bind"?"Bind property":"State");
+      const action=choose(["State","Computed","Bind property","Request","Live feed","Collection","Field checks"],tab==="Bind"?"Bind property":"State");
       const body=make("div",{className:"studio-content"});
       const entries=()=>[...Object.keys(doc.state??{}),...Object.keys(doc.computed??{}),...Object.keys(doc.sources??{})];
       content.append(field("Operation",action),body);
       action.onchange=()=>{
         body.replaceChildren();
         const key=input("","e.g. cartTotal");
+        if (action.value==="Live feed") {
+          const feeds=doc.meta?.feeds??{};
+          const pick=choose([["","New subscription"],...Object.keys(feeds)]);
+          const channel=input("","Host channel, e.g. prices");
+          const sample=make("textarea",{rows:3,value:'{"value":42}'});
+          const remove=make("input",{type:"checkbox"});
+          pick.onchange=()=>{
+            key.value=pick.value; key.disabled=!!pick.value; remove.checked=false;
+            channel.value=feeds[pick.value]??"";
+            sample.value=JSON.stringify(doc.state?.[pick.value]??{},null,2);
+          };
+          body.append(field("Subscriptions",pick),field("Destination state",key),field("Channel",channel),
+            field("Initial sample JSON",sample),field("Stop subscription and retain state",remove),
+            hint("Register this channel with StudioTransport in the app. SSE and WebSocket credentials stay in the host. Bind a layer to the destination field."));
+          apply(next=>{
+            const name=keyOf(key.value);
+            const streams=(next.meta??={}).feeds??={};
+            if (remove.checked && pick.value) {delete streams[name];return;}
+            if (!pick.value && (entries().includes(name) || Object.keys(streams).length>=16)) throw Error("Use a new name. Up to 16 feeds per screen.");
+            if (name.length>64 || channel.value.length>64) throw Error("Names must fit within 64 characters.");
+            streams[name]=keyOf(channel.value);
+            (next.state??={})[name]=JSON.parse(sample.value);
+          });
+          return;
+        }
+        if (action.value==="Field checks") {
+          const rule=choose(["required","email","url","number"]);
+          const message=input("","Enter a valid value");
+          body.append(field("Input layer",target),field("Rule",rule),field("Message",message),
+            hint("Choose a field with a state binding. Run validation before navigating or submitting."));
+          apply(next=>{
+            const n=nodeAt(next,target.value);
+            if (!n.props?.bind) throw Error("Choose a bound input.");
+            const rules=n.props.rules??=[];
+            n.props.rules=[...rules.filter(r=>r.rule!==rule.value),{rule:rule.value,...(message.value?{message:message.value}:{})}];
+          });
+          return;
+        }
+        if (action.value==="Collection") {
+          const rows=make("textarea",{rows:6,value:'[{"id":"1","name":"Canvas tote","price":48}]'});
+          const label=input("name"),detail=input("price");
+          const existing=choose([["","New local collection"],...Object.keys(doc.state??{}).filter(k=>Array.isArray(doc.state[k]))]);
+          const show=make("input",{type:"checkbox",checked:true});
+          existing.onchange=()=>{
+            key.value=existing.value;key.disabled=!!key.value;show.checked=!key.value;
+            rows.value=JSON.stringify(doc.state?.[key.value]??[],null,2);
+          };
+          body.append(field("Collection",existing),field("State name",key),field("Records · JSON array",rows),
+            row(field("Title field",label),field("Detail field",detail)),field("Insert a repeating list",show));
+          apply(next=>{
+            const name=keyOf(key.value), data=JSON.parse(rows.value);
+            if (!existing.value && entries().includes(name)) throw Error("Choose a new name.");
+            if (!Array.isArray(data) || !data.every(r=>r && typeof r==="object" && !Array.isArray(r))) throw Error("Use an array of records.");
+            (next.state??={})[name]=data;
+            if (!show.checked) return;
+            if (!["column","lazyColumn"].includes(next.root.type)) throw Error("Start with a column or turn off list insertion.");
+            const a=keyOf(label.value), b=keyOf(detail.value);
+            if (!data.every(r=>Object.hasOwn(r,a)&&Object.hasOwn(r,b))) throw Error("Each record needs both fields.");
+            (next.root.children??=[]).push({type:"listItem",repeat:{items:name,as:"record"},
+              props:{title:"{{record."+a+"}}",subtitle:"{{record."+b+"}}"}});
+          });
+          return;
+        }
         if (action.value==="Bind property") {
           const prop=input("text"), path=input("","products[0].title");
           const chips=row(...[...new Set(entries())].map(k=>control(k,()=>{path.value=k;})));
@@ -316,6 +386,25 @@ function weftStudio({make,source,flush,status,forget,update,past,position,travel
         }
       });
     }
+    if (tab==="Variants") {
+      const state=choose(["default","loading","empty","disabled","error"]);
+      const name=input("viewState");
+      const initial=choose(["default","loading","empty","disabled","error"]);
+      const matches=make("input",{type:"checkbox"});
+      content.append(field("Layer",target),field("Variant variable",name),field("Show this layer for",state),
+        field("Initial screen variant",initial),field("Clear the visibility rule",matches),
+        hint("Assign the same variable to different layers. Use Logic → Set variable to switch variants. Applying replaces the layer visibility rule."));
+      apply(next=>{
+        const n=nodeAt(next,target.value);
+        if(n===next.root) throw Error("Choose a child layer.");
+        if (matches.checked) {delete n.if;return;}
+        const key=keyOf(name.value);
+        if (Object.hasOwn(next.sources??{},key) || Object.hasOwn(next.computed??{},key) ||
+          (Object.hasOwn(next.state??{},key) && typeof next.state[key]!=="string")) throw Error("Choose an unused name or a string variable.");
+        (next.state??={})[key]=initial.value;
+        n.if=key+" == '"+state.value+"'";
+      });
+    }
     if (tab==="Layout") {
       const scope=choose(["All sizes","compact","medium","expanded","ios","android","desktop","web"]);
       const property=choose(["padding","radius","height","width","spacing","fillWidth","color","style"]);
@@ -348,5 +437,5 @@ function weftStudio({make,source,flush,status,forget,update,past,position,travel
     modal.showModal();
   }
   rail.insertBefore(control("Layout",()=>open("Layout")),buttons[1]);
-  return {platform,sync,overview,unscale:v=>v/scale,device:()=>{if (frame) stopCompare();zoom(1);}};
+  return {platform,sync,overview,unscale:v=>v/scale,device:()=>{if (frame) stopCompare();host.removeAttribute("data-fold");fold.setAttribute("aria-pressed","false");zoom(1);}};
 }

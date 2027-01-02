@@ -117,3 +117,6 @@ select:not(#switch) { appearance: none; padding-right: 32px; background-image: l
 .request-list button { justify-content:start; text-align:left; white-space:pre-wrap }
 .request-history { font:12px/1.7 ui-monospace,monospace; color:var(--soft); max-height:90px; overflow:auto }
 .api-dialog #dialog-body { grid-auto-rows:max-content }
+.board-guide { position:absolute; background:var(--brand); pointer-events:none; z-index:2 }
+.board-guide.vertical { top:0; bottom:0; width:1px }
+.board-guide.horizontal { left:0; right:0; height:1px }

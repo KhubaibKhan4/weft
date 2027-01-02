@@ -378,3 +378,8 @@ internal fun JsonElement?.decodeActions(): List<Action> = when (this) {
     is kotlinx.serialization.json.JsonArray -> map { WeftJson.decodeFromJsonElement(Action.serializer(), it) }
     else -> listOf(WeftJson.decodeFromJsonElement(Action.serializer(), this))
 }
+
+/** A document can subscribe only to feeds explicitly registered by its host. */
+public interface LiveTransport : Transport {
+    public fun events(channel: String): Flow<String>
+}

@@ -229,6 +229,15 @@ public fun Route.weftDashboards(limits: Limits = Limits(), find: suspend (Applic
     read("/api/screens/{id}") { api, _ -> api.screen(id()) }
     read("/api/screens/{id}/versions/{revision}") { api, _ -> api.version(id(), call.parameters["revision"]?.toLongOrNull()) }
     read("/api/activity") { api, _ -> api.activity() }
+    get("/api/application.zip") {
+        val (app, user) = signedIn() ?: return@get
+        if (!user.canEdit) return@get call.respondText("Editor access required.", status = HttpStatusCode.Forbidden)
+        val export = app.api.export()
+        if (export.getValue("screens").jsonArray.isEmpty())
+            return@get call.respondText("Create a valid screen first.", status = HttpStatusCode.Conflict)
+        call.response.headers.append(HttpHeaders.ContentDisposition, "attachment; filename=weft-app.zip")
+        call.respondBytes(withContext(Dispatchers.Default) { sourceBundle(export) }, ContentType.Application.Zip)
+    }
     read("/api/export") { api, _ -> api.export() }
     write("/api/translate", HttpMethod.Post, { it.canEdit }) { api, _, body -> api.suggest(body) }
     write("/api/screens/{id}/offline", HttpMethod.Post, { it.canRelease }) { api, person, body -> api.offline(id(), body, person) }

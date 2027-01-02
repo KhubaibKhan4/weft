@@ -159,7 +159,7 @@
     const list = $("results"), active = document.activeElement;
     const focused = list.contains(active) && active.closest("li")?.querySelector("a").href;
     list.hidden = !rows.length; $("columns").hidden = !rows.length || !!prefs.grid;
-    $("reset-list").hidden = !folder.value && !collection && selected === "All screens" && !query && $("order").value === "name"; $("export-all").hidden = !inventory.length;
+    $("reset-list").hidden = !folder.value && !collection && selected === "All screens" && !query && $("order").value === "name"; $("export-all").hidden = !inventory.length; $("export-app").hidden = !user.edit || !inventory.length;
     list.replaceChildren(...rows);
     if (focused) {
       const link = [...list.querySelectorAll("a")].find(a => a.href === focused);

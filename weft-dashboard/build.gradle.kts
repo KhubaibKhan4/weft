@@ -49,3 +49,17 @@ tasks.register<JavaExec>("demo") {
     dependsOn(stageDemo)
     classpath(demoHome, fileTree(demoHome) { include("*.jar") })
 }
+
+// Only the maintained application skeleton. Never package local properties, build output or portal data.
+val appSkeleton by tasks.registering(Zip::class) {
+    archiveFileName.set("app-skeleton.zip")
+    destinationDirectory.set(layout.buildDirectory.dir("skeleton"))
+    from(rootProject.file("starter")) {
+        include("*.gradle.kts", "gradle.properties", ".gitignore", "gradlew", "gradlew.bat",
+            "gradle/libs.versions.toml", "gradle/wrapper/gradle-wrapper.*", "*/build.gradle.kts",
+            "androidApp/src/**/*.xml", "androidApp/src/**/*.kt", "iosApp/Info.plist",
+            "iosApp/Starter.xcodeproj/project.pbxproj", "iosApp/Starter/StarterApp.swift",
+            "shared/src/**/*.kt", "portal/src/main/kotlin/starter/Portal.kt")
+    }
+}
+tasks.processResources { from(appSkeleton) { into("dev/weft/dashboard") } }

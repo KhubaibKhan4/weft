@@ -331,6 +331,8 @@
     const view=make("div",{className:"board-view"});
     const world=make("div",{className:"board-world"});
     const edges=draw("svg",{width:1,height:1,"aria-hidden":true});
+    const vertical=make("div",{className:"board-guide vertical",hidden:true}), horizontal=make("div",{className:"board-guide horizontal",hidden:true});
+    view.append(vertical,horizontal);
     const level=make("strong"), cards=new Map(), active=new Set(), live=new Map();
     let zoom=.75, x=48, y=36, drag=null;
     const width=300,height=534;
@@ -386,13 +388,29 @@
       if (!drag) return;
       const dx=e.clientX-drag.sx,dy=e.clientY-drag.sy;
       if (!drag.id) { x=drag.x+dx; y=drag.y+dy; }
-      else for (const c of drag.group) {
-        const snap=n=>e.altKey?n:Math.round(n/12)*12;
-        Object.assign(cards.get(c.k),{x:snap(c.x+dx/zoom),y:snap(c.y+dy/zoom)});
+      else {
+        const anchor=drag.group.find(c=>c.k===drag.id);
+        function align(axis,delta,guide,offset) {
+          const target=anchor[axis]+delta/zoom;
+          guide.hidden=true;
+          if (e.altKey) return delta/zoom;
+          const others=[...cards].filter(([k])=>!active.has(k)).map(([,n])=>n[axis]);
+          const near=others.find(v=>Math.abs(v-target)*zoom<=7);
+          if (near!==undefined) {
+            guide.style[axis==="x"?"left":"top"]=(offset+near*zoom)+"px";
+            guide.hidden=false;
+          }
+          return (near??Math.round(target/12)*12)-anchor[axis];
+        }
+        const moveX=align("x",dx,vertical,x),moveY=align("y",dy,horizontal,y);
+        for (const c of drag.group) Object.assign(cards.get(c.k),{x:c.x+moveX,y:c.y+moveY});
       }
       paint();
     };
-    view.onpointercancel=view.onpointerup=()=>{if(drag?.id) save();drag=null;};
+    view.onpointercancel=view.onpointerup=()=>{
+      if(drag?.id) save();
+      drag=null; vertical.hidden=horizontal.hidden=true;
+    };
     view.onwheel=e=>{
       e.preventDefault();
       const box=view.getBoundingClientRect();
