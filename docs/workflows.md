@@ -37,7 +37,7 @@ Use [persistent platform storage and native components](guide.md) and bundle an 
 ## QR preview without rebuilds
 
 1. Use an HTTPS portal reachable by the phone. For local demos run `PHONES=yes PORT=8798 ./gradlew :weft-portal:demo` on a trusted network. The separate preview listener is on the next port. A phone cannot reach the development machine at localhost.
-2. Open a screen and choose **On a phone**. Scan the QR with the phone camera. The browser renders the draft. For the native renderer install the [Android sample](../sample-android) or [SwiftUI sample](../sample-ios/Weft/WeftApp.swift) once, open the preview in the app and verify the host.
+2. Open a screen and choose **On a phone**. Scan the QR with the phone camera. The browser renders the draft. Native preview loads portal image assets from the approved preview address. For the native renderer tap **Open in app** on the QR page after installing the [Android sample](../sample-android) or [SwiftUI sample](../sample-ios/Weft/WeftApp.swift) once, open the preview in the app and verify the host.
 3. Close the desktop code dialog and edit a button, image or entrance motion. Saves wake local listeners. Other instances recheck about once a second. An invalid edit retains the last usable draft. Choose **End all links** when finished. Treat QR links as secrets, valid for up to a day.
 4. Custom native components must already exist in the preview build. Use the same renderer registry as the app. **Settings → Lottie animations** accepts self-contained public JSON under 199 KB. Use the returned immutable URL with the weft-lottie registry extension. Never upload private data.
 
@@ -53,6 +53,10 @@ tools/weft openapi api.json > bindings.json
 ```
 
 Push imports drafts only and stops on existing drafts unless you explicitly use --replace-drafts. Review the export first. The OpenAPI 3 JSON command generates sources and initial state for GET operations, local references and simple path parameters. Supply path values through env.params. Merge the generated maps into a screen, configure the base URL and authorization in the host and trigger load when ready. Sources default to auto disabled. Review unsupported parameter and response shapes manually.
+
+Add `--include-writes` to the OpenAPI command to generate POST, PUT, PATCH and DELETE sources alongside GET. These sources remain disabled on screen open. Review the generated JSON bodies and configure authentication in the host transport.
+
+For a CI compatibility check, save the target app build's `registry.capabilities(config).encode()` output to `screens/capabilities.json`. Run `tools/weft check screens/capabilities.json` with a project Viewer token. The report lists unsupported requirements per screen, prefers current drafts and exits with status 1 on an incompatible or invalid document. The optional GitHub snapshot workflow runs this check when that file exists.
 
 To propose snapshots in a private repository, enable WEFT_SCREEN_SYNC with the value enabled, set WEFT_URL and WEFT_APP as repository variables and put WEFT_READ_TOKEN in the screen-export environment. Permit Actions to create PRs. Run **Snapshot Weft screens** on the default branch. This exposes draft contents to repository readers. Keep credentials and private sample data out of screens.
 

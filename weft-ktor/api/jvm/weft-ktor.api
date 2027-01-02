@@ -45,6 +45,7 @@ public final class dev/weft/ktor/PreviewKt {
 
 public final class dev/weft/ktor/PreviewLink {
 	public static final field Companion Ldev/weft/ktor/PreviewLink$Companion;
+	public final fun allowsImage (Ljava/lang/String;)Z
 	public final fun getHost ()Ljava/lang/String;
 }
 

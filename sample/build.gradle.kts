@@ -26,6 +26,7 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             implementation(project(":weft-compose"))
+            implementation(project(":weft-coil"))
             implementation(project(":weft-ktor"))
             implementation(project(":weft-lottie"))
             api(project(":sample-screens"))

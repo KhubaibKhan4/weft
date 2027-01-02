@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.weft.compose.*
+import dev.weft.coil.coilImages
 import dev.weft.core.*
 import dev.weft.ktor.*
 import io.ktor.client.HttpClient
@@ -35,10 +36,11 @@ fun PreviewScreen(text: String, onClose: () -> Unit) {
 @Composable
 private fun Draft(link: PreviewLink) {
     val scope = rememberCoroutineScope(); val host = rememberPlatformHost { null }
+    val images = remember(link) { coilImages(link::allowsImage) }
     var session by remember { mutableStateOf<WeftSession?>(null) }; var problem by remember { mutableStateOf<String?>(null) }; var over by remember { mutableStateOf(false) }
     DisposableEffect(Unit) { onDispose { session?.close() } }
     LaunchedEffect(link) {
-        val client = HttpClient()
+        val client = HttpClient { followRedirects = false }
         try {
             client.previewDrafts(link, onProblem = { problem = it.message }).collect { next ->
                 problem = null; val now = session
@@ -50,7 +52,7 @@ private fun Draft(link: PreviewLink) {
     }
     if (over) Message("This link has ended. Make a new code in the portal.")
     else Box(Modifier.fillMaxSize()) {
-        session?.let { WeftView(it, Modifier.fillMaxSize(), COMPONENTS) } ?: Message(if (problem == null) "Opening your screen…" else "The portal does not answer. Is this phone in the same network?")
+        session?.let { WeftView(it, Modifier.fillMaxSize(), COMPONENTS, images = images) } ?: Message(if (problem == null) "Opening your screen…" else "The portal does not answer. Is this phone in the same network?")
         if (problem != null && session != null) Surface(Modifier.align(Alignment.BottomCenter).padding(16.dp), MaterialTheme.shapes.large, MaterialTheme.colorScheme.inverseSurface) { Text("Waiting for the portal", Modifier.padding(16.dp, 10.dp)) }
     }
 }

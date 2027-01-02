@@ -15,7 +15,14 @@ public class PreviewLink private constructor(internal val address: String, inter
     /** The server the draft comes from, to show it to the person before you open it. */
     public val host: String get() = ParsedUrl.parse(address)?.host.orEmpty()
 
+    /** True for a portal image on this preview's origin and asset path. */
+    public fun allowsImage(url: String): Boolean {
+        val prefix = address + "pictures/"
+        return url.startsWith(prefix) && IMAGE.matches(url.removePrefix(prefix))
+    }
+
     public companion object {
+        private val IMAGE = Regex("[A-Za-z0-9_-]{1,100}/[A-Za-z0-9_-]{1,128}\\.(png|jpg|jpeg|gif|webp|avif)")
         private val SECRET = Regex("[A-Za-z0-9_-]{20,100}")
 
         /** Reads the link in the code, or the `weft://preview?link=...` that its page opens apps with. Null if it is neither. */
