@@ -627,6 +627,11 @@
 
   // ---- Kotlin ----
   globalThis.playgroundLog = (kind, text) => { // This `kind` is the message's own.
+    if (kind === "navigate" || kind === "back") {
+      if (embedded && new URLSearchParams(location.search).get("kit") === "1")
+        parent.postMessage({weft:kind,route:text},location.origin);
+      return;
+    }
     if (kind === "state") { $("state").textContent = text; return; }
     if (kind === "selected") return drawForm(text ? JSON.parse(text) : null);
     if (kind === "edited") return update(text);
