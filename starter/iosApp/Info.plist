@@ -1,3 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict><key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict><key>CADisableMinimumFrameDurationOnPhone</key><true/></dict></plist>
+<plist version="1.0"><dict>
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>Show your current position when you start location tracking on a map.</string>
+    <key>NSCameraUsageDescription</key>
+    <string>Take a photo when you choose the camera component.</string>
+    <key>NSFaceIDUsageDescription</key>
+    <string>Verify your identity when you choose biometric verification.</string><key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict><key>CADisableMinimumFrameDurationOnPhone</key><true/></dict></plist>

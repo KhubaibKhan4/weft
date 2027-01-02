@@ -296,11 +296,13 @@
 
   // ---- Pictures: only inside the dashboard, where the screens are the team's own ----
   const MAX_PICTURE = 10_000_000, WIDEST = 1600, WIDEST_UPLOAD = 2000; // bytes; pixels, since the preview is the size of a phone
-  let served = false; // the dashboard's server loads them; this page may not contact any other
+  let served = false; // Dashboard assets go through the authenticated image endpoint.
   globalThis.playgroundPicture = async (url) => {
-    if (!embedded || !served) return null;
+    const osmTile = /^https:\/\/tile\.openstreetmap\.org\/\d{1,2}\/\d{1,6}\/\d{1,6}\.png$/.test(url);
+    if (!osmTile && (!embedded || !served)) return null;
     try {
-      const answer = await fetch("../api/image?url=" + encodeURIComponent(url), { headers: { "Weft-Dashboard": "1" } });
+      const answer = osmTile ? await fetch(url, { credentials: "omit", referrerPolicy: "origin" }) :
+        await fetch("../api/image?url=" + encodeURIComponent(url), { headers: { "Weft-Dashboard": "1" } });
       const blob = answer.ok ? await answer.blob() : null;
       if (!blob || blob.size > MAX_PICTURE) throw new Error();
       const picture = await createImageBitmap(blob), scale = Math.min(1, WIDEST / Math.max(picture.width, picture.height));

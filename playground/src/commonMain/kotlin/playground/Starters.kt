@@ -153,6 +153,7 @@ val starters: Map<String, Starter> = buildMap {
         }
     }
     addStudioBlocks()
+    addPhaseFourParts()
 }
 
 private val slots = mapOf(
