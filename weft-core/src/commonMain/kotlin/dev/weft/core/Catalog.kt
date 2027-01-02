@@ -231,6 +231,16 @@ public class Catalog(public val components: Map<String, ComponentSpec>) {
             component("profileHeader", "Picture, name, numbers and words about a person. `stats` are {label, value}.", "name:text! handle:text avatar:text cover:text about:text verified:bool centered:bool stats:list", "stat", container = true),
             component("voiceNote", "Sound message as a wave. `progress`, from 0 to 1, is how far it has played.", "bind:bind levels:list progress:number time:text mine:bool", "change"),
             component("reactions", "Small counters of {emoji, count, value}. Binds the chosen one.", "bind:bind items:list! add:bool", "change add"),
+            component("tiledMap", "Zoomable raster tile map with optional foreground location tracking.",
+                "tiles:text attribution:text latitude:number longitude:number zoom:number gps:bool bind:bind position:object route:list", "change"),
+            component("embeddedMap", "A georeferenced raster map for an app-provided area.", "image:text north:number south:number east:number west:number height:number label:text route:list position:object"),
+            component("locationPicker", "Select coordinates within a georeferenced app map.", "image:text north:number south:number east:number west:number height:number label:text route:list position:object bind:bind!", "change"),
+            component("routeMap", "Map with a route polyline and a position marker. Supply new positions via a data binding.", "image:text north:number south:number east:number west:number height:number label:text route:list position:object"),
+            component("pdfViewer", "Choose and read a local PDF on Android, iOS or a supported browser.", "height:number"),
+            component("cameraCapture", "Take and preview a photo on the device.", "label:text", "capture open"),
+            component("barcodeScanner", "Read a barcode from the live camera or a user-selected photo.", "label:text bind:bind!", "change open"),
+            component("biometricPrompt", "Run the device biometric prompt after a tap.", "label:text", "verified open"),
+            component("shareSheet", "Share text through the system share sheet.", "label:text text:text!"),
             component("matrix", "Survey grid. Binds a map from row to the chosen option.", "$INPUT rows:list! options:list!", "change"),
         ).associateBy { it.name })
     }

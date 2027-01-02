@@ -42,7 +42,11 @@ kotlin {
             implementation(libs.navigationevent.compose)
         }
         // Opens the system's photo and file dialogs.
-        androidMain.dependencies { implementation(libs.activity.compose) }
+        androidMain.dependencies {
+            implementation(libs.activity.compose)
+            implementation("com.google.zxing:core:3.5.3")
+            implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+        }
         commonTest.dependencies {
             implementation(kotlin("test"))
             implementation(libs.compose.ui.test)

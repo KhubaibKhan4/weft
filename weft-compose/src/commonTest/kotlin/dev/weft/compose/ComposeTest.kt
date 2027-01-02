@@ -24,6 +24,32 @@ class ComposeTest {
 
     @Test fun everyCatalogComponentHasARenderer() = assertEquals(Catalog.Default.components.keys - "lottie", RendererRegistry.Default.names, "lottie comes with weft-lottie")
 
+    @Test fun tileProjectionWrapsAtTheDateLineAndClampsAtThePoles() {
+        val tile = MapTile.at(Coordinate(0.0, 179.9), 3)
+        assertEquals("https://tiles.example/3/7/4.png", tile.url("https://tiles.example/{z}/{x}/{y}.png"))
+        assertEquals(0, tile.move(1, 0).x)
+        assertEquals(0, MapTile.at(Coordinate(90.0, 0.0), 3).y)
+        assertEquals(7, MapTile.at(Coordinate(-90.0, 0.0), 3).y)
+        val center = tile.project(tile.center())
+        assertEquals(0.5f, center.x, 0.0001f)
+        assertEquals(0.5f, center.y, 0.0001f)
+    }
+
+    @Test fun mapPickerWritesCoordinatesAndFiresChange() = uiTest {
+        val session = show(document("map") {
+            content {
+                node("locationPicker", "bind" to "selection", "north" to 60, "south" to 40, "west" to -10, "east" to 0) {
+                    on("change") { set("updated", true) }
+                }
+            }
+        })
+        onNodeWithText("Select map center").performClick()
+        onNodeWithText("50.0, -5.0").assertExists()
+        assertEquals(50.0, session()["selection.latitude"].asNumber())
+        assertEquals(-5.0, session()["selection.longitude"].asNumber())
+        assertEquals(true, session()["updated"])
+    }
+
     @Test fun clicksStateAndConditions() = uiTest {
         show(document("a") { state("n", 0); content { column { text("Count {{n}}"); text("Big") { visibleIf = "n > 1" }; button("Add") { onClick { increment("n") } } } } })
         onNodeWithText("Count 0").assertExists(); onNodeWithText("Big").assertDoesNotExist()

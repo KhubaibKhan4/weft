@@ -99,3 +99,25 @@ Use the bottom bar for Screens, Analytics and Releases. **More** opens the full 
 Open a screen and use **Builder** to jump between the preview, parts, properties and JSON. Tap **Release** for comparisons, publication, review and history. Switching panels keeps the loaded draft in place.
 
 Run `WEFT_DEMO_PORT=8790 node weft-dashboard/src/test/browser/mobile.cjs` against a fresh demo with Chrome and playwright-core installed. The smoke test checks phone and tablet sizes, landscape layout, dialogs, component search and release navigation.
+
+### Advanced editor components
+
+The component picker includes built-in renderer types and editable blocks composed from those types. Use the Layout, Navigation, Media, Maps, Commerce, Finance, Forms, Social, AI and Native categories to find the corresponding parts. Blocks insert independent state fields into the draft. Replace sample data with project bindings before releasing.
+
+Parts labeled **host required** emit an SDK event. Handle only the events your app supports and validate the payload before launching a platform UI or contacting a backend.
+
+| Event | Payload and integration |
+| --- | --- |
+| `weft.cart.add` | `sku` and `quantity`. Validate inventory and pricing in the commerce backend. |
+| `weft.checkout` | `orderId`. Look up the order in the authenticated backend before opening checkout. |
+| `weft.comment`, `weft.prompt` | `text` from the composer. For streaming chat, register a host channel with `StudioTransport` and configure a live feed to update the inserted reply field with the accumulated Markdown. |
+
+The document-upload block uses the standard SDK file picker. Set its upload path to your app's authorized endpoint and enforce file size and content rules on the server.
+
+#### Maps, PDFs and device controls
+
+- **Embedded map**, **Location picker** and **Route tracking** support an app-provided raster image. Use a north-up equirectangular image and set its north, south, west and east bounds in degrees. Route points and the live position use objects with `latitude` and `longitude`. Bind a feed to the marker to track it. Location selection writes coordinates to the configured state field. The separate **Tiled map and GPS** part supports XYZ tiles and foreground location tracking. The browser preview defaults to OpenStreetMap tiles. Native apps supply an HTTPS `tiles` template containing `{z}`, `{x}` and `{y}`, plus the provider attribution, and use their existing SDK image loader. Use a provider licensed for your app and configure its cache and identification requirements. [OpenStreetMap tile policy](https://operations.osmfoundation.org/policies/tiles/). GPS starts when the user taps **Start location tracking** and stops on request or when the component leaves the screen. Centering on your position requests tiles for that area.
+- **PDF viewer** opens a file selected by the user, up to 20 MiB, and renders it locally on Android and iOS. In the browser, **Open PDF preview** uses the browser's PDF reader in a dialog. The browser needs inline PDF support for that preview.
+- **Camera** opens system capture and displays the captured image in the current view. **Barcode scanner** reads supported codes from the live camera or a selected photo on Android and iOS and writes the decoded string to state. Camera previews and selected photos are not sent to a backend.
+- **Biometric verification** surfaces a local success event. Use the SDK event for local UI updates and keep backend authentication and authorization in the host application. **Share sheet** opens the system chooser where supported.
+- iOS host apps need `NSCameraUsageDescription`, `NSFaceIDUsageDescription` and `NSLocationWhenInUseUsageDescription` in their Info.plist. The sample and starter include these keys. Device-dependent parts show an unavailable state on unsupported hosts.
