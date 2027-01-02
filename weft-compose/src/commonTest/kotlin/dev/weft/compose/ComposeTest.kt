@@ -50,6 +50,27 @@ class ComposeTest {
         assertEquals(true, session()["updated"])
     }
 
+    @Test fun workflowFieldBindsAndActionConfirms() = uiTest {
+        val session = show(document("workflow") {
+            state("email", "")
+            content {
+                column {
+                    node("emailAddressField", "bind" to "email") { id = "email-field" }
+                    node("checkoutAction", "confirm" to true) { onClick { set("confirmed", true) } }
+                }
+            }
+        })
+        onNodeWithTag("email-field").performTextInput("alex@example.org")
+        onNodeWithText("Checkout").performClick()
+        onNodeWithText("Cancel").performClick()
+        assertNull(session()["confirmed"])
+        onNodeWithText("Checkout").performClick()
+        onNodeWithText("Confirm").performClick()
+        waitForIdle()
+        assertEquals("alex@example.org", session()["email"])
+        assertEquals(true, session()["confirmed"])
+    }
+
     @Test fun clicksStateAndConditions() = uiTest {
         show(document("a") { state("n", 0); content { column { text("Count {{n}}"); text("Big") { visibleIf = "n > 1" }; button("Add") { onClick { increment("n") } } } } })
         onNodeWithText("Count 0").assertExists(); onNodeWithText("Big").assertDoesNotExist()

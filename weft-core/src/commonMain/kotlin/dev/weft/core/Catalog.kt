@@ -242,7 +242,7 @@ public class Catalog(public val components: Map<String, ComponentSpec>) {
             component("biometricPrompt", "Run the device biometric prompt after a tap.", "label:text", "verified open"),
             component("shareSheet", "Share text through the system share sheet.", "label:text text:text!"),
             component("matrix", "Survey grid. Binds a map from row to the chosen option.", "$INPUT rows:list! options:list!", "change"),
-        ).associateBy { it.name })
+        ).associateBy { it.name } + WorkflowComponent.entries.associate { it.type to it.spec() })
     }
 }
 

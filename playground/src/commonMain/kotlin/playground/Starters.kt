@@ -154,6 +154,20 @@ val starters: Map<String, Starter> = buildMap {
     }
     addStudioBlocks()
     addPhaseFourParts()
+    for (component in WorkflowComponent.entries) {
+        val (state, defaults) = when (component.kind) {
+            WorkflowKind.Metric -> emptyMap<String, Any?>() to arrayOf("value" to "42", "detail" to "This week")
+            WorkflowKind.Record -> emptyMap<String, Any?>() to arrayOf("title" to "Reference #1042", "detail" to "Updated today")
+            WorkflowKind.Action -> emptyMap<String, Any?>() to emptyArray()
+            WorkflowKind.Field -> mapOf("value" to "") to emptyArray()
+            WorkflowKind.Progress -> emptyMap<String, Any?>() to arrayOf("value" to 0.65)
+            WorkflowKind.Notice -> emptyMap<String, Any?>() to arrayOf("message" to "Review the details in your account.")
+        }
+        add(component.type, component.category, component.label, state) { key ->
+            if (component.kind == WorkflowKind.Field) node(component.type, "bind" to key("value"))
+            else node(component.type, *defaults)
+        }
+    }
 }
 
 private val slots = mapOf(

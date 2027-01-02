@@ -8,6 +8,12 @@ import kotlin.test.*
 class BuildTest {
     @Test fun studioLibrary() {
         assertTrue(starters.size >= 320)
+        assertEquals(114, WorkflowComponent.entries.size)
+        assertTrue(Catalog.Default.components.size >= 250)
+        WorkflowComponent.entries.forEach { component ->
+            assertTrue(component.type in Catalog.Default.components, component.type)
+            assertEquals(component.type, starters.getValue(component.type).node { it }.type)
+        }
         assertTrue(starters.keys.containsAll(Catalog.Default.components.keys))
         assertEquals(200, starters.keys.count { it.startsWith("block") })
     }
