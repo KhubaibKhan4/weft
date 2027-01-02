@@ -45,6 +45,8 @@ final class dev.weft.ktor/PreviewLink { // dev.weft.ktor/PreviewLink|null[0]
     final val host // dev.weft.ktor/PreviewLink.host|{}host[0]
         final fun <get-host>(): kotlin/String // dev.weft.ktor/PreviewLink.host.<get-host>|<get-host>(){}[0]
 
+    final fun allowsImage(kotlin/String): kotlin/Boolean // dev.weft.ktor/PreviewLink.allowsImage|allowsImage(kotlin.String){}[0]
+
     final object Companion { // dev.weft.ktor/PreviewLink.Companion|null[0]
         final fun parse(kotlin/String): dev.weft.ktor/PreviewLink? // dev.weft.ktor/PreviewLink.Companion.parse|parse(kotlin.String){}[0]
     }

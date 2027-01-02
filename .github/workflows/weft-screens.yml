@@ -17,6 +17,9 @@ jobs:
           WEFT_URL: ${{ vars.WEFT_URL }}
           WEFT_APP: ${{ vars.WEFT_APP }}
         run: |
+          if test -f screens/capabilities.json; then
+            python3 tools/weft check screens/capabilities.json
+          fi
           mkdir -p screens
           python3 tools/weft pull > screens/portal.json
       - name: Propose changes for review

@@ -96,6 +96,32 @@ internal class DashboardApi(private val rollouts: SavedRollouts, private val sto
         return buildJsonObject { put("weft", "screens"); put("version", 1); putJsonArray("screens") { screens.forEach { (id, d) -> addJsonObject { put("id", id); put("document", JsonObject(Json.parseToJsonElement(d.encode()).jsonObject - "revision")) } } } }
     }
 
+    suspend fun compatibility(body: JsonObject): JsonObject {
+        if ((body["protocol"] as? JsonPrimitive)?.intOrNull == null ||
+            listOf("components", "actions", "functions").any { body[it] !is JsonArray })
+            refuse(400, "Supply the full capability manifest from the target app build.")
+        val capabilities = try { Capabilities.decode(body.toString()) }
+        catch (_: WeftException) { refuse(400, "Invalid capability manifest.") }
+        val drafts = store.drafts().associateBy { it.screen }
+        val screens = (store.versions().keys + drafts.keys).sorted().map { id ->
+            val draft = drafts[id]
+            val document = if (draft != null) try { Document.decode(draft.text, limits) }
+                catch (_: WeftException) { null }
+            else store.load(id)?.let { it.next?.document ?: it.published }
+            val missing = if (document == null || document.id != id) listOf("invalid document")
+                else capabilities.missing(document)
+            buildJsonObject {
+                put("id", id)
+                put("draft", draft != null)
+                putJsonArray("missing") { missing.forEach { add(it) } }
+            } to missing.isEmpty()
+        }
+        return buildJsonObject {
+            put("compatible", screens.all { it.second })
+            putJsonArray("screens") { screens.forEach { add(it.first) } }
+        }
+    }
+
     suspend fun offline(id: String, body: JsonObject, user: DashboardUser): JsonObject {
         val off = body["offline"] == JsonPrimitive(true); val saved = current(id, body) ?: refuse(409, "This screen was never released.")
         if (off && (saved.next != null || saved.plan != null)) refuse(409, "End the rollout or the plan first.")

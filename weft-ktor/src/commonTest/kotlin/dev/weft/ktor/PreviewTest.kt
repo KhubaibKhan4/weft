@@ -10,6 +10,14 @@ import kotlin.test.*
 class PreviewTest {
     private val secret = "abcdefghijklmnopqrstuvwxyz_-0123"
 
+    @Test fun previewAssetsStayOnThePreviewOriginAndPath() {
+        val link = PreviewLink.parse("https://weft.example.com/preview/#abcdefghijklmnopqrst")!!
+        assertTrue(link.allowsImage("https://weft.example.com/preview/pictures/demo/cover.webp"))
+        assertFalse(link.allowsImage("https://other.example.com/preview/pictures/demo/cover.webp"))
+        assertFalse(link.allowsImage("https://weft.example.com/preview/pictures/demo/%2e%2e/cover.webp"))
+        assertFalse(link.allowsImage("https://weft.example.com/preview/pictures/demo/cover.webp?url=other"))
+    }
+
     @Test fun onlyPreviewLinksCount() {
         assertEquals("192.168.1.20", PreviewLink.parse("http://192.168.1.20:8798/preview/#$secret")!!.host)
         assertEquals("weft.example.com", PreviewLink.parse("weft://preview?link=https%3A%2F%2Fweft.example.com%2Fpreview%2F%23$secret")!!.host)

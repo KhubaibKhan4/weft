@@ -239,6 +239,7 @@ public fun Route.weftDashboards(limits: Limits = Limits(), find: suspend (Applic
         call.respondBytes(withContext(Dispatchers.Default) { sourceBundle(export) }, ContentType.Application.Zip)
     }
     read("/api/export") { api, _ -> api.export() }
+    write("/api/compatibility", HttpMethod.Post, { true }) { api, _, body -> api.compatibility(body) }
     write("/api/translate", HttpMethod.Post, { it.canEdit }) { api, _, body -> api.suggest(body) }
     write("/api/screens/{id}/offline", HttpMethod.Post, { it.canRelease }) { api, person, body -> api.offline(id(), body, person) }
     write("/api/import", HttpMethod.Post, { it.canEdit }, MAX_IMPORT) { api, person, body ->

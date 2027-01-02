@@ -1,5 +1,6 @@
 package dev.weft.portal
 
+import dev.weft.core.Capabilities
 import dev.weft.core.PaymentSettings
 import dev.weft.core.WeftJson
 import dev.weft.core.Document
@@ -333,6 +334,21 @@ class PortalTest {
         suspend fun push(token: String, more: String = "", text: String = "Hello", to: String = app, id: String = "home") = http.put("/apps/$to/screens/api/screens/$id") { header("Authorization", "Bearer $token"); header("Weft-Dashboard", "1"); setBody("""{$more"document":${screen("home", """{"type":"text","props":{"text":"$text"}}""")}}""") }
         val look = token("Viewer"); val edit = token("Editor"); val ci = token("Releaser", "CI")
         assertEquals(403, push(look).status.value); assertEquals(200, push(edit).status.value); assertEquals(403, push(edit, "\"release\":true,").status.value)
+        suspend fun compatibility(project: String, capabilities: String, token: String = look) =
+            http.post("/apps/$project/screens/api/compatibility") {
+                header("Authorization", "Bearer $token")
+                header("Weft-Dashboard", "1")
+                setBody(capabilities)
+            }
+        val complete = Capabilities(components = setOf("text")).encode()
+        val compatible = compatibility(app, complete)
+        assertEquals(200, compatible.status.value)
+        assertEquals(true, Json.parseToJsonElement(compatible.bodyAsText()).jsonObject["compatible"]!!.jsonPrimitive.boolean)
+        val missing = compatibility(app, Capabilities(components = emptySet()).encode())
+        assertEquals(200, missing.status.value)
+        assertTrue("component text" in missing.bodyAsText())
+        assertEquals(400, compatibility(app, "{}").status.value)
+        assertEquals(401, compatibility(other, complete).status.value)
         // Somebody else's draft stays, unless the script says otherwise.
         assertEquals(409, push(ci, "\"release\":true,").status.value); assertEquals(200, push(ci, "\"release\":true,\"replace\":true,").status.value)
         assertTrue("\"changed\":false" in push(ci, "\"release\":true,").bodyAsText()); assertTrue("\"changed\":true" in push(ci, "\"release\":true,", "Bye").bodyAsText())

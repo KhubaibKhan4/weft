@@ -32,8 +32,8 @@ def portal(path, body=None):
         return json.load(response)
 
 
-def bindings(spec):
-    """Generate Weft GET sources plus initial state from OpenAPI 3 JSON."""
+def bindings(spec, include_writes=False):
+    """Generate Weft request sources plus initial state from OpenAPI 3 JSON."""
     if not str(spec.get("openapi", "")).startswith("3."):
         raise ValueError("Expected OpenAPI 3 JSON")
 
@@ -61,37 +61,49 @@ def bindings(spec):
         return {"array": [], "integer": 0, "number": 0, "boolean": False}.get(node.get("type"), "")
 
     sources, state = {}, {}
+    supported = ("get", "post", "put", "patch", "delete") if include_writes else ("get",)
     for path, methods in spec["paths"].items():
-        op = methods.get("get")
-        if not op:
-            continue
-        if not path.startswith("/") or path.startswith("//") or "{{" in path or "}}" in path:
-            raise ValueError("Unsafe source path")
-        key = re.sub("[^A-Za-z0-9_]", "_", op.get("operationId") or path[1:]) or "root"
-        if not key[0].isalpha():
-            key = "get_" + key
-        if key in sources:
-            raise ValueError("Duplicate operation " + key)
-        params = [resolve(p) for p in methods.get("parameters", []) + op.get("parameters", [])]
-        if any(p.get("required") and p["in"] != "path" for p in params):
-            raise ValueError("Configure required non-path parameters manually for " + path)
-        route = re.sub(r"\{([A-Za-z_][A-Za-z0-9_]*)\}", r"{{env.params.\1}}", path)
-        if re.search(r"(?<!\{)\{(?!\{)", route):
-            raise ValueError("Use simple parameter names")
-        response = resolve(op["responses"].get("200", {}))
-        schema = response.get("content", {}).get("application/json", {}).get("schema", {})
-        sources[key] = {"url": route, "into": key, "auto": False}
-        state[key] = sample(schema)
+        for method in supported:
+            op = methods.get(method)
+            if not op:
+                continue
+            if not path.startswith("/") or path.startswith("//") or "{{" in path or "}}" in path:
+                raise ValueError("Unsafe source path")
+            key = re.sub("[^A-Za-z0-9_]", "_", op.get("operationId") or ((method + "_") if method != "get" else "") + path[1:]) or "root"
+            if not key[0].isalpha():
+                key = method + "_" + key
+            if key in sources:
+                raise ValueError("Duplicate operation " + key)
+            params = [resolve(p) for p in methods.get("parameters", []) + op.get("parameters", [])]
+            if any(p.get("required") and p["in"] != "path" for p in params):
+                raise ValueError("Configure required non-path parameters manually for " + path)
+            route = re.sub(r"\{([A-Za-z_][A-Za-z0-9_]*)\}", r"{{env.params.\1}}", path)
+            if re.search(r"(?<!\{)\{(?!\{)", route):
+                raise ValueError("Use simple parameter names")
+            response = resolve(next((v for code, v in sorted(op["responses"].items()) if re.fullmatch(r"2[0-9]{2}", code)), {}))
+            schema = response.get("content", {}).get("application/json", {}).get("schema", {})
+            sources[key] = {"url": route, "into": key, "auto": False}
+            if method != "get":
+                sources[key]["method"] = method.upper()
+                if "requestBody" in op:
+                    content = resolve(op["requestBody"]).get("content", {})
+                    media = content.get("application/json")
+                    if media is None:
+                        raise ValueError("Configure the non-JSON request body manually for " + path)
+                    sources[key]["body"] = media["example"] if "example" in media else sample(media.get("schema", {}))
+            state[key] = sample(schema)
     return {"sources": sources, "state": state}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
-    for action in ["list", "pull", "push", "openapi"]:
+    for action in ["list", "pull", "push", "openapi", "check"]:
         cmd = commands.add_parser(action)
-        if action in ("push", "openapi"):
+        if action in ("push", "openapi", "check"):
             cmd.add_argument("file", type=Path)
+        if action == "openapi":
+            cmd.add_argument("--include-writes", action="store_true")
         if action == "push":
             cmd.add_argument("--replace-drafts", action="store_true")
     args = parser.parse_args()
@@ -100,7 +112,9 @@ def main():
     else:
         data = json.loads(args.file.read_text(encoding="utf-8"))
         if args.action == "openapi":
-            result = bindings(data)
+            result = bindings(data, args.include_writes)
+        elif args.action == "check":
+            result = portal("compatibility", data)
         else:
             if data.get("weft") != "screens" or data.get("version") != 1:
                 raise ValueError("Use a Weft export")
@@ -109,6 +123,8 @@ def main():
             if result.get("taken") or not all(s["saved"] for s in result["screens"]):
                 raise ValueError("Draft conflict. Pull and review before retrying.")
     print(json.dumps(result, indent=2, ensure_ascii=False, sort_keys=True))
+    if args.action == "check" and not result["compatible"]:
+        sys.exit(1)
 
 
 if __name__ == "__main__":
